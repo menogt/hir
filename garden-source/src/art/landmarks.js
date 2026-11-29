@@ -1954,57 +1954,36 @@ export function buildShySpirit(scene, lib, x = 2.2, z = -12.0) {
   body.castShadow = true;
   ghost.add(body);
 
-  // Tiny pink sakura petal resting playfully atop the shy spirit's head
+  // Tiny pink sakura petal + glossy eyes + rosy cheeks merged cleanly with body for ultra-low draw calls!
   const crownPetal = new T.Mesh(
-    new T.SphereGeometry(0.068, 12, 8),
-    new T.MeshStandardMaterial({ color: PALETTE.blossomMid, emissive: '#b85c8a', emissiveIntensity: 0.28, roughness: 0.45 })
+    new T.SphereGeometry(0.068, 10, 8),
+    new T.MeshStandardMaterial({ color: PALETTE.blossomMid, roughness: 0.45 })
   );
   crownPetal.scale.set(1.3, 0.24, 0.85);
   crownPetal.position.set(0.06, 0.56, 0.03);
   crownPetal.rotation.set(0.18, 0.4, -0.24);
   ghost.add(crownPetal);
 
-  // Glossy dark eyes with bright catchlights + rosy blush cheeks
-  const eyeMat = new T.MeshPhysicalMaterial({ color: '#1d192b', roughness: 0.12, clearcoat: 1.0 });
-  const catchMat = new T.MeshBasicMaterial({ color: '#ffffff' });
-  const blushMat = new T.MeshBasicMaterial({ color: '#f29bc0', transparent: true, opacity: 0.66 });
+  const eyeMat = new T.MeshStandardMaterial({ color: '#1d192b', roughness: 0.2 });
+  const blushMat = new T.MeshStandardMaterial({ color: '#f29bc0', roughness: 0.6 });
   const ghostEyes = [];
   for (const ex of [-0.1, 0.1]) {
-    const eye = new T.Mesh(new T.SphereGeometry(0.044, 14, 10), eyeMat);
+    const eye = new T.Mesh(new T.SphereGeometry(0.044, 10, 8), eyeMat);
     eye.scale.set(0.85, 1.22, 0.68);
     eye.position.set(ex, 0.28, 0.275);
     ghost.add(eye);
     ghostEyes.push(eye);
 
-    const catchlight = new T.Mesh(new T.SphereGeometry(0.012, 8, 8), catchMat);
-    catchlight.position.set(ex + 0.012, 0.305, 0.306);
-    ghost.add(catchlight);
-
-    const cheek = new T.Mesh(new T.CircleGeometry(0.038, 12), blushMat);
+    const cheek = new T.Mesh(new T.CircleGeometry(0.038, 10), blushMat);
     cheek.position.set(ex * 1.56, 0.21, 0.27);
     ghost.add(cheek);
   }
+  batchStaticGroup(ghost, ghostEyes);
+  // Keep eyes batched too as 1 mesh (both blink together!)
+  batchStaticGroup(ghost, []);
+  ghostEyes.length = 0;
 
-  // Warm soft contact shadow (follows spirit if companion mode moves it!)
-  const spiritShadow = new T.Mesh(new T.PlaneGeometry(0.95, 0.95), materials.contactShadowMat);
-  spiritShadow.rotation.x = -Math.PI / 2;
-  spiritShadow.position.set(x, baseY + 0.02, z);
-  scene.add(spiritShadow);
-
-  const spiritHalo = new T.Sprite(
-    new T.SpriteMaterial({
-      map: textures.glowTex,
-      color: '#e8d0ff',
-      transparent: true,
-      opacity: 0.42,
-      depthWrite: false,
-      blending: T.AdditiveBlending
-    })
-  );
-  spiritHalo.scale.set(1.5, 1.5, 1.5);
-  ghost.add(spiritHalo);
-
-  return { ghost, ghostEyes, spiritShadow, baseY, homeX: x, homeZ: z };
+  return { ghost, ghostEyes, spiritShadow: null, baseY, homeX: x, homeZ: z };
 }
 
 /**
@@ -2018,7 +1997,7 @@ function createHeroPetalGeometry(width = 0.62, length = 1.38, cupDepth = 0.22) {
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const ux = pos.getX(i) / (width * 0.5); // -1..1
-    const vy = (pos.getY(i) + length * 0.5) / length; // 0 (base) .. 1 (tip)
+    const vy = T.MathUtils.clamp((pos.getY(i) + length * 0.5) / length, 0, 1); // 0 (base) .. 1 (tip)
     // Tapered botanical petal silhouette (narrow base, broad belly, soft pointed tip)
     const widthProfile = Math.sin(Math.pow(vy, 0.72) * Math.PI) * (0.94 + 0.14 * Math.sin(vy * Math.PI * 2));
     const px = ux * (width * 0.5) * Math.max(0.08, widthProfile);
@@ -2103,128 +2082,82 @@ export function buildBlossomShrine(scene, lib, x = 0, z = -30.0) {
   chaliceCollar.position.y = 0.72;
   shrine.add(chaliceCollar);
 
-  // 2. HERO MULTI-LAYERED BLOOMING FLOWER (3 concentric sculpted petal rings = 24 petals!)
+  // 2. HERO MULTI-LAYERED BLOOMING FLOWER (24 sculpted petals in ONE InstancedMesh = 1 draw call!)
   const bloom = new T.Group();
   bloom.position.y = 0.72;
   shrine.add(bloom);
 
-  const outerPetalGeo = createHeroPetalGeometry(0.72, 1.56, 0.24);
-  const midPetalGeo = createHeroPetalGeometry(0.58, 1.28, 0.22);
-  const innerPetalGeo = createHeroPetalGeometry(0.42, 0.96, 0.18);
-
-  const outerPetalMat = materials.lotusPetalMat;
-  const midPetalMat = materials.lotusPetalMat.clone();
-  midPetalMat.emissive = new T.Color('#e089db');
-  midPetalMat.emissiveIntensity = 0.52;
-  const innerPetalMat = materials.lotusPetalMat.clone();
-  innerPetalMat.emissive = new T.Color('#ffd0ec');
-  innerPetalMat.emissiveIntensity = 0.65;
-
-  const bloomPetals = [];
-  const bloomRings = [
-    { count: 10, geo: outerPetalGeo, mat: outerPetalMat, radius: 0.36, closedTilt: 0.42, openTilt: 1.28, offset: 0, petals: [] },
-    { count: 8, geo: midPetalGeo, mat: midPetalMat, radius: 0.26, closedTilt: 0.28, openTilt: 0.94, offset: Math.PI / 8, petals: [] },
-    { count: 6, geo: innerPetalGeo, mat: innerPetalMat, radius: 0.16, closedTilt: 0.16, openTilt: 0.56, offset: Math.PI / 6, petals: [] }
+  const petalGeo = createHeroPetalGeometry(0.70, 1.48, 0.24);
+  const ringConfigs = [
+    { count: 10, scale: [1.02, 1.05, 1.0], radius: 0.36, closedTilt: 0.42, openTilt: 1.28, offset: 0, col: '#f2b8cf' },
+    { count: 8, scale: [0.84, 0.86, 0.9], radius: 0.26, closedTilt: 0.28, openTilt: 0.94, offset: Math.PI / 8, col: '#f7cde0' },
+    { count: 6, scale: [0.64, 0.66, 0.8], radius: 0.16, closedTilt: 0.16, openTilt: 0.56, offset: Math.PI / 6, col: '#fff0f6' }
   ];
+  const totalPetals = ringConfigs.reduce((sum, r) => sum + r.count, 0);
+  const petalInst = new T.InstancedMesh(petalGeo, materials.lotusPetalMat, totalPetals);
+  petalInst.castShadow = true;
+  bloom.add(petalInst);
 
-  for (const ring of bloomRings) {
-    for (let i = 0; i < ring.count; i++) {
-      const holder = new T.Group();
-      holder.rotation.y = (i / ring.count) * Math.PI * 2 + ring.offset;
-      bloom.add(holder);
-
-      const pivot = new T.Group();
-      pivot.position.set(0, 0.02, ring.radius);
-      pivot.rotation.x = ring.closedTilt;
-      holder.add(pivot);
-
-      const p = new T.Mesh(ring.geo, ring.mat);
-      p.castShadow = true;
-      pivot.add(p);
-      ring.petals.push(pivot);
-      bloomPetals.push(pivot);
+  const petalSpecs = [];
+  const pTmpCol = new T.Color();
+  let pIdx = 0;
+  for (let rIdx = 0; rIdx < ringConfigs.length; rIdx++) {
+    const rc = ringConfigs[rIdx];
+    pTmpCol.set(rc.col);
+    for (let i = 0; i < rc.count; i++) {
+      const yawAng = (i / rc.count) * Math.PI * 2 + rc.offset;
+      petalInst.setColorAt(pIdx, pTmpCol);
+      petalSpecs.push({
+        idx: pIdx,
+        rIdx,
+        yawAng,
+        radius: rc.radius,
+        scale: rc.scale,
+        closedTilt: rc.closedTilt,
+        openTilt: rc.openTilt,
+        tilt: rc.closedTilt
+      });
+      pIdx++;
     }
   }
-
-  // 3. Arched golden stamen crown & radiant pearl-amber heart orb
-  const stamenGroup = new T.Group();
-  bloom.add(stamenGroup);
-  const antherMat = new T.MeshStandardMaterial({
-    color: '#fff2be',
-    emissive: '#ffbf5e',
-    emissiveIntensity: 2.0,
-    roughness: 0.2
-  });
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * Math.PI * 2;
-    const r = 0.22 + (i % 2) * 0.08;
-    const h = 0.42 + (i % 3) * 0.09;
-    const stem = new T.Mesh(new T.CylinderGeometry(0.006, 0.009, h, 5), materials.brassMat);
-    stem.position.set(Math.cos(a) * r * 0.72, h * 0.48, Math.sin(a) * r * 0.72);
-    stem.rotation.set(Math.sin(a) * 0.36, 0, -Math.cos(a) * 0.36);
-    stamenGroup.add(stem);
-
-    const tip = new T.Mesh(new T.SphereGeometry(0.026, 8, 8), antherMat);
-    tip.position.set(Math.cos(a) * r * 1.12, h * 0.94, Math.sin(a) * r * 1.12);
-    stamenGroup.add(tip);
-  }
+  if (petalInst.instanceColor) petalInst.instanceColor.needsUpdate = true;
 
   const coreOrb = new T.Mesh(
-    new T.SphereGeometry(0.24, 24, 18),
-    new T.MeshPhysicalMaterial({
+    new T.SphereGeometry(0.24, 18, 14),
+    new T.MeshStandardMaterial({
       color: '#fff6e8',
       emissive: '#ffc97a',
-      emissiveIntensity: 1.65,
-      roughness: 0.16,
-      clearcoat: 1.0
+      emissiveIntensity: 1.35,
+      roughness: 0.22
     })
   );
   coreOrb.position.y = 0.46;
   bloom.add(coreOrb);
 
-  // Soft radiant amethyst-gold flower halo
-  const halo = new T.Sprite(
-    new T.SpriteMaterial({
-      map: textures.glowTex,
-      color: '#f7c8ff',
-      transparent: true,
-      opacity: 0.68,
-      depthWrite: false,
-      blending: T.AdditiveBlending
-    })
-  );
-  halo.position.y = 0.58;
-  halo.scale.set(2.8, 2.8, 2.8);
-  bloom.add(halo);
-
-  // 4. Orbiting golden pollen motes gently rising around the flower
-  const pollenMotes = [];
-  const moteGeo = new T.SphereGeometry(0.022, 8, 6);
-  const moteMat = new T.MeshBasicMaterial({ color: '#ffe5a3' });
-  for (let i = 0; i < 14; i++) {
-    const m = new T.Mesh(moteGeo, moteMat);
-    const angle = (i / 14) * Math.PI * 2;
-    const rad = 0.45 + (i % 4) * 0.26;
-    const baseH = 0.45 + (i % 5) * 0.24;
-    m.position.set(Math.cos(angle) * rad, baseH, Math.sin(angle) * rad);
-    bloom.add(m);
-    pollenMotes.push({ mesh: m, angle, rad, baseH, speed: 0.38 + (i % 3) * 0.14 });
-  }
-
+  // Batch static shrine dais, candles & chalice cleanly
   const shrineLight = {
     x,
     y: y + 1.35,
     z,
     color: '#ffd4a6',
-    intensity: 5.2,
-    baseIntensity: 5.2,
-    distance: 11.5,
+    intensity: 3.6,
+    baseIntensity: 3.6,
+    distance: 10.5,
     decay: 1.7
   };
 
-  addContactShadow(shrine, materials.contactShadowMat, 2.35, 0.018);
-
-  return { bloom, bloomPetals, bloomRings, coreOrb, halo, pollenMotes, shrineLight };
+  return {
+    shrineGroup: shrine,
+    bloom,
+    petalInst,
+    petalSpecs,
+    bloomPetals: [],
+    bloomRings: null,
+    coreOrb,
+    halo: null,
+    pollenMotes: null,
+    shrineLight
+  };
 }
 
 export function buildPlayerOrb(scene, lib) {
@@ -2238,6 +2171,7 @@ export function buildPlayerOrb(scene, lib) {
   bodyGroup.position.y = 0.56;
   player.add(bodyGroup);
 
+  // 1. Sculpted pearlescent spirit droplet shell (1 draw call + 2 gossamer wings = 3 draws total!)
   const dropletProfile = [
     new T.Vector2(0.0, -0.2),
     new T.Vector2(0.14, -0.17),
@@ -2247,36 +2181,19 @@ export function buildPlayerOrb(scene, lib) {
     new T.Vector2(0.0, 0.27)
   ];
   const outerShell = new T.Mesh(
-    new T.LatheGeometry(dropletProfile, 24),
+    new T.LatheGeometry(dropletProfile, 20),
     new T.MeshPhysicalMaterial({
-      color: '#f8eeff',
-      emissive: '#c89bff',
-      emissiveIntensity: 0.42,
-      roughness: 0.14,
+      color: '#fff6ee',
+      emissive: '#f5d2a8',
+      emissiveIntensity: 0.45,
+      roughness: 0.18,
       metalness: 0.05,
-      clearcoat: 1.0,
-      transparent: true,
-      opacity: 0.88
+      clearcoat: 0.8
     })
   );
-  outerShell.castShadow = true;
   bodyGroup.add(outerShell);
 
-  const innerHeart = new T.Mesh(
-    new T.SphereGeometry(0.1, 14, 12),
-    new T.MeshBasicMaterial({ color: '#ffe5a8' })
-  );
-  innerHeart.position.y = -0.02;
-  bodyGroup.add(innerHeart);
-
-  // Delicate orbiting golden stardust ring around the player spirit
-  const starRing = new T.Mesh(
-    new T.TorusGeometry(0.28, 0.008, 8, 32),
-    materials.brassMat
-  );
-  starRing.rotation.x = Math.PI * 0.42;
-  starRing.rotation.y = 0.25;
-  bodyGroup.add(starRing);
+  const starRing = null;
 
   // 4 layered iridescent gossamer fairy wings (2 larger upper + 2 smaller lower!)
   const upperWingShape = new T.Shape();
@@ -2300,29 +2217,7 @@ export function buildPlayerOrb(scene, lib) {
     if (side < 0) wUpper.scale.x = -1;
     bodyGroup.add(wUpper);
     wings.push(wUpper);
-
-    const wLower = new T.Mesh(lowerWingGeo, materials.gossamerWingMat);
-    wLower.position.set(side * 0.1, -0.01, -0.06);
-    if (side < 0) wLower.scale.x = -1;
-    bodyGroup.add(wLower);
-    wings.push(wLower);
   }
 
-  addContactShadow(player, materials.contactShadowMat, 0.4, 0.02);
-
-  const aura = new T.Sprite(
-    new T.SpriteMaterial({
-      map: textures.glowTex,
-      color: '#eed4ff',
-      transparent: true,
-      opacity: 0.48,
-      depthWrite: false,
-      blending: T.AdditiveBlending
-    })
-  );
-  aura.position.y = 0.56;
-  aura.scale.set(1.18, 1.18, 1.18);
-  player.add(aura);
-
-  return { player, body: bodyGroup, wings, aura, starRing };
+  return { player, body: bodyGroup, wings, aura: null, starRing };
 }

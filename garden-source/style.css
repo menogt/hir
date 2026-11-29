@@ -1370,3 +1370,130 @@ body:not(.playing) #joystick {
     transition: none !important;
   }
 }
+
+
+/* ============================================================================
+   QUIET, MINIMAL KOREAN SPRING DAYLIGHT TRANSLUCENT UI REFINEMENT
+   (Subtle frosted hanok-slate glass; zero heavy neon glow; 3D garden dominates)
+   ============================================================================ */
+:root {
+  --panel-bg: rgba(29, 35, 40, 0.58);
+  --panel-bg-soft: rgba(29, 35, 40, 0.44);
+  --panel-gold: rgba(242, 229, 201, 0.34);
+  --gold-champagne: #f2e5c9;
+  --sakura-pink: #f1b3c8;
+  --amethyst-bright: #e5d8c8;
+  --amethyst-glow: rgba(241, 179, 200, 0.22);
+}
+
+.vignette {
+  background: radial-gradient(circle at center, transparent 62%, rgba(28, 36, 44, 0.14) 100%);
+}
+
+.rpg-crest,
+.quest-tracker,
+.rpg-hotbar,
+.minimap-wrap {
+  background: rgba(28, 34, 39, 0.54) !important;
+  border: 1px solid rgba(242, 229, 201, 0.28) !important;
+  box-shadow: 0 8px 24px rgba(18, 24, 30, 0.18) !important;
+  backdrop-filter: blur(10px) saturate(1.1);
+}
+
+.rpg-crest::before,
+.rpg-crest::after,
+#message::before,
+#message::after {
+  opacity: 0.32;
+}
+
+.crest-sigil {
+  background: rgba(241, 179, 200, 0.18) !important;
+  border-color: rgba(242, 229, 201, 0.36) !important;
+  box-shadow: none !important;
+  color: #f6d6dd !important;
+}
+
+.trail-bar {
+  background: rgba(255, 255, 255, 0.16) !important;
+}
+
+#trailFill {
+  background: linear-gradient(90deg, #f1b3c8, #f2e5c9) !important;
+  box-shadow: none !important;
+}
+
+.hot-slot {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border: 1px solid rgba(242, 229, 201, 0.2) !important;
+  box-shadow: none !important;
+}
+
+.hot-slot:hover,
+.hot-slot[aria-expanded="true"],
+.hot-slot[aria-pressed="true"] {
+  background: rgba(241, 179, 200, 0.22) !important;
+  border-color: rgba(242, 229, 201, 0.5) !important;
+}
+
+.hot-slot kbd {
+  background: rgba(242, 229, 201, 0.16) !important;
+  color: #f2e5c9 !important;
+  border-color: rgba(242, 229, 201, 0.28) !important;
+}
+
+#interact {
+  background: rgba(29, 35, 40, 0.68) !important;
+  border: 1px solid rgba(242, 229, 201, 0.48) !important;
+  color: #f6f2eb !important;
+  box-shadow: 0 8px 22px rgba(18, 24, 30, 0.24) !important;
+}
+
+#entry {
+  background: radial-gradient(circle at 50% 44%, rgba(28, 36, 44, 0.24), rgba(22, 28, 34, 0.56)) !important;
+}
+
+.entry-card {
+  background: rgba(28, 34, 39, 0.66) !important;
+  border: 1px solid rgba(242, 229, 201, 0.34) !important;
+  box-shadow: 0 20px 52px rgba(15, 20, 26, 0.34) !important;
+}
+
+.entry-pill {
+  background: rgba(242, 229, 201, 0.12) !important;
+  border-color: rgba(242, 229, 201, 0.26) !important;
+  color: #f2e5c9 !important;
+}
+
+.primary {
+  background: linear-gradient(135deg, rgba(217, 141, 169, 0.9), rgba(180, 114, 138, 0.92)) !important;
+  border: 1px solid rgba(246, 214, 221, 0.65) !important;
+  color: #ffffff !important;
+  box-shadow: 0 8px 22px rgba(34, 24, 30, 0.24) !important;
+}
+
+#map,
+#journal,
+#message,
+#note {
+  background: rgba(28, 34, 39, 0.78) !important;
+  border: 1px solid rgba(242, 229, 201, 0.34) !important;
+  box-shadow: 0 18px 46px rgba(14, 20, 26, 0.36) !important;
+}
+
+.map-item,
+.journal-item {
+  background: rgba(255, 255, 255, 0.07) !important;
+  border: 1px solid rgba(242, 229, 201, 0.16) !important;
+}
+
+.map-item.visited,
+.journal-item.visited {
+  background: rgba(241, 179, 200, 0.18) !important;
+  border-color: rgba(242, 229, 201, 0.42) !important;
+}
+
+#hint {
+  color: rgba(255, 255, 255, 0.88);
+  text-shadow: 0 1px 4px rgba(16, 22, 28, 0.65);
+}

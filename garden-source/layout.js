@@ -1,0 +1,681 @@
+import * as T from 'three';
+
+/**
+ * Single source of truth for the Traditional Korean Spring Garden layout.
+ * Enforces zero-overlap placement across:
+ *  - Elongated reflecting pond centered at (0, 0) with a narrow central waist
+ *  - Slender arched grey stone bridge spanning the waist at z = 0 on 1 central pier
+ *  - Left & right winding pale-gravel CatmullRomCurve3 pathways (2.6-unit clear corridor)
+ *  - Foreground irregular stepping stones & low wooden post-and-rope pond borders
+ *  - Explicit keep-out radii (footprintRadius 3.0–5.0) for architecture, bridge landings,
+ *    all 4 original discoveries, and dedicated pocket clearings for all 10 Memory Trail landmarks.
+ */
+
+export const WATER_LEVEL = -0.14;
+export const PATH_CORRIDOR_WIDTH = 2.6;
+export const PATH_HALF_WIDTH = PATH_CORRIDOR_WIDTH * 0.5; // 1.30 units clear half-width
+
+export const WORLD_BOUNDS = {
+  minX: -24.5,
+  maxX: 24.5,
+  minZ: -28.0,
+  maxZ: 21.0
+};
+
+export const BRIDGE_CONFIG = {
+  z: 0.0,
+  spanHalfX: 3.85,      // Bridge deck spans x in [-3.85, +3.85]
+  deckHalfWidth: 0.84,  // Walkable stone deck width = 1.68 units
+  archRise: 0.66,       // Gentle arch crown height above deck ends
+  endHeight: 0.06,      // Landing elevation smoothly matching bank terrain
+  pierRadius: 0.42      // Single central stone pier at (0, 0)
+};
+
+export const HERO_SITES = {
+  spawn: { x: -5.2, z: 16.6, yaw: -0.24 },
+  teaHouse: { x: -8.0, z: -7.8, rotY: 0.34, footprintRadius: 4.2 },
+  jeongja: { x: 8.2, z: -6.3, rotY: -0.26, footprintRadius: 3.8 },
+  bridgeWest: { x: -4.8, z: 0.0, footprintRadius: 3.0 },
+  bridgeEast: { x: 4.8, z: 0.0, footprintRadius: 3.0 },
+  blossomGrove: { x: 0.0, z: -22.2, footprintRadius: 4.5 },
+  shySpirit: { x: 7.8, z: -13.5, footprintRadius: 3.0 }
+};
+
+/**
+ * Coordinates for all 4 Original Discoveries and 10 Memory Trail pocket clearings.
+ * Imported by memories.js so layout.js remains the sole coordinate authority.
+ */
+export const STATION_LAYOUT = {
+  'discovery-01': { x: -5.2, z: 16.6, footprintRadius: 3.2, kind: 'discovery', label: 'Lantern Gate' },
+  'discovery-02': { x: 0.6, z: 13.6, footprintRadius: 3.0, kind: 'discovery', label: 'Firefly Pond' },
+  'discovery-03': { x: 7.8, z: -13.5, footprintRadius: 3.0, kind: 'discovery', label: 'Shy Spirit' },
+  'discovery-04': { x: 0.0, z: -22.2, footprintRadius: 4.5, kind: 'discovery', label: 'Blossom Grove' },
+
+  'memory-01': { x: -12.2, z: 13.0, footprintRadius: 3.0, kind: 'memory', label: '01 Headband' },
+  'memory-02': { x: -13.8, z: 6.4, footprintRadius: 3.0, kind: 'memory', label: '02 First Photo' },
+  'memory-03': { x: -12.8, z: -0.2, footprintRadius: 3.0, kind: 'memory', label: '03 First Text' },
+  'memory-04': { x: -17.8, z: -6.4, footprintRadius: 3.0, kind: 'memory', label: '04 Little Book' },
+  'memory-05': { x: -16.2, z: -13.6, footprintRadius: 3.0, kind: 'memory', label: '05 Cupcake' },
+  'memory-06': { x: -9.4, z: -19.2, footprintRadius: 3.0, kind: 'memory', label: '06 Night Talk' },
+  'memory-07': { x: 9.6, z: -19.8, footprintRadius: 3.0, kind: 'memory', label: '07 Choir Organ' },
+  'memory-08': { x: 16.8, z: -12.8, footprintRadius: 3.0, kind: 'memory', label: '08 Movies' },
+  'memory-09': { x: 17.8, z: -5.6, footprintRadius: 3.0, kind: 'memory', label: '09 After Class' },
+  'memory-10': { x: 13.8, z: 3.8, footprintRadius: 3.0, kind: 'memory', label: '10 Afternoon' }
+};
+
+export const KEEP_OUT_ZONES = [
+  { id: 'tea-house', x: HERO_SITES.teaHouse.x, z: HERO_SITES.teaHouse.z, footprintRadius: HERO_SITES.teaHouse.footprintRadius, kind: 'architecture', label: 'Tea House' },
+  { id: 'jeongja', x: HERO_SITES.jeongja.x, z: HERO_SITES.jeongja.z, footprintRadius: HERO_SITES.jeongja.footprintRadius, kind: 'architecture', label: 'Jeongja Pavilion' },
+  { id: 'bridge-west', x: HERO_SITES.bridgeWest.x, z: HERO_SITES.bridgeWest.z, footprintRadius: HERO_SITES.bridgeWest.footprintRadius, kind: 'bridge', label: 'Bridge West' },
+  { id: 'bridge-east', x: HERO_SITES.bridgeEast.x, z: HERO_SITES.bridgeEast.z, footprintRadius: HERO_SITES.bridgeEast.footprintRadius, kind: 'bridge', label: 'Bridge East' },
+  ...Object.entries(STATION_LAYOUT).map(([id, cfg]) => ({ id, ...cfg }))
+];
+
+// ============================================================================
+// PATHWAY CURVES (CatmullRomCurve3, guaranteed 2.6-unit clear corridor)
+// ============================================================================
+const LEFT_PATH_CONTROL_PTS = [
+  new T.Vector3(-5.2, 0, 16.4),
+  new T.Vector3(-8.4, 0, 12.6),
+  new T.Vector3(-10.1, 0, 6.8),
+  new T.Vector3(-8.6, 0, 0.2),
+  new T.Vector3(-12.6, 0, -2.6),
+  new T.Vector3(-14.2, 0, -7.2),
+  new T.Vector3(-12.6, 0, -13.2),
+  new T.Vector3(-6.8, 0, -16.4),
+  new T.Vector3(0.0, 0, -16.8)
+];
+
+const RIGHT_PATH_CONTROL_PTS = [
+  new T.Vector3(-5.2, 0, 16.4),
+  new T.Vector3(0.6, 0, 13.8),
+  new T.Vector3(7.2, 0, 11.2),
+  new T.Vector3(9.9, 0, 4.4),
+  new T.Vector3(8.6, 0, 0.0),
+  new T.Vector3(12.6, 0, -2.6),
+  new T.Vector3(14.2, 0, -6.2),
+  new T.Vector3(12.8, 0, -12.6),
+  new T.Vector3(6.8, 0, -16.6),
+  new T.Vector3(0.0, 0, -16.8)
+];
+
+const BRIDGE_PATH_CONTROL_PTS = [
+  new T.Vector3(-8.6, 0, 0.0),
+  new T.Vector3(-3.85, 0, 0.0),
+  new T.Vector3(0.0, 0, 0.0),
+  new T.Vector3(3.85, 0, 0.0),
+  new T.Vector3(8.6, 0, 0.0)
+];
+
+const NORTH_SPUR_CONTROL_PTS = [
+  new T.Vector3(0.0, 0, -16.8),
+  new T.Vector3(0.0, 0, -18.4),
+  new T.Vector3(0.0, 0, -19.8)
+];
+
+export const PATH_CURVES = {
+  left: new T.CatmullRomCurve3(LEFT_PATH_CONTROL_PTS, false, 'catmullrom', 0.45),
+  right: new T.CatmullRomCurve3(RIGHT_PATH_CONTROL_PTS, false, 'catmullrom', 0.45),
+  bridge: new T.CatmullRomCurve3(BRIDGE_PATH_CONTROL_PTS, false, 'catmullrom', 0.25),
+  northSpur: new T.CatmullRomCurve3(NORTH_SPUR_CONTROL_PTS, false, 'catmullrom', 0.25)
+};
+
+// Pre-sampled dense polyline segments for fast exact point-to-path distance queries
+function sampleCurveSegments(curve, divisions, halfWidth = PATH_HALF_WIDTH) {
+  const pts = curve.getPoints(divisions);
+  const segs = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    segs.push({
+      ax: pts[i].x,
+      az: pts[i].z,
+      bx: pts[i + 1].x,
+      bz: pts[i + 1].z,
+      halfWidth
+    });
+  }
+  return { pts, segs };
+}
+
+export const PATH_SAMPLES = {
+  left: sampleCurveSegments(PATH_CURVES.left, 96, PATH_HALF_WIDTH),
+  right: sampleCurveSegments(PATH_CURVES.right, 96, PATH_HALF_WIDTH),
+  bridge: sampleCurveSegments(PATH_CURVES.bridge, 32, 1.05),
+  northSpur: sampleCurveSegments(PATH_CURVES.northSpur, 12, 1.15)
+};
+
+const ALL_PATH_SEGMENTS = [
+  ...PATH_SAMPLES.left.segs,
+  ...PATH_SAMPLES.right.segs,
+  ...PATH_SAMPLES.bridge.segs,
+  ...PATH_SAMPLES.northSpur.segs
+];
+
+function pointToSegmentDistSq(px, pz, ax, az, bx, bz) {
+  const abx = bx - ax;
+  const abz = bz - az;
+  const lenSq = abx * abx + abz * abz;
+  let t = 0;
+  if (lenSq > 1e-8) {
+    t = Math.max(0, Math.min(1, ((px - ax) * abx + (pz - az) * abz) / lenSq));
+  }
+  const cx = ax + abx * t;
+  const cz = az + abz * t;
+  const dx = px - cx;
+  const dz = pz - cz;
+  return dx * dx + dz * dz;
+}
+
+/**
+ * Signed distance from any (x, z) to the nearest gravel/bridge walkway corridor edge.
+ *  < 0 => inside the guaranteed 2.6-unit clear walking corridor
+ *  = 0 => corridor boundary
+ *  > 0 => outside corridor
+ */
+export function pathCorridorSignedDistance(x, z) {
+  let minSigned = Infinity;
+  for (let i = 0; i < ALL_PATH_SEGMENTS.length; i++) {
+    const s = ALL_PATH_SEGMENTS[i];
+    const d = Math.sqrt(pointToSegmentDistSq(x, z, s.ax, s.az, s.bx, s.bz)) - s.halfWidth;
+    if (d < minSigned) minSigned = d;
+  }
+  return minSigned;
+}
+
+export function distanceToPathCenterline(x, z) {
+  let minSq = Infinity;
+  for (let i = 0; i < ALL_PATH_SEGMENTS.length; i++) {
+    const s = ALL_PATH_SEGMENTS[i];
+    const dSq = pointToSegmentDistSq(x, z, s.ax, s.az, s.bx, s.bz);
+    if (dSq < minSq) minSq = dSq;
+  }
+  return Math.sqrt(minSq);
+}
+
+// ============================================================================
+// ELONGATED REFLECTING POND CENTERED AT (0, 0) WITH NARROW CENTRAL WAIST
+// ============================================================================
+function smin(a, b, k) {
+  const h = Math.max(k - Math.abs(a - b), 0.0) / k;
+  return Math.min(a, b) - h * h * k * 0.25;
+}
+
+/**
+ * Signed distance to the reflecting pond shoreline:
+ *  < 0 => water interior (center at (0, 0), narrow waist at z = 0)
+ *  = 0 => natural bank water line
+ *  > 0 => dry garden land
+ */
+export function pondSignedDistance(x, z) {
+  // North lobe (facing the lakeside tea house and right-bank jeongja)
+  const dNorth = (Math.hypot((x + 0.15) / 4.55, (z + 6.1) / 5.25) - 1.0) * 4.7;
+  // South lobe (wide calm mirror foreground pool)
+  const dSouth = (Math.hypot((x - 0.25) / 5.35, (z - 5.1) / 4.95) - 1.0) * 5.0;
+  // Narrow central waist spanned by the arched stone bridge
+  const dWaist = (Math.hypot(x / 2.55, z / 3.35) - 1.0) * 2.75;
+
+  const base = smin(smin(dNorth, dSouth, 1.35), dWaist, 1.15);
+  // Subtle natural shoreline irregularity
+  const ang = Math.atan2(z, x);
+  const ripple = Math.sin(ang * 4 + 0.6) * 0.14 + Math.cos(ang * 5 - 0.4) * 0.1;
+  return base + ripple;
+}
+
+export function isInPondWater(x, z, margin = 0.0) {
+  return pondSignedDistance(x, z) < margin;
+}
+
+// ============================================================================
+// WALKABLE ARCHED STONE BRIDGE & CONTINUOUS TERRAIN HEIGHT
+// ============================================================================
+export function isOnBridge(x, z, padX = 0.0, padZ = 0.0) {
+  return (
+    Math.abs(x) <= BRIDGE_CONFIG.spanHalfX + padX &&
+    Math.abs(z - BRIDGE_CONFIG.z) <= BRIDGE_CONFIG.deckHalfWidth + padZ
+  );
+}
+
+/**
+ * Smooth arch deck height along the bridge x-axis (x in [-spanHalfX, +spanHalfX]).
+ * Uses sin^1.15 for a graceful slender Korean stone arch profile matching the photo.
+ */
+export function getBridgeDeckHeight(x) {
+  const u = T.MathUtils.clamp((x + BRIDGE_CONFIG.spanHalfX) / (BRIDGE_CONFIG.spanHalfX * 2), 0, 1);
+  const arch = Math.pow(Math.sin(u * Math.PI), 1.15);
+  return BRIDGE_CONFIG.endHeight + arch * BRIDGE_CONFIG.archRise;
+}
+
+/**
+ * Raw ground elevation (without the elevated bridge deck).
+ * Pond basin dips smoothly to -0.68 below water level; pathways & hero sites stay level.
+ */
+export function getGroundHeight(x, z) {
+  const dPond = pondSignedDistance(x, z);
+  if (dPond < 0.95) {
+    const bankT = T.MathUtils.smoothstep(dPond, -2.2, 0.95);
+    return T.MathUtils.lerp(-0.68, 0.06, bankT);
+  }
+
+  // Keep pathways, bridge approaches, tea house, jeongja, and memory pockets gently leveled
+  const dPath = Math.max(0, pathCorridorSignedDistance(x, z));
+  let flatMask = T.MathUtils.smoothstep(dPath, 0.35, 3.8);
+
+  for (let i = 0; i < KEEP_OUT_ZONES.length; i++) {
+    const zInfo = KEEP_OUT_ZONES[i];
+    const dist = Math.hypot(x - zInfo.x, z - zInfo.z);
+    const zoneMask = T.MathUtils.smoothstep(dist, zInfo.footprintRadius * 0.72, zInfo.footprintRadius + 2.8);
+    if (zoneMask < flatMask) flatMask = zoneMask;
+  }
+
+  const pondShoreFlat = T.MathUtils.smoothstep(dPond, 0.95, 3.6);
+  flatMask *= pondShoreFlat;
+
+  // Soft natural garden undulations in outer lawn / tree hills
+  const gentle =
+    Math.sin(x * 0.14 + 0.5) * Math.cos(z * 0.12 - 0.3) * 0.42 +
+    Math.sin((x + z) * 0.08) * 0.24;
+
+  // Distant soft perimeter berms outside the walking loop
+  const edgeX = Math.max(0, Math.abs(x) - 18.5);
+  const edgeNorth = Math.max(0, -23.5 - z);
+  const edgeSouth = Math.max(0, z - 18.5);
+  const perimeterRise = Math.min(
+    2.4,
+    edgeX * edgeX * 0.012 + edgeNorth * edgeNorth * 0.014 + edgeSouth * edgeSouth * 0.01
+  );
+
+  return Math.max(0.04, 0.06 + gentle * flatMask + perimeterRise);
+}
+
+/**
+ * Walkable elevation used by player, shy spirit, and camera ground-follow.
+ * Seamlessly transitions onto the arched stone bridge when stepping onto the bridge deck.
+ */
+export function getWalkableHeight(x, z) {
+  if (isOnBridge(x, z, 0.35, 0.12)) {
+    const bridgeY = getBridgeDeckHeight(x);
+    const groundY = getGroundHeight(x, z);
+    // Smooth blend at the very ends of the bridge landings
+    const absX = Math.abs(x);
+    if (absX > BRIDGE_CONFIG.spanHalfX - 0.35) {
+      const blend = 1 - T.MathUtils.smoothstep(absX, BRIDGE_CONFIG.spanHalfX - 0.35, BRIDGE_CONFIG.spanHalfX + 0.35);
+      return T.MathUtils.lerp(groundY, bridgeY, blend);
+    }
+    return Math.max(groundY, bridgeY);
+  }
+  return getGroundHeight(x, z);
+}
+
+/**
+ * Returns true if the player is blocked from walking to (x, z).
+ * Allows smooth walking across the arched bridge while blocking open pond water & obstacles.
+ */
+export function isPlayerBlocked(x, z, colliders = []) {
+  if (x < WORLD_BOUNDS.minX || x > WORLD_BOUNDS.maxX || z < WORLD_BOUNDS.minZ || z > WORLD_BOUNDS.maxZ) {
+    return true;
+  }
+
+  // On bridge deck: allow crossing over water, keep player safely between low bridge curbs
+  if (Math.abs(x) <= BRIDGE_CONFIG.spanHalfX + 0.15 && Math.abs(z - BRIDGE_CONFIG.z) <= BRIDGE_CONFIG.deckHalfWidth + 0.4) {
+    if (Math.abs(z - BRIDGE_CONFIG.z) > BRIDGE_CONFIG.deckHalfWidth - 0.14 && pondSignedDistance(x, z) < 0.25) {
+      return true;
+    }
+    return false;
+  }
+
+  // Block stepping into pond water anywhere off the bridge
+  if (pondSignedDistance(x, z) < 0.35) {
+    return true;
+  }
+
+  // Solid colliders (tea house walls, jeongja columns, tree trunks, large boulders)
+  for (let i = 0; i < colliders.length; i++) {
+    const c = colliders[i];
+    if (Math.hypot(x - c.x, z - c.z) < c.r + 0.28) return true;
+  }
+  return false;
+}
+
+// ============================================================================
+// FOREGROUND STEPPING STONES & LOW WOODEN POST-AND-ROPE POND BORDERS
+// ============================================================================
+export const FOREGROUND_STEPPING_STONES = [
+  { x: -4.75, z: 16.45, rx: 0.52, rz: 0.38, rot: 0.22 },
+  { x: -5.35, z: 15.55, rx: 0.46, rz: 0.34, rot: -0.18 },
+  { x: -6.05, z: 14.75, rx: 0.56, rz: 0.40, rot: 0.34 },
+  { x: -6.72, z: 13.95, rx: 0.48, rz: 0.36, rot: -0.12 },
+  { x: -7.45, z: 13.12, rx: 0.54, rz: 0.38, rot: 0.26 },
+  { x: -8.08, z: 12.22, rx: 0.50, rz: 0.35, rot: -0.25 },
+  { x: -8.62, z: 11.30, rx: 0.52, rz: 0.38, rot: 0.14 },
+  // Branch stones toward south pond overlook
+  { x: -3.75, z: 15.85, rx: 0.44, rz: 0.34, rot: -0.32 },
+  { x: -2.70, z: 15.25, rx: 0.48, rz: 0.35, rot: 0.18 },
+  { x: -1.60, z: 14.68, rx: 0.46, rz: 0.34, rot: -0.14 }
+];
+
+/**
+ * Generates low wooden post-and-rope border runs hugging the pond side of the pathways
+ * (matching the foreground & left-bank borders in the reference photograph).
+ * Leaves openings at the bridge landings, tea house water edge, and jeongja deck.
+ */
+export function getRopeFenceRuns() {
+  return [
+    // South-west foreground bank border (between left gravel path and south pond)
+    [
+      [-7.25, 11.15],
+      [-7.75, 9.55],
+      [-7.95, 7.85],
+      [-7.80, 6.10],
+      [-7.35, 4.45],
+      [-6.55, 2.95]
+    ],
+    // South foreground pond border (curving across bottom-right of entrance view)
+    [
+      [-5.10, 11.75],
+      [-3.35, 11.65],
+      [-1.55, 11.55],
+      [0.35, 11.52],
+      [2.25, 11.45],
+      [4.05, 11.05],
+      [5.55, 10.10]
+    ],
+    // South-east bank border (between right gravel path and south-east pond)
+    [
+      [6.95, 8.75],
+      [7.70, 7.05],
+      [7.85, 5.20],
+      [7.35, 3.45],
+      [6.35, 2.05]
+    ],
+    // North-west shore border (gentle low rope beside left walk approaching north bend)
+    [
+      [-5.95, -2.15],
+      [-6.25, -3.55]
+    ],
+    // North-east shore border (between right bridge landing and jeongja edge)
+    [
+      [5.85, -1.95],
+      [6.35, -3.15]
+    ]
+  ];
+}
+
+// ============================================================================
+// ZERO-OVERLAP PLACEMENT REGISTRY & VALIDATOR (canPlace)
+// ============================================================================
+const placedObstacles = [];
+
+export function resetPlacedObstacles() {
+  placedObstacles.length = 0;
+}
+
+export function getPlacedObstacles() {
+  return placedObstacles;
+}
+
+/**
+ * Enforces zero-overlap placement for every tree, shrub cushion, mossy boulder, and lantern.
+ * Options:
+ *  - allowBankEdge: true for mossy bank boulders/shrubs/lanterns that hug the shoreline (still outside water & path)
+ *  - allowNearBridge: true for primary bridge landing stone lanterns
+ *  - minPondMargin: required dry distance from shoreline (default 0.95)
+ *  - minPathMargin: extra buffer outside the 2.6-unit corridor (default 0.25)
+ *  - ignoreKeepOutKinds: array of zone kinds to ignore (e.g. ['bridge'] for bridge landing lanterns)
+ */
+export function canPlace(x, z, radius = 0.6, options = {}) {
+  const {
+    allowBankEdge = false,
+    minPondMargin = allowBankEdge ? 0.12 : 0.95,
+    minPathMargin = allowBankEdge ? 0.18 : 0.35,
+    ignoreKeepOutKinds = [],
+    ignoreObstacleOverlap = false
+  } = options;
+
+  // 1. World bounds check
+  if (
+    x < WORLD_BOUNDS.minX - 6 ||
+    x > WORLD_BOUNDS.maxX + 6 ||
+    z < WORLD_BOUNDS.minZ - 8 ||
+    z > WORLD_BOUNDS.maxZ + 6
+  ) {
+    return false;
+  }
+
+  // 2. Pond water & bank margin check
+  const dPond = pondSignedDistance(x, z);
+  if (dPond < minPondMargin + (allowBankEdge ? radius * 0.25 : radius)) {
+    return false;
+  }
+
+  // 3. Bridge footprint check (never spawn anything on or clipping the arched bridge)
+  if (isOnBridge(x, z, radius + 0.55, radius + 0.65)) {
+    return false;
+  }
+
+  // 4. Pathway 2.6-unit clear corridor check
+  const dPath = pathCorridorSignedDistance(x, z);
+  if (dPath < radius + minPathMargin) {
+    return false;
+  }
+
+  // 5. Foreground stepping-stone apron check
+  for (let i = 0; i < FOREGROUND_STEPPING_STONES.length; i++) {
+    const st = FOREGROUND_STEPPING_STONES[i];
+    if (Math.hypot(x - st.x, z - st.z) < radius + 0.72) return false;
+  }
+
+  // 6. Explicit keep-out zones check (tea house, jeongja, bridge landings, 4 discoveries, 10 memory pockets)
+  for (let i = 0; i < KEEP_OUT_ZONES.length; i++) {
+    const zone = KEEP_OUT_ZONES[i];
+    if (ignoreKeepOutKinds.includes(zone.kind)) continue;
+    const dist = Math.hypot(x - zone.x, z - zone.z);
+    if (dist < zone.footprintRadius + radius) {
+      return false;
+    }
+  }
+
+  // 7. Previously placed dynamic props check
+  if (!ignoreObstacleOverlap) {
+    for (let i = 0; i < placedObstacles.length; i++) {
+      const obs = placedObstacles[i];
+      if (Math.hypot(x - obs.x, z - obs.z) < obs.radius + radius) {
+        return false;
+      }
+    }
+  }
+
+  return true;
+}
+
+/**
+ * Validates and registers a placed item so subsequent placements cannot overlap it.
+ */
+export function registerPlacement(x, z, radius, kind = 'prop', options = {}) {
+  if (!canPlace(x, z, radius, options)) return false;
+  placedObstacles.push({ x, z, radius, kind });
+  return true;
+}
+
+/**
+ * Automated zero-overlap audit used during Phase 1 verification.
+ * Checks pairwise keep-out zone overlaps, pond intrusions, and placed-obstacle overlaps.
+ */
+export function validateLayout() {
+  const issues = [];
+
+  // Check pairwise keep-out zone separation
+  for (let i = 0; i < KEEP_OUT_ZONES.length; i++) {
+    const a = KEEP_OUT_ZONES[i];
+    if (pondSignedDistance(a.x, a.z) < 0) {
+      issues.push(`Zone ${a.id} center (${a.x}, ${a.z}) is inside pond water`);
+    }
+    for (let j = i + 1; j < KEEP_OUT_ZONES.length; j++) {
+      const b = KEEP_OUT_ZONES[j];
+      const dist = Math.hypot(a.x - b.x, a.z - b.z);
+      const minDist = a.footprintRadius + b.footprintRadius;
+      if (dist < minDist - 0.05) {
+        issues.push(
+          `Zones ${a.id} (r=${a.footprintRadius}) and ${b.id} (r=${b.footprintRadius}) overlap: dist=${dist.toFixed(2)} < ${minDist.toFixed(2)}`
+        );
+      }
+    }
+  }
+
+  // Check all registered placed obstacles against pond, path corridor, and each other
+  for (let i = 0; i < placedObstacles.length; i++) {
+    const o = placedObstacles[i];
+    if (pondSignedDistance(o.x, o.z) < 0) {
+      issues.push(`Placed ${o.kind} #${i} at (${o.x.toFixed(2)}, ${o.z.toFixed(2)}) overlaps pond`);
+    }
+    if (pathCorridorSignedDistance(o.x, o.z) < 0) {
+      issues.push(`Placed ${o.kind} #${i} at (${o.x.toFixed(2)}, ${o.z.toFixed(2)}) overlaps 2.6u path corridor`);
+    }
+    for (let j = i + 1; j < placedObstacles.length; j++) {
+      const p = placedObstacles[j];
+      const dist = Math.hypot(o.x - p.x, o.z - p.z);
+      if (dist < o.radius + p.radius - 0.02) {
+        issues.push(
+          `Placed ${o.kind} #${i} and ${p.kind} #${j} overlap: dist=${dist.toFixed(2)} < ${(o.radius + p.radius).toFixed(2)}`
+        );
+      }
+    }
+  }
+
+  return {
+    ok: issues.length === 0,
+    overlapCount: issues.length,
+    issues,
+    stats: {
+      keepOutZones: KEEP_OUT_ZONES.length,
+      placedObstacles: placedObstacles.length,
+      steppingStones: FOREGROUND_STEPPING_STONES.length,
+      ropeFenceRuns: getRopeFenceRuns().length
+    }
+  };
+}
+
+/**
+ * Builds a clean top-down orthographic debug overlay showing:
+ *  - Cyan outline: reflecting pond shoreline
+ *  - Gold ribbon: 2.6-unit guaranteed gravel walking corridor
+ *  - White rectangle: walkable arched stone bridge
+ *  - Color-coded circles: keep-out zones (blue = architecture, amber = bridge landings,
+ *    green = 4 discoveries, magenta = 10 memory pockets)
+ *  - Crisp small rings: every placed tree/shrub/boulder/lantern from placedObstacles
+ */
+export function buildLayoutDebugOverlay(scene) {
+  const group = new T.Group();
+  group.name = 'LayoutDebugOverlay';
+  const yBase = 14.5;
+
+  // 1. Pond shoreline contour (marching radial rays from north/waist/south)
+  const pondPts = [];
+  for (let a = 0; a <= 180; a++) {
+    const theta = (a / 180) * Math.PI * 2;
+    let r = 0.5;
+    for (let step = 0; step < 60; step++) {
+      const px = Math.cos(theta) * r;
+      const pz = Math.sin(theta) * r;
+      const d = pondSignedDistance(px, pz);
+      if (Math.abs(d) < 0.04) break;
+      r = Math.max(0.2, r - d * 0.75);
+    }
+    pondPts.push(new T.Vector3(Math.cos(theta) * r, yBase, Math.sin(theta) * r));
+  }
+  const pondLine = new T.LineLoop(
+    new T.BufferGeometry().setFromPoints(pondPts),
+    new T.LineBasicMaterial({ color: '#00e5ff' })
+  );
+  group.add(pondLine);
+
+  // 2. 2.6-unit clear path corridor edges & centerlines
+  const addCorridorLines = (curve, halfW, color) => {
+    const pts = curve.getPoints(80);
+    const leftPts = [];
+    const rightPts = [];
+    const centerPts = [];
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      const next = pts[Math.min(pts.length - 1, i + 1)];
+      const prev = pts[Math.max(0, i - 1)];
+      const tx = next.x - prev.x;
+      const tz = next.z - prev.z;
+      const len = Math.hypot(tx, tz) || 1;
+      const nx = -tz / len;
+      const nz = tx / len;
+      centerPts.push(new T.Vector3(p.x, yBase + 0.05, p.z));
+      leftPts.push(new T.Vector3(p.x + nx * halfW, yBase + 0.05, p.z + nz * halfW));
+      rightPts.push(new T.Vector3(p.x - nx * halfW, yBase + 0.05, p.z - nz * halfW));
+    }
+    const edgeMat = new T.LineBasicMaterial({ color });
+    const centerMat = new T.LineBasicMaterial({ color: '#fff3c4', transparent: true, opacity: 0.65 });
+    group.add(new T.Line(new T.BufferGeometry().setFromPoints(leftPts), edgeMat));
+    group.add(new T.Line(new T.BufferGeometry().setFromPoints(rightPts), edgeMat));
+    group.add(new T.Line(new T.BufferGeometry().setFromPoints(centerPts), centerMat));
+  };
+  addCorridorLines(PATH_CURVES.left, PATH_HALF_WIDTH, '#ffd166');
+  addCorridorLines(PATH_CURVES.right, PATH_HALF_WIDTH, '#ffd166');
+  addCorridorLines(PATH_CURVES.bridge, 1.05, '#ffffff');
+  addCorridorLines(PATH_CURVES.northSpur, 1.15, '#ffd166');
+
+  // 3. Bridge footprint rectangle
+  const bw = BRIDGE_CONFIG.spanHalfX;
+  const bd = BRIDGE_CONFIG.deckHalfWidth;
+  const bridgeRect = new T.LineLoop(
+    new T.BufferGeometry().setFromPoints([
+      new T.Vector3(-bw, yBase + 0.15, -bd),
+      new T.Vector3(bw, yBase + 0.15, -bd),
+      new T.Vector3(bw, yBase + 0.15, bd),
+      new T.Vector3(-bw, yBase + 0.15, bd)
+    ]),
+    new T.LineBasicMaterial({ color: '#ffffff' })
+  );
+  group.add(bridgeRect);
+
+  // 4. Keep-out zone circles with subtle translucent fill
+  const kindColors = {
+    architecture: '#3b82f6',
+    bridge: '#f59e0b',
+    discovery: '#22c55e',
+    memory: '#ec4899'
+  };
+  KEEP_OUT_ZONES.forEach((zone) => {
+    const col = kindColors[zone.kind] || '#ffffff';
+    const ringGeo = new T.RingGeometry(zone.footprintRadius - 0.14, zone.footprintRadius, 48);
+    ringGeo.rotateX(-Math.PI / 2);
+    const ring = new T.Mesh(
+      ringGeo,
+      new T.MeshBasicMaterial({ color: col, side: T.DoubleSide })
+    );
+    ring.position.set(zone.x, yBase + 0.12, zone.z);
+    group.add(ring);
+
+    const fillGeo = new T.CircleGeometry(zone.footprintRadius - 0.14, 36);
+    fillGeo.rotateX(-Math.PI / 2);
+    const fill = new T.Mesh(
+      fillGeo,
+      new T.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.16, side: T.DoubleSide, depthWrite: false })
+    );
+    fill.position.set(zone.x, yBase + 0.08, zone.z);
+    group.add(fill);
+  });
+
+  // 5. All registered dynamic obstacles (trees, shrubs, boulders, lanterns)
+  const obsColors = {
+    tree: '#a3e635',
+    evergreen: '#15803d',
+    shrub: '#34d399',
+    boulder: '#cbd5e1',
+    lantern: '#fde047'
+  };
+  placedObstacles.forEach((obs) => {
+    const col = obsColors[obs.kind] || '#e2e8f0';
+    const g = new T.RingGeometry(Math.max(0.06, obs.radius - 0.08), obs.radius, 20);
+    g.rotateX(-Math.PI / 2);
+    const m = new T.Mesh(g, new T.MeshBasicMaterial({ color: col, side: T.DoubleSide }));
+    m.position.set(obs.x, yBase + 0.18, obs.z);
+    group.add(m);
+  });
+
+  scene.add(group);
+  return group;
+}

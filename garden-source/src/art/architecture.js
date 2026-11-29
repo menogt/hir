@@ -1,490 +1,594 @@
 import * as T from 'three';
-import { PALETTE, addContactShadow, createRng, batchStaticGroup } from './materials.js';
-import { getTerrainHeight, pathX } from './terrain.js';
+import { PALETTE, batchStaticGroup } from './materials.js';
+import {
+  WATER_LEVEL,
+  BRIDGE_CONFIG,
+  HERO_SITES,
+  getGroundHeight,
+  getBridgeDeckHeight,
+  registerPlacement
+} from '../../layout.js';
 
 /**
- * Builds a gracefully swept Japanese pagoda roof with upturned eaves & concave tile slope.
+ * Authentic Korean Giwa hip roof (Paljak / Ujingak style):
+ * Steep cozy charcoal-slate slope descending cleanly over the eaves with a subtle
+ * concave catenary curve and gentle upturned corner tips (cheoma) — never inverted!
  */
-function createSweptRoofGeometry(radius, height, sides = 4, segs = 4, upturn = 0.24) {
-  const geo = new T.ConeGeometry(radius, height, sides, segs, false);
-  const pos = geo.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    const z = pos.getZ(i);
-    const r = Math.hypot(x, z) / Math.max(0.001, radius);
-    // Concave swoop + delicate upward flare at outer corners
-    const swoop = -Math.sin(r * Math.PI * 0.65) * height * 0.14 + Math.pow(r, 2.2) * height * upturn;
-    pos.setXYZ(i, x * (1 + r * 0.08), y + swoop, z * (1 + r * 0.08));
+function createKoreanGiwaRoofGeometry(width, depth, height, overhang = 0.65, ridgeLen = 0.0) {
+  const halfW = width * 0.5 + overhang;
+  const halfD = depth * 0.5 + overhang;
+  const segU = 12;
+  const segV = 8;
+  const positions = [];
+  const uvs = [];
+  const indices = [];
+
+  // Build 4 sloped roof planes meeting cleanly along a horizontal ridge beam (length = ridgeLen along X)
+  const rHalf = Math.min(halfW * 0.65, ridgeLen * 0.5);
+
+  function addSlope(pTopL, pTopR, pBotL, pBotR, uScale, vScale) {
+    const baseIdx = positions.length / 3;
+    for (let iv = 0; iv <= segV; iv++) {
+      const v = iv / segV; // 0 = ridge top, 1 = outer eave edge
+      // Gentle Korean concave catenary sag + slight upward eave kick near v = 1
+      const sag = -Math.sin(v * Math.PI) * height * 0.11;
+      const eaveKick = Math.pow(v, 3.2) * height * 0.14;
+
+      for (let iu = 0; iu <= segU; iu++) {
+        const u = iu / segU;
+        const topX = T.MathUtils.lerp(pTopL.x, pTopR.x, u);
+        const topY = T.MathUtils.lerp(pTopL.y, pTopR.y, u);
+        const topZ = T.MathUtils.lerp(pTopL.z, pTopR.z, u);
+
+        const botX = T.MathUtils.lerp(pBotL.x, pBotR.x, u);
+        const botY = T.MathUtils.lerp(pBotL.y, pBotR.y, u);
+        const botZ = T.MathUtils.lerp(pBotL.z, pBotR.z, u);
+
+        // Corner upturn (cheoma) strongest at corners (u near 0 or 1, v near 1)
+        const edgeDist = Math.abs(u - 0.5) * 2.0; // 0 center -> 1 corner
+        const cornerLift = Math.pow(edgeDist, 2.2) * Math.pow(v, 2.4) * height * 0.18;
+
+        const px = T.MathUtils.lerp(topX, botX, v);
+        const py = T.MathUtils.lerp(topY, botY, v) + sag + eaveKick + cornerLift;
+        const pz = T.MathUtils.lerp(topZ, botZ, v);
+
+        positions.push(px, py, pz);
+        uvs.push(u * uScale, v * vScale);
+      }
+    }
+
+    const stride = segU + 1;
+    for (let iv = 0; iv < segV; iv++) {
+      for (let iu = 0; iu < segU; iu++) {
+        const a = baseIdx + iv * stride + iu;
+        const b = baseIdx + (iv + 1) * stride + iu;
+        const c = baseIdx + (iv + 1) * stride + (iu + 1);
+        const d = baseIdx + iv * stride + (iu + 1);
+        indices.push(a, b, d, b, c, d);
+      }
+    }
   }
+
+  const tL = new T.Vector3(-rHalf, height, 0);
+  const tR = new T.Vector3(rHalf, height, 0);
+  // Tiny 0.004m ridge-tip thickness prevents degenerate zero-area triangles & NaN normals on hip slopes!
+  const tRFront = new T.Vector3(rHalf, height, 0.004);
+  const tRBack = new T.Vector3(rHalf, height, -0.004);
+  const tLFront = new T.Vector3(-rHalf, height, 0.004);
+  const tLBack = new T.Vector3(-rHalf, height, -0.004);
+  const bFL = new T.Vector3(-halfW, 0, halfD);
+  const bFR = new T.Vector3(halfW, 0, halfD);
+  const bBL = new T.Vector3(-halfW, 0, -halfD);
+  const bBR = new T.Vector3(halfW, 0, -halfD);
+
+  // South slope (+Z), North slope (-Z), East hip (+X), West hip (-X)
+  addSlope(tL, tR, bFL, bFR, Math.max(1.5, halfW * 0.7), 1.4);
+  addSlope(tR, tL, bBR, bBL, Math.max(1.5, halfW * 0.7), 1.4);
+  addSlope(tRFront, tRBack, bFR, bBR, Math.max(1.2, halfD * 0.7), 1.4);
+  addSlope(tLBack, tLFront, bBL, bFL, Math.max(1.2, halfD * 0.7), 1.4);
+
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
   geo.computeVertexNormals();
+  // Guarantee zero NaN normals
+  const nAttr = geo.attributes.normal;
+  for (let i = 0; i < nAttr.count; i++) {
+    if (!Number.isFinite(nAttr.getX(i)) || !Number.isFinite(nAttr.getY(i)) || !Number.isFinite(nAttr.getZ(i))) {
+      nAttr.setXYZ(i, 0, 1, 0);
+    }
+  }
   return geo;
 }
 
-export function buildLantern(scene, lib, x, z, { scale = 1, hasLight = false, lightIntensity = 2.6, lightDist = 7.5, yOverride = null } = {}) {
-  const { textures, materials } = lib;
-  const y = yOverride !== null ? yOverride : getTerrainHeight(x, z);
+/**
+ * Slender gently arched weathered grey granite bridge resting on one central stone pier
+ * at (0, 0) spanning the pond's narrow central waist (exact match to BRIDGE_CONFIG).
+ */
+export function buildArchedStoneBridge(scene, lib) {
+  const { materials } = lib;
+  const g = new T.Group();
+  const span = BRIDGE_CONFIG.spanHalfX * 2;
+  const deckW = BRIDGE_CONFIG.deckHalfWidth * 2;
+  const segs = 28;
+  const graniteMat = materials.stoneMat;
+  const graniteDarkMat = materials.stoneDarkMat;
+
+  // 1. Smoothly arched curved stone deck slabs following getBridgeDeckHeight(x)
+  const slabLen = span / segs + 0.04;
+  for (let i = 0; i < segs; i++) {
+    const t = (i + 0.5) / segs;
+    const x = -BRIDGE_CONFIG.spanHalfX + t * span;
+    const y = getBridgeDeckHeight(x);
+    const dx = 0.08;
+    const slope = Math.atan2(getBridgeDeckHeight(x + dx) - getBridgeDeckHeight(x - dx), dx * 2);
+
+    // Main granite deck slab
+    const slab = new T.Mesh(new T.BoxGeometry(slabLen, 0.14, deckW), graniteMat);
+    slab.position.set(x, y - 0.07, BRIDGE_CONFIG.z);
+    slab.rotation.z = slope;
+    slab.castShadow = slab.receiveShadow = true;
+    g.add(slab);
+
+    // Slender dark arched structural soffit rib underneath
+    const archRib = new T.Mesh(new T.BoxGeometry(slabLen * 1.02, 0.11, deckW * 0.88), graniteDarkMat);
+    archRib.position.set(x, y - 0.17, BRIDGE_CONFIG.z);
+    archRib.rotation.z = slope;
+    archRib.castShadow = true;
+    g.add(archRib);
+
+    // Low chamfered granite side curb rails (slender profile matching the photo!)
+    for (const side of [-1, 1]) {
+      const curb = new T.Mesh(new T.BoxGeometry(slabLen * 1.02, 0.16, 0.11), graniteMat);
+      curb.position.set(x, y + 0.06, BRIDGE_CONFIG.z + side * (BRIDGE_CONFIG.deckHalfWidth - 0.055));
+      curb.rotation.z = slope;
+      curb.castShadow = curb.receiveShadow = true;
+      g.add(curb);
+    }
+  }
+
+  // 2. Single central weathered granite stone pier resting cleanly underneath the arched soffit at (0, 0)
+  const crownY = getBridgeDeckHeight(0);
+  const pierTopY = crownY - 0.22;
+  const pierBotY = WATER_LEVEL - 0.65;
+  const pierH = pierTopY - pierBotY;
+  const pierMidY = (pierTopY + pierBotY) * 0.5;
+  const pierCol = new T.Mesh(new T.BoxGeometry(0.46, pierH, deckW * 0.80), graniteDarkMat);
+  pierCol.position.set(0, pierMidY, BRIDGE_CONFIG.z);
+  pierCol.castShadow = pierCol.receiveShadow = true;
+  g.add(pierCol);
+
+  // Pier granite capital block & submerged footing plinth (seated strictly under arch soffit)
+  const pierCap = new T.Mesh(new T.BoxGeometry(0.64, 0.12, deckW * 0.86), graniteDarkMat);
+  pierCap.position.set(0, pierTopY - 0.04, BRIDGE_CONFIG.z);
+  g.add(pierCap);
+
+  const pierFoot = new T.Mesh(new T.BoxGeometry(0.72, 0.28, deckW * 0.96), graniteDarkMat);
+  pierFoot.position.set(0, WATER_LEVEL - 0.42, BRIDGE_CONFIG.z);
+  g.add(pierFoot);
+
+  // 3. West & East stone abutment footings anchoring bridge cleanly into both banks
+  for (const sx of [-1, 1]) {
+    const abut = new T.Mesh(new T.BoxGeometry(0.76, 0.55, deckW + 0.24), graniteDarkMat);
+    abut.position.set(sx * BRIDGE_CONFIG.spanHalfX, BRIDGE_CONFIG.endHeight - 0.24, BRIDGE_CONFIG.z);
+    abut.receiveShadow = true;
+    g.add(abut);
+  }
+
+  batchStaticGroup(g);
+  scene.add(g);
+  return g;
+}
+
+/**
+ * Left Bank Hero: Traditional Lakeside Korean Tea House (Hanok Dawon).
+ * Dark aged timber frame, warm ivory hanji sliding doors, raised wooden maru veranda,
+ * weathered granite plinth, and curved overhanging fluted dark-grey giwa roof with muted dancheong trim.
+ */
+export function buildKoreanTeaHouse(scene, lib) {
+  const { materials } = lib;
+  const { x, z, rotY } = HERO_SITES.teaHouse;
+  const y = getGroundHeight(x, z);
+
   const g = new T.Group();
   g.position.set(x, y, z);
-  g.scale.setScalar(scale);
-  scene.add(g);
+  g.rotation.y = rotY;
 
-  // Mossy stone plinth & stepped collar
-  const plinth = new T.Mesh(new T.BoxGeometry(0.68, 0.16, 0.68), materials.stoneMat);
-  plinth.position.y = 0.08;
+  const timberDark = materials.woodDarkMat;
+  const timberWarm = materials.woodMat;
+  const stone = materials.stoneMat;
+  const stoneDark = materials.stoneDarkMat;
+  const giwa = materials.roofTileMat;
+  const hanji = materials.hanjiMat || materials.shojiMat;
+  const sage = materials.dancheongSageMat || materials.roofTileMat;
+  const vermilion = materials.dancheongVermilionMat || materials.woodMat;
+
+  // 1. Raised weathered Korean granite stylobate (gidan) hugging the lakeside slope
+  const plinth = new T.Mesh(new T.BoxGeometry(5.6, 0.68, 4.4), stoneDark);
+  plinth.position.y = 0.22;
   plinth.castShadow = plinth.receiveShadow = true;
   g.add(plinth);
 
-  const collar = new T.Mesh(new T.BoxGeometry(0.46, 0.08, 0.46), materials.stoneDarkMat);
-  collar.position.y = 0.19;
-  collar.castShadow = collar.receiveShadow = true;
-  g.add(collar);
+  const stepTrim = new T.Mesh(new T.BoxGeometry(5.85, 0.14, 4.65), stone);
+  stepTrim.position.y = 0.56;
+  stepTrim.receiveShadow = true;
+  g.add(stepTrim);
 
-  // Timber post & lantern shelf
-  const post = new T.Mesh(new T.BoxGeometry(0.18, 0.56, 0.18), materials.woodDarkMat);
-  post.position.y = 0.51;
-  post.castShadow = post.receiveShadow = true;
-  g.add(post);
+  // Front lakeside stone steps descending toward pond edge
+  const frontStep = new T.Mesh(new T.BoxGeometry(1.65, 0.24, 0.55), stone);
+  frontStep.position.set(2.85, 0.28, 0);
+  g.add(frontStep);
 
-  const shelf = new T.Mesh(new T.BoxGeometry(0.56, 0.07, 0.56), materials.woodMat);
-  shelf.position.y = 0.81;
-  shelf.castShadow = shelf.receiveShadow = true;
-  g.add(shelf);
+  // 2. Raised wooden maru veranda & balustrade rail overlooking the water
+  const veranda = new T.Mesh(new T.BoxGeometry(5.4, 0.12, 4.2), timberWarm);
+  veranda.position.y = 0.68;
+  veranda.receiveShadow = true;
+  g.add(veranda);
 
-  // Glowing shoji paper chamber
-  const core = new T.Mesh(new T.BoxGeometry(0.38, 0.48, 0.38), materials.shojiMat);
-  core.position.y = 1.08;
-  g.add(core);
-
-  // 3D wooden corner uprights & delicate shoji lattice crossbars (muntins)
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      const bar = new T.Mesh(new T.BoxGeometry(0.045, 0.52, 0.045), materials.woodDarkMat);
-      bar.position.set(sx * 0.2, 1.08, sz * 0.2);
-      bar.castShadow = true;
-      g.add(bar);
-    }
-  }
-  // Horizontal & vertical lattice muntins on all 4 faces
-  for (const hy of [0.96, 1.19]) {
-    const hRing = new T.Mesh(new T.BoxGeometry(0.42, 0.024, 0.42), materials.woodDarkMat);
-    hRing.position.y = hy;
-    g.add(hRing);
-  }
-  for (const dir of [0, Math.PI / 2]) {
-    const vMuntin = new T.Mesh(new T.BoxGeometry(0.022, 0.48, 0.41), materials.woodDarkMat);
-    vMuntin.position.y = 1.08;
-    vMuntin.rotation.y = dir;
-    g.add(vMuntin);
-  }
-
-  // Overhanging gabled / swept Japanese tile roof + lotus finial
-  const eave = new T.Mesh(new T.BoxGeometry(0.64, 0.045, 0.64), materials.woodDarkMat);
-  eave.position.y = 1.35;
-  eave.castShadow = true;
-  g.add(eave);
-
-  const roof = new T.Mesh(createSweptRoofGeometry(0.56, 0.3, 4, 4, 0.28), materials.roofTileMat);
-  roof.position.y = 1.52;
-  roof.rotation.y = Math.PI / 4;
-  roof.castShadow = true;
-  g.add(roof);
-
-  // Sculpted 3-tier brass lotus finial & delicate brass eave corner bells
-  const finialBase = new T.Mesh(new T.CylinderGeometry(0.068, 0.095, 0.04, 10), materials.brassMat);
-  finialBase.position.y = 1.66;
-  g.add(finialBase);
-  const finial = new T.Mesh(new T.SphereGeometry(0.056, 12, 10), materials.brassMat);
-  finial.position.y = 1.71;
-  g.add(finial);
-  const finialTip = new T.Mesh(new T.ConeGeometry(0.028, 0.085, 8), materials.brassMat);
-  finialTip.position.y = 1.79;
-  g.add(finialTip);
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      const bell = new T.Mesh(new T.ConeGeometry(0.022, 0.048, 6), materials.brassMat);
-      bell.position.set(sx * 0.39, 1.37, sz * 0.39);
-      g.add(bell);
-    }
-  }
-
-  addContactShadow(g, materials.contactShadowMat, 0.62, 0.015);
-
-  const halo = new T.Sprite(
-    new T.SpriteMaterial({
-      map: textures.glowTex,
-      transparent: true,
-      opacity: 0.55,
-      depthWrite: false,
-      blending: T.AdditiveBlending
-    })
-  );
-  halo.position.set(0, 1.08, 0);
-  halo.scale.set(1.55, 1.55, 1.55);
-  g.add(halo);
-
-  let pointLight = null;
-  if (hasLight) {
-    pointLight = {
-      x,
-      y: y + 1.12 * scale,
-      z,
-      color: PALETTE.amberCore,
-      intensity: lightIntensity,
-      baseIntensity: lightIntensity,
-      distance: lightDist,
-      decay: 1.8
-    };
-  }
-
-  return { group: g, light: pointLight, halo };
-}
-
-export function buildStoneYukimiLantern(scene, lib, x, z) {
-  const { textures, materials } = lib;
-  const y = getTerrainHeight(x, z);
-  const g = new T.Group();
-  g.position.set(x, y, z);
-  scene.add(g);
-
-  // Mossy rock base + 3 arched legs + fire chamber + curved stone umbrella roof
-  const baseRock = new T.Mesh(new T.DodecahedronGeometry(0.85, 1), materials.stoneDarkMat);
-  baseRock.scale.set(1.4, 0.45, 1.3);
-  baseRock.position.y = 0.15;
-  baseRock.castShadow = baseRock.receiveShadow = true;
-  g.add(baseRock);
-
-  for (let i = 0; i < 3; i++) {
-    const a = (i / 3) * Math.PI * 2;
-    const leg = new T.Mesh(new T.CylinderGeometry(0.08, 0.13, 0.42, 6), materials.stoneMat);
-    leg.position.set(Math.cos(a) * 0.25, 0.52, Math.sin(a) * 0.25);
-    leg.rotation.z = -Math.cos(a) * 0.22;
-    leg.rotation.x = Math.sin(a) * 0.22;
-    leg.castShadow = true;
-    g.add(leg);
-  }
-
-  const plate = new T.Mesh(new T.CylinderGeometry(0.42, 0.36, 0.1, 6), materials.stoneMat);
-  plate.position.y = 0.74;
-  plate.castShadow = true;
-  g.add(plate);
-
-  const core = new T.Mesh(new T.CylinderGeometry(0.22, 0.22, 0.34, 6), materials.shojiMat);
-  core.position.y = 0.96;
-  g.add(core);
-
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    const pillar = new T.Mesh(new T.BoxGeometry(0.055, 0.36, 0.055), materials.stoneDarkMat);
-    pillar.position.set(Math.cos(a) * 0.23, 0.96, Math.sin(a) * 0.23);
-    g.add(pillar);
-  }
-
-  const kasa = new T.Mesh(createSweptRoofGeometry(0.7, 0.36, 6, 4, 0.22), materials.stoneMat);
-  kasa.position.y = 1.29;
-  kasa.castShadow = true;
-  g.add(kasa);
-
-  const jewel = new T.Mesh(new T.SphereGeometry(0.08, 8, 8), materials.stoneDarkMat);
-  jewel.position.y = 1.48;
-  g.add(jewel);
-
-  const light = {
-    x,
-    y: y + 0.98,
-    z,
-    color: PALETTE.amberCore,
-    intensity: 3.2,
-    baseIntensity: 3.2,
-    distance: 9.0,
-    decay: 1.8
-  };
-
-  const halo = new T.Sprite(
-    new T.SpriteMaterial({
-      map: textures.glowTex,
-      transparent: true,
-      opacity: 0.52,
-      depthWrite: false,
-      blending: T.AdditiveBlending
-    })
-  );
-  halo.position.set(0, 0.98, 0);
-  halo.scale.set(1.8, 1.8, 1.8);
-  g.add(halo);
-
-  return { group: g, light };
-}
-
-export function buildGardenPavilion(scene, lib, x = -4.2, z = -14.2) {
-  const { textures, materials } = lib;
-  const y = getTerrainHeight(x, z);
-  const g = new T.Group();
-  g.position.set(x, y, z);
-  g.rotation.y = 0.24; // Angled slightly toward path & entry vista!
-  scene.add(g);
-
-  const W = 3.8;
-  const D = 3.6;
-
-  // 1. Raised stone foundation platform & 3 inviting entrance steps
-  const base = new T.Mesh(new T.BoxGeometry(W + 0.45, 0.36, D + 0.45), materials.stoneDarkMat);
-  base.position.y = 0.18;
-  base.castShadow = base.receiveShadow = true;
-  g.add(base);
-
-  const deck = new T.Mesh(new T.BoxGeometry(W + 0.15, 0.08, D + 0.15), materials.woodMat);
-  deck.position.y = 0.38;
-  deck.receiveShadow = true;
-  g.add(deck);
-
-  for (let s = 0; s < 3; s++) {
-    const step = new T.Mesh(
-      new T.BoxGeometry(1.65 - s * 0.12, 0.12, 0.36),
-      s % 2 === 0 ? materials.stoneMat : materials.stoneDarkMat
-    );
-    step.position.set(0, 0.06 + s * 0.11, D * 0.5 + 0.62 - s * 0.26);
-    step.castShadow = step.receiveShadow = true;
-    g.add(step);
-  }
-
-  // 2. 4 Corner timber pillars + stone plinth bases + knee braces
-  const postPositions = [
-    [-W * 0.44, -D * 0.44],
-    [W * 0.44, -D * 0.44],
-    [-W * 0.44, D * 0.44],
-    [W * 0.44, D * 0.44]
-  ];
-  for (const [px, pz] of postPositions) {
-    const pad = new T.Mesh(new T.CylinderGeometry(0.14, 0.17, 0.1, 8), materials.stoneMat);
-    pad.position.set(px, 0.44, pz);
-    g.add(pad);
-
-    const col = new T.Mesh(new T.CylinderGeometry(0.1, 0.115, 2.55, 8), materials.woodDarkMat);
-    col.position.set(px, 1.72, pz);
-    col.castShadow = col.receiveShadow = true;
+  // 3. Dark timber structural posts (corner & mid-bay columns)
+  const postXs = [-2.35, -0.75, 0.85, 2.35];
+  const postZs = [-1.85, 1.85];
+  const colGeo = new T.CylinderGeometry(0.105, 0.115, 2.45, 8);
+  postXs.forEach((px) => {
+    postZs.forEach((pz) => {
+      const col = new T.Mesh(colGeo, timberDark);
+      col.position.set(px, 1.92, pz);
+      col.castShadow = col.receiveShadow = true;
+      g.add(col);
+    });
+  });
+  // Side center columns
+  for (const sx of [-2.35, 2.35]) {
+    const col = new T.Mesh(colGeo, timberDark);
+    col.position.set(sx, 1.92, 0);
+    col.castShadow = true;
     g.add(col);
   }
 
-  // Perimeter wooden beams & side railings (open front steps + open pond side)
-  for (const bz of [-D * 0.44, D * 0.44]) {
-    const beam = new T.Mesh(new T.BoxGeometry(W * 0.96, 0.14, 0.14), materials.woodDarkMat);
-    beam.position.set(0, 2.94, bz);
-    beam.castShadow = true;
-    g.add(beam);
+  // 4. Warm ivory hanji sliding doors (changhoji) recessed behind the lakeside veranda
+  const coreRoomW = 3.85;
+  const coreRoomD = 3.1;
+  const roomX = -0.35;
+  // Warm interior glow wall panels
+  const frontHanji = new T.Mesh(new T.BoxGeometry(0.08, 2.05, coreRoomD - 0.12), hanji);
+  frontHanji.position.set(roomX + coreRoomW * 0.5, 1.78, 0);
+  g.add(frontHanji);
+
+  const southHanji = new T.Mesh(new T.BoxGeometry(coreRoomW - 0.16, 2.05, 0.08), hanji);
+  southHanji.position.set(roomX, 1.78, coreRoomD * 0.5);
+  g.add(southHanji);
+
+  // Solid dark timber back & north walls (traditional plaster + dark timber)
+  const backWall = new T.Mesh(new T.BoxGeometry(0.14, 2.25, coreRoomD + 0.05), timberDark);
+  backWall.position.set(roomX - coreRoomW * 0.5, 1.86, 0);
+  backWall.castShadow = true;
+  g.add(backWall);
+
+  const northWall = new T.Mesh(new T.BoxGeometry(coreRoomW + 0.05, 2.25, 0.14), timberDark);
+  northWall.position.set(roomX, 1.86, -coreRoomD * 0.5);
+  northWall.castShadow = true;
+  g.add(northWall);
+
+  // Sliding door timber stiles & transoms
+  for (let d = -1.1; d <= 1.15; d += 0.75) {
+    const stile = new T.Mesh(new T.BoxGeometry(0.11, 2.12, 0.07), timberDark);
+    stile.position.set(roomX + coreRoomW * 0.5 + 0.02, 1.78, d);
+    g.add(stile);
   }
-  for (const bx of [-W * 0.44, W * 0.44]) {
-    const beam = new T.Mesh(new T.BoxGeometry(0.14, 0.14, D * 0.96), materials.woodDarkMat);
-    beam.position.set(bx, 2.94, 0);
-    beam.castShadow = true;
-    g.add(beam);
+  const topTrack = new T.Mesh(new T.BoxGeometry(0.14, 0.12, coreRoomD + 0.1), timberDark);
+  topTrack.position.set(roomX + coreRoomW * 0.5, 2.86, 0);
+  g.add(topTrack);
 
-    // Lower decorative railings with vertical balusters
-    const railTop = new T.Mesh(new T.BoxGeometry(0.08, 0.06, D * 0.88), materials.woodMat);
-    railTop.position.set(bx, 1.05, 0);
-    g.add(railTop);
-    const railBot = new T.Mesh(new T.BoxGeometry(0.08, 0.06, D * 0.88), materials.woodMat);
-    railBot.position.set(bx, 0.56, 0);
-    g.add(railBot);
-    for (let k = -3; k <= 3; k++) {
-      const bal = new T.Mesh(new T.BoxGeometry(0.045, 0.48, 0.045), materials.woodDarkMat);
-      bal.position.set(bx, 0.8, k * 0.36);
-      g.add(bal);
-    }
-  }
-  // Back railing
-  const backTop = new T.Mesh(new T.BoxGeometry(W * 0.88, 0.06, 0.08), materials.woodMat);
-  backTop.position.set(0, 1.05, -D * 0.44);
-  g.add(backTop);
-  for (let k = -3; k <= 3; k++) {
-    const bal = new T.Mesh(new T.BoxGeometry(0.045, 0.52, 0.045), materials.woodDarkMat);
-    bal.position.set(k * 0.38, 0.78, -D * 0.44);
-    g.add(bal);
-  }
+  // 5. Overhead timber tie beams & subtle muted dancheong eaves frieze (sage-jade + vermilion)
+  const eavesBeam = new T.Mesh(new T.BoxGeometry(5.15, 0.18, 4.05), timberDark);
+  eavesBeam.position.y = 3.08;
+  g.add(eavesBeam);
 
-  // 3. Curved Japanese/storybook tiled pagoda roof (two-tier swept eaves)
-  const lowerEave = new T.Mesh(createSweptRoofGeometry(3.52, 0.96, 4, 5, 0.32), materials.roofTileMat);
-  lowerEave.position.y = 3.46;
-  lowerEave.rotation.y = Math.PI / 4;
-  lowerEave.scale.set(1.06, 1, 1.02);
-  lowerEave.castShadow = lowerEave.receiveShadow = true;
-  g.add(lowerEave);
+  const dancheongBand = new T.Mesh(new T.BoxGeometry(5.32, 0.11, 4.22), sage);
+  dancheongBand.position.y = 3.20;
+  g.add(dancheongBand);
 
-  const upperTier = new T.Mesh(createSweptRoofGeometry(2.18, 0.84, 4, 5, 0.34), materials.roofTileMat);
-  upperTier.position.y = 4.04;
-  upperTier.rotation.y = Math.PI / 4;
-  upperTier.castShadow = true;
-  g.add(upperTier);
+  const vermilionTrim = new T.Mesh(new T.BoxGeometry(5.24, 0.06, 4.14), vermilion);
+  vermilionTrim.position.y = 3.01;
+  g.add(vermilionTrim);
 
-  const ridgeBase = new T.Mesh(new T.CylinderGeometry(0.14, 0.2, 0.09, 12), materials.brassMat);
-  ridgeBase.position.y = 4.42;
-  g.add(ridgeBase);
-  const ridgeOrb = new T.Mesh(new T.SphereGeometry(0.125, 14, 12), materials.brassMat);
-  ridgeOrb.position.y = 4.53;
-  g.add(ridgeOrb);
-  const ridgeSpire = new T.Mesh(new T.ConeGeometry(0.055, 0.26, 10), materials.brassMat);
-  ridgeSpire.position.y = 4.74;
-  g.add(ridgeSpire);
+  // 6. Steep cozy overhanging Korean paljak giwa tile roof + solid dark eaves soffit + seated ridge beam (yongmaru)
+  const roofBaseY = 3.16;
+  const roofH = 2.05;
+  const ridgeLen = 2.5;
+  const eavesSoffit = new T.Mesh(new T.BoxGeometry(6.85, 0.10, 5.55), timberDark);
+  eavesSoffit.position.y = roofBaseY - 0.02;
+  eavesSoffit.castShadow = true;
+  g.add(eavesSoffit);
 
-  // Brass post collar rings on the 4 pavilion columns
-  for (const [px, pz] of postPositions) {
-    const capRing = new T.Mesh(new T.CylinderGeometry(0.128, 0.128, 0.05, 10), materials.brassMat);
-    capRing.position.set(px, 2.86, pz);
-    g.add(capRing);
-  }
+  const lowerEaveRoof = new T.Mesh(createKoreanGiwaRoofGeometry(5.5, 4.3, roofH, 0.88, ridgeLen), giwa);
+  lowerEaveRoof.position.y = roofBaseY;
+  lowerEaveRoof.castShadow = lowerEaveRoof.receiveShadow = true;
+  g.add(lowerEaveRoof);
 
-  // Under-eave timber trim collar
-  const eaveTrim = new T.Mesh(new T.BoxGeometry(W + 0.55, 0.08, D + 0.55), materials.woodDarkMat);
-  eaveTrim.position.y = 3.01;
-  g.add(eaveTrim);
+  const upperRidge = new T.Mesh(new T.BoxGeometry(ridgeLen + 0.18, 0.24, 0.28), stoneDark);
+  upperRidge.position.y = roofBaseY + roofH + 0.04;
+  g.add(upperRidge);
 
-  // 4. Tied sheer cream drapes on front pillars (from 03-garden-walk.png)
-  const drapeMat = new T.MeshStandardMaterial({
-    color: '#efe1d1',
-    roughness: 0.9,
-    transparent: true,
-    opacity: 0.82,
-    side: T.DoubleSide
-  });
-  for (const sx of [-1, 1]) {
-    const thetaStart = sx > 0 ? -0.35 : -Math.PI * 1.05;
-    const drape = new T.Mesh(
-      new T.CylinderGeometry(0.13, 0.21, 2.28, 12, 1, true, thetaStart, Math.PI * 1.4),
-      drapeMat
-    );
-    drape.position.set(sx * (W * 0.44), 1.68, D * 0.44);
-    g.add(drape);
+  // Subtle traditional Korean roof end-caps (chimi) seated flush on ridge ends
+  for (const sx of [-(ridgeLen * 0.5 + 0.04), ridgeLen * 0.5 + 0.04]) {
+    const cap = new T.Mesh(new T.BoxGeometry(0.18, 0.30, 0.30), giwa);
+    cap.position.set(sx, roofBaseY + roofH + 0.12, 0);
+    g.add(cap);
   }
 
-  // 5. Interior tea bench & warm low table
-  const benchSeat = new T.Mesh(new T.BoxGeometry(1.65, 0.07, 0.52), materials.woodMat);
-  benchSeat.position.set(0, 0.78, -0.75);
-  benchSeat.castShadow = true;
-  g.add(benchSeat);
-  for (const lx of [-0.68, 0.68]) {
-    const leg = new T.Mesh(new T.BoxGeometry(0.08, 0.36, 0.44), materials.woodDarkMat);
-    leg.position.set(lx, 0.58, -0.75);
-    g.add(leg);
-  }
-  const teaTable = new T.Mesh(new T.BoxGeometry(1.1, 0.06, 0.65), materials.woodMat);
-  teaTable.position.set(0, 0.82, 0.15);
-  teaTable.castShadow = true;
-  g.add(teaTable);
-  const teapot = new T.Mesh(new T.SphereGeometry(0.1, 14, 10), materials.ceramicMat);
-  teapot.scale.set(1, 0.78, 1);
-  teapot.position.set(-0.18, 0.92, 0.15);
-  g.add(teapot);
-  const teapotLid = new T.Mesh(new T.SphereGeometry(0.032, 10, 8), materials.brassMat);
-  teapotLid.position.set(-0.18, 1.0, 0.15);
-  g.add(teapotLid);
-  for (const [cx, cz] of [[0.14, 0.12], [0.24, 0.24]]) {
-    const cup = new T.Mesh(new T.CylinderGeometry(0.042, 0.03, 0.055, 12), materials.ceramicMat);
-    cup.position.set(cx, 0.88, cz);
-    g.add(cup);
-  }
-
-  // 6. 4 Hanging warm shoji lanterns beneath eaves + warm interior PointLight
-  const pavilionLights = [];
-  const hangSpots = [
-    [-W * 0.36, D * 0.42],
-    [W * 0.36, D * 0.42],
-    [-W * 0.36, -D * 0.38],
-    [W * 0.36, -D * 0.38]
-  ];
-  for (const [hx, hz] of hangSpots) {
-    const cord = new T.Mesh(new T.CylinderGeometry(0.012, 0.012, 0.38, 6), materials.darkMetalMat);
-    cord.position.set(hx, 2.75, hz);
-    g.add(cord);
-
-    const hCore = new T.Mesh(new T.BoxGeometry(0.22, 0.28, 0.22), materials.shojiMat);
-    hCore.position.set(hx, 2.48, hz);
-    g.add(hCore);
-
-    const hCap = new T.Mesh(new T.ConeGeometry(0.22, 0.12, 4), materials.woodDarkMat);
-    hCap.position.set(hx, 2.66, hz);
-    hCap.rotation.y = Math.PI / 4;
-    g.add(hCap);
-
-    const halo = new T.Sprite(
-      new T.SpriteMaterial({
-        map: textures.glowTex,
-        transparent: true,
-        opacity: 0.55,
-        depthWrite: false,
-        blending: T.AdditiveBlending
-      })
-    );
-    halo.position.set(hx, 2.48, hz);
-    halo.scale.set(1.25, 1.25, 1.25);
-    g.add(halo);
-  }
-
-  const warmCenterLight = {
-    x,
-    y: y + 2.35,
-    z: z + 0.2,
-    color: '#ffbe70',
-    intensity: 7.5,
-    baseIntensity: 7.5,
-    distance: 13.0,
-    decay: 1.6
-  };
-  pavilionLights.push(warmCenterLight);
-
-  addContactShadow(g, materials.contactShadowMat, 3.2, 0.02);
   batchStaticGroup(g);
+  scene.add(g);
 
-  return { group: g, lights: pavilionLights, collider: { x, z, r: 2.3 } };
+  return {
+    group: g,
+    collider: { x, z, r: 3.15 },
+    lights: [
+      {
+        x: x + Math.cos(rotY) * 1.4,
+        y: y + 2.1,
+        z: z - Math.sin(rotY) * 1.4,
+        color: PALETTE.lanternGlow,
+        intensity: 2.2,
+        baseIntensity: 2.2,
+        distance: 8.5,
+        decay: 1.8
+      }
+    ]
+  };
 }
 
+/**
+ * Right Bank Hero: Open 4-Post Traditional Korean Rest Pavilion (Jeongja) overlooking the pond.
+ */
+export function buildRightBankJeongja(scene, lib) {
+  const { materials } = lib;
+  const { x, z, rotY } = HERO_SITES.jeongja;
+  const y = getGroundHeight(x, z);
+
+  const g = new T.Group();
+  g.position.set(x, y, z);
+  g.rotation.y = rotY;
+
+  const timberDark = materials.woodDarkMat;
+  const timberWarm = materials.woodMat;
+  const stone = materials.stoneMat;
+  const stoneDark = materials.stoneDarkMat;
+  const giwa = materials.roofTileMat;
+  const sage = materials.dancheongSageMat || materials.roofTileMat;
+  const vermilion = materials.dancheongVermilionMat || materials.woodMat;
+
+  // Stepped weathered granite plinth
+  const base = new T.Mesh(new T.BoxGeometry(3.8, 0.34, 3.8), stoneDark);
+  base.position.y = 0.14;
+  base.castShadow = base.receiveShadow = true;
+  g.add(base);
+
+  const deck = new T.Mesh(new T.BoxGeometry(3.45, 0.12, 3.45), timberWarm);
+  deck.position.y = 0.37;
+  deck.receiveShadow = true;
+  g.add(deck);
+
+  // Open lakeside wooden resting bench along the east/north edges
+  const bench = new T.Mesh(new T.BoxGeometry(0.56, 0.34, 2.35), timberWarm);
+  bench.position.set(1.15, 0.58, 0);
+  bench.castShadow = true;
+  g.add(bench);
+
+  // 4 Open corner timber columns resting on granite foundation stones (juchutdol)
+  const colGeo = new T.CylinderGeometry(0.10, 0.115, 2.48, 8);
+  const footGeo = new T.CylinderGeometry(0.16, 0.21, 0.18, 8);
+  const postOffset = 1.48;
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const foot = new T.Mesh(footGeo, stone);
+      foot.position.set(sx * postOffset, 0.48, sz * postOffset);
+      g.add(foot);
+
+      const col = new T.Mesh(colGeo, timberDark);
+      col.position.set(sx * postOffset, 1.72, sz * postOffset);
+      col.castShadow = col.receiveShadow = true;
+      g.add(col);
+    }
+  }
+
+  // Open timber eaves ring & muted dancheong trim
+  for (const sz of [-postOffset, postOffset]) {
+    const beam = new T.Mesh(new T.BoxGeometry(postOffset * 2 + 0.35, 0.18, 0.18), timberDark);
+    beam.position.set(0, 2.94, sz);
+    g.add(beam);
+  }
+  for (const sx of [-postOffset, postOffset]) {
+    const beam = new T.Mesh(new T.BoxGeometry(0.18, 0.18, postOffset * 2 + 0.35), timberDark);
+    beam.position.set(sx, 2.94, 0);
+    g.add(beam);
+  }
+  const sageBand = new T.Mesh(new T.BoxGeometry(3.38, 0.1, 3.38), sage);
+  sageBand.position.y = 3.07;
+  g.add(sageBand);
+  const vermBand = new T.Mesh(new T.BoxGeometry(3.26, 0.05, 3.26), vermilion);
+  vermBand.position.y = 2.86;
+  g.add(vermBand);
+
+  // Steep cozy hipped Korean giwa roof + dark timber soffit + granite lotus finial (jeolbyeongtong)
+  const jRoofY = 3.04;
+  const jRoofH = 1.48;
+  const jSoffit = new T.Mesh(new T.BoxGeometry(4.95, 0.09, 4.95), timberDark);
+  jSoffit.position.y = jRoofY - 0.02;
+  jSoffit.castShadow = true;
+  g.add(jSoffit);
+
+  const roof = new T.Mesh(createKoreanGiwaRoofGeometry(3.55, 3.55, jRoofH, 0.85, 0.12), giwa);
+  roof.position.y = jRoofY;
+  roof.castShadow = roof.receiveShadow = true;
+  g.add(roof);
+
+  const finial = new T.Mesh(new T.OctahedronGeometry(0.16, 1), stoneDark);
+  finial.position.y = jRoofY + jRoofH + 0.08;
+  g.add(finial);
+
+  batchStaticGroup(g);
+  scene.add(g);
+
+  return {
+    group: g,
+    collider: { x, z, r: 2.35 },
+    lights: [
+      {
+        x,
+        y: y + 2.55,
+        z,
+        color: PALETTE.lanternGlow,
+        intensity: 1.6,
+        baseIntensity: 1.6,
+        distance: 7.5,
+        decay: 1.8
+      }
+    ]
+  };
+}
+
+/**
+ * Adds a carved traditional Korean granite stone lantern (Seokdeung) to a shared static group
+ * so ALL stone lanterns across the garden merge into just 2-3 draw calls total!
+ */
+function appendGraniteStoneLantern(parentGroup, lib, x, z, scale = 1.0) {
+  const { materials } = lib;
+  const y = getGroundHeight(x, z);
+  const g = new T.Group();
+  g.position.set(x, y, z);
+  g.scale.setScalar(scale);
+
+  const stone = materials.stoneMat;
+  const stoneDark = materials.stoneDarkMat;
+  const hanjiGlow = materials.shojiMat;
+
+  // Octagonal stepped granite base (hadaeseok)
+  const base = new T.Mesh(new T.CylinderGeometry(0.32, 0.42, 0.18, 8), stoneDark);
+  base.position.y = 0.09;
+  base.castShadow = base.receiveShadow = true;
+  g.add(base);
+
+  // Carved granite column shaft (ganju)
+  const shaft = new T.Mesh(new T.CylinderGeometry(0.11, 0.14, 0.56, 8), stone);
+  shaft.position.y = 0.46;
+  shaft.castShadow = shaft.receiveShadow = true;
+  g.add(shaft);
+
+  // Lotus petal fire platform (jungdaeseok)
+  const platform = new T.Mesh(new T.CylinderGeometry(0.34, 0.20, 0.14, 8), stone);
+  platform.position.y = 0.80;
+  platform.castShadow = true;
+  g.add(platform);
+
+  // Glowing warm hanji firebox core (hwasa-seok)
+  const firebox = new T.Mesh(new T.CylinderGeometry(0.20, 0.20, 0.34, 6), hanjiGlow);
+  firebox.position.y = 1.04;
+  g.add(firebox);
+
+  // 4 carved stone firebox mullions
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    const mullion = new T.Mesh(new T.BoxGeometry(0.055, 0.36, 0.055), stoneDark);
+    mullion.position.set(Math.cos(a) * 0.20, 1.04, Math.sin(a) * 0.20);
+    g.add(mullion);
+  }
+
+  // Broad pitched hexagonal granite roof cap (okgaeseok) + lotus bud finial (boju)
+  const cap = new T.Mesh(createKoreanGiwaRoofGeometry(0.62, 0.62, 0.28, 0.14, 0.0), stoneDark);
+  cap.position.y = 1.21;
+  cap.castShadow = true;
+  g.add(cap);
+
+  const boju = new T.Mesh(new T.SphereGeometry(0.075, 8, 6), stone);
+  boju.scale.set(1, 1.35, 1);
+  boju.position.y = 1.54;
+  g.add(boju);
+
+  parentGroup.add(g);
+  return { x, y: y + 1.05 * scale, z };
+}
+
+/**
+ * Places warm glowing Korean granite stone lanterns at the bridge landings, curving left shore,
+ * and foreground entrance — all validated via layout.js registerPlacement() and batched together!
+ */
 export function placeGardenLanterns(scene, lib) {
-  const rng = createRng(909);
+  const lanternGroup = new T.Group();
   const primaryLights = [];
   const secondaryLights = [];
-  const lanternBatchRoot = new T.Group();
-  scene.add(lanternBatchRoot);
+  const glowPositions = [];
+  let gateLight = null;
 
-  // Hero gate lantern at discovery-01 (-1.4, 16.0)
-  const gate = buildLantern(lanternBatchRoot, lib, -1.4, 16.0, {
-    scale: 1.22,
-    hasLight: true,
-    lightIntensity: 6.5,
-    lightDist: 10.5
-  });
-  primaryLights.push(gate.light);
-
-  // Organic alternating lanterns along path & pond edge
-  const spots = [
-    [pathX(11.5) + 2.1, 11.5, true],
-    [pathX(5.5) - 2.2, 5.5, false],
-    [pathX(0.5) + 2.15, 0.5, true],
-    [-5.1, 1.4, true], // Pond edge lantern visible from entry & pond!
-    [pathX(-6.0) + 2.2, -6.0, false],
-    [pathX(-11.5) - 2.35, -11.5, true],
-    [pathX(-18.5) + 2.2, -18.5, false],
-    [pathX(-24.0) - 2.2, -24.0, true],
-    [pathX(-31.0) + 2.2, -31.0, true],
-    [-2.6, -39.6, false],
-    [2.6, -39.6, false]
+  // Curated stone lantern sites matching the reference photo's bank rhythm & bridge landings
+  const lanternSpecs = [
+    // Foreground entrance lantern (Discovery 01 Lantern Gate)
+    { x: -6.35, z: 14.55, scale: 1.08, primary: true, isGate: true, ignoreBridge: false },
+    // Left bank curving toward west bridge landing (just like the lanterns in the photo!)
+    { x: -5.45, z: 8.95, scale: 1.02, primary: true, ignoreBridge: false },
+    { x: -4.95, z: 3.15, scale: 0.96, primary: false, ignoreBridge: true },
+    // West & East bridge landing sentinel stone lanterns
+    { x: -4.35, z: 1.48, scale: 1.04, primary: true, ignoreBridge: true },
+    { x: -4.35, z: -1.48, scale: 0.96, primary: false, ignoreBridge: true },
+    { x: 4.45, z: 1.48, scale: 1.04, primary: true, ignoreBridge: true },
+    { x: 4.45, z: -1.48, scale: 0.96, primary: false, ignoreBridge: true },
+    // Left bank curving past tea house
+    { x: -5.55, z: -4.35, scale: 0.94, primary: false, ignoreBridge: false },
+    // Right bank & north loop warm accents
+    { x: 5.55, z: 8.45, scale: 0.92, primary: false, ignoreBridge: false },
+    { x: -4.65, z: -14.25, scale: 0.94, primary: false, ignoreBridge: false },
+    { x: 4.65, z: -14.25, scale: 0.94, primary: false, ignoreBridge: false }
   ];
-  spots.forEach(([lx, lz, realLight], idx) => {
-    const l = buildLantern(lanternBatchRoot, lib, lx, lz, {
-      scale: 0.86 + rng() * 0.14,
-      hasLight: realLight,
-      lightIntensity: 3.4,
-      lightDist: 8.5
+
+  lanternSpecs.forEach((spec) => {
+    const ok = registerPlacement(spec.x, spec.z, 0.48 * spec.scale, 'lantern', {
+      allowBankEdge: true,
+      minPondMargin: 0.12,
+      minPathMargin: 0.14,
+      ignoreKeepOutKinds: spec.isGate ? ['discovery'] : spec.ignoreBridge ? ['bridge'] : []
     });
-    if (l.light) {
-      if (idx % 2 === 0) primaryLights.push(l.light);
-      else secondaryLights.push(l.light);
-    }
+    if (!ok) return;
+
+    const pt = appendGraniteStoneLantern(lanternGroup, lib, spec.x, spec.z, spec.scale);
+    glowPositions.push(pt);
+    const vLight = {
+      x: pt.x,
+      y: pt.y,
+      z: pt.z,
+      color: PALETTE.lanternGlow,
+      intensity: spec.primary ? 2.4 : 1.5,
+      baseIntensity: spec.primary ? 2.4 : 1.5,
+      distance: spec.primary ? 7.8 : 5.8,
+      decay: 1.8
+    };
+    if (spec.isGate) gateLight = vLight;
+    if (spec.primary) primaryLights.push(vLight);
+    else secondaryLights.push(vLight);
   });
 
-  // Stone Yukimi lantern on far pond shore (-14.6, -7.2)
-  const yukimi = buildStoneYukimiLantern(lanternBatchRoot, lib, -14.6, -7.2);
-  primaryLights.push(yukimi.light);
+  batchStaticGroup(lanternGroup);
+  scene.add(lanternGroup);
 
-  batchStaticGroup(lanternBatchRoot);
+  return {
+    group: lanternGroup,
+    gate: { light: gateLight },
+    primaryLights,
+    secondaryLights,
+    glowPositions
+  };
+}
 
-  return { gate, primaryLights, secondaryLights };
+// Backwards-compatible wrapper used by main.js
+export function buildGardenPavilion(scene, lib) {
+  const bridge = buildArchedStoneBridge(scene, lib);
+  const teaHouse = buildKoreanTeaHouse(scene, lib);
+  const jeongja = buildRightBankJeongja(scene, lib);
+  return {
+    bridge,
+    teaHouse,
+    jeongja,
+    colliders: [teaHouse.collider, jeongja.collider],
+    lights: [...teaHouse.lights, ...jeongja.lights]
+  };
 }

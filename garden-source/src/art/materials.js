@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { createProceduralPBRTextures } from './proceduralTextures.js';
 
 export const PALETTE = {
   blossomDeep: '#D98DA9',
@@ -8,13 +9,19 @@ export const PALETTE = {
   warmIvory: '#F2E5C9',
   amberCore: '#F5C987',
   lanternGlow: '#FFD9A0',
-  twilightBlue: '#52657D',
-  shadowBlue: '#44536A',
-  lavenderDusk: '#8880A0',
+  giwaDark: '#343A40',
+  giwaMid: '#4A525A',
+  dancheongSage: '#4F7965',
+  dancheongVermilion: '#B44B3E',
+  graniteLight: '#8A8D8F',
+  graniteDark: '#6E7376',
+  twilightBlue: '#6C7D96',
+  shadowBlue: '#556882',
+  lavenderDusk: '#9E93B0',
   barkBrown: '#4B3834',
-  grassMuted: '#586e51',
-  fogColor: '#676883',
-  pondDeep: '#2e4b5d'
+  grassMuted: '#6E8465',
+  fogColor: '#E5ECF3',
+  pondDeep: '#30413A'
 };
 
 export const windUniforms = {
@@ -31,21 +38,8 @@ export function createRng(initialSeed = 78) {
 }
 
 export function createMaterialLibrary(renderer) {
-  const loader = new T.TextureLoader();
   const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy() || 4);
-
-  function loadTex(file, { srgb = true, repeat = [1, 1], clamp = false } = {}) {
-    const tex = loader.load(`./assets/textures/${file}`);
-    tex.colorSpace = srgb ? T.SRGBColorSpace : T.NoColorSpace;
-    tex.wrapS = clamp ? T.ClampToEdgeWrapping : T.RepeatWrapping;
-    tex.wrapT = clamp ? T.ClampToEdgeWrapping : T.RepeatWrapping;
-    tex.repeat.set(repeat[0], repeat[1]);
-    tex.anisotropy = maxAniso;
-    tex.generateMipmaps = true;
-    tex.minFilter = T.LinearMipmapLinearFilter;
-    tex.magFilter = T.LinearFilter;
-    return tex;
-  }
+  const proc = createProceduralPBRTextures(maxAniso);
 
   function applyWindSway(material, { heightStart = 0.0, amp = 0.06, speed = 1.6, usePosY = false } = {}) {
     material.customProgramCacheKey = () => `wind-${heightStart}-${amp}-${speed}-${usePosY ? 1 : 0}`;
@@ -72,153 +66,198 @@ export function createMaterialLibrary(renderer) {
     };
   }
 
-  const barkAlbedo = loadTex('bark_albedo.webp', { repeat: [1, 3] });
-  const barkNormal = loadTex('bark_normal.webp', { srgb: false, repeat: [1, 3] });
-  const barkRough = loadTex('bark_roughness.webp', { srgb: false, repeat: [1, 3] });
-
-  const stoneAlbedo = loadTex('stone_albedo.webp', { repeat: [1.5, 1.5] });
-  const stoneNormal = loadTex('stone_normal.webp', { srgb: false, repeat: [1.5, 1.5] });
-  const stoneRough = loadTex('stone_roughness.webp', { srgb: false, repeat: [1.5, 1.5] });
-
-  const woodAlbedo = loadTex('wood_albedo.webp', { repeat: [1.5, 1.5] });
-  const woodNormal = loadTex('wood_normal.webp', { srgb: false, repeat: [1.5, 1.5] });
-
-  const roofAlbedo = loadTex('roof_tile_albedo.webp', { repeat: [3, 2] });
-  const roofNormal = loadTex('roof_tile_normal.webp', { srgb: false, repeat: [3, 2] });
-
-  const grassTex = loadTex('terrain_grass_albedo.webp', { repeat: [26, 26] });
-  const soilTex = loadTex('terrain_soil_albedo.webp', { repeat: [26, 26] });
-  const terrainNormal = loadTex('terrain_normal.webp', { srgb: false, repeat: [26, 26] });
-
-  const blossomTex = loadTex('blossom_cluster.webp', { clamp: true });
-  const grassCardTex = loadTex('grass_wildflower_card.webp', { clamp: true });
-  const shrubTex = loadTex('shrub_foliage.webp', { clamp: true });
-  const lilyPadTex = loadTex('waterlily_pad.webp', { clamp: true });
-  const shojiTex = loadTex('shoji_paper.webp', { clamp: true });
-  const linenTex = loadTex('linen_cloth.webp', { repeat: [1, 1] });
-  const waterNormal = loadTex('water_normal.webp', { srgb: false, repeat: [4, 4] });
-  const skyTex = loadTex('sky_twilight.webp', { clamp: true });
-
-  const photoArtTex = loadTex('memory_photo_art.webp', { clamp: true });
-  const cinemaArtTex = loadTex('cinema_screen_art.webp', { clamp: true });
-  const welcomeSignTex = loadTex('welcome_sign_art.webp', { clamp: true });
+  // Procedural 512×512 PBR Textures (zero external image downloads)
+  const grassTex = proc.grassColor;
+  const soilTex = proc.gravelColor;
+  const terrainNormal = proc.grassBump;
+  const blossomTex = proc.sakuraCardTex;
+  const lilyPadTex = proc.lilyPadTex;
+  const shojiTex = proc.hanjiColor;
+  const waterNormal = proc.graniteBump;
+  const skyTex = proc.skyTex;
 
   const barkMat = new T.MeshStandardMaterial({
-    map: barkAlbedo,
-    normalMap: barkNormal,
-    normalScale: new T.Vector2(0.8, 0.8),
-    roughnessMap: barkRough,
-    roughness: 0.85,
-    metalness: 0.02,
-    emissive: new T.Color('#24171a'),
-    emissiveIntensity: 0.16
+    map: proc.barkColor,
+    bumpMap: proc.barkBump,
+    bumpScale: 0.045,
+    roughnessMap: proc.barkRough,
+    roughness: 0.88,
+    metalness: 0.02
   });
 
   const stoneMat = new T.MeshStandardMaterial({
-    map: stoneAlbedo,
-    normalMap: stoneNormal,
-    normalScale: new T.Vector2(1.15, 1.15),
-    roughnessMap: stoneRough,
-    roughness: 0.88,
+    map: proc.graniteColor,
+    bumpMap: proc.graniteBump,
+    bumpScale: 0.038,
+    roughnessMap: proc.graniteRough,
+    roughness: 0.86,
     metalness: 0.04
   });
 
   const stoneDarkMat = new T.MeshStandardMaterial({
-    color: '#918d8a',
-    map: stoneAlbedo,
-    normalMap: stoneNormal,
-    normalScale: new T.Vector2(1.2, 1.2),
-    roughnessMap: stoneRough,
+    color: '#797d80',
+    map: proc.graniteColor,
+    bumpMap: proc.graniteBump,
+    bumpScale: 0.042,
+    roughnessMap: proc.graniteRough,
     roughness: 0.9,
     metalness: 0.04
   });
 
+  const gravelMat = new T.MeshStandardMaterial({
+    map: proc.gravelColor,
+    bumpMap: proc.gravelBump,
+    bumpScale: 0.032,
+    roughnessMap: proc.gravelRough,
+    roughness: 0.92,
+    metalness: 0.02,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1
+  });
+
+  const groundMat = new T.MeshStandardMaterial({
+    map: proc.grassColor,
+    bumpMap: proc.grassBump,
+    bumpScale: 0.026,
+    roughnessMap: proc.grassRough,
+    roughness: 0.94,
+    metalness: 0.0,
+    vertexColors: true
+  });
+
   const woodMat = new T.MeshStandardMaterial({
-    color: '#c9ae9e',
-    map: woodAlbedo,
-    normalMap: woodNormal,
-    normalScale: new T.Vector2(1.25, 1.25),
-    roughness: 0.64,
-    metalness: 0.05
+    color: '#b89b87',
+    map: proc.timberColor,
+    bumpMap: proc.timberBump,
+    bumpScale: 0.032,
+    roughnessMap: proc.timberRough,
+    roughness: 0.72,
+    metalness: 0.04
   });
 
   const woodDarkMat = new T.MeshStandardMaterial({
-    color: '#6e524d',
-    map: woodAlbedo,
-    normalMap: woodNormal,
-    normalScale: new T.Vector2(1.25, 1.25),
-    roughness: 0.7,
-    metalness: 0.05
+    color: '#745952',
+    map: proc.timberColor,
+    bumpMap: proc.timberBump,
+    bumpScale: 0.036,
+    roughnessMap: proc.timberRough,
+    roughness: 0.78,
+    metalness: 0.04
   });
 
   const roofTileMat = new T.MeshStandardMaterial({
-    map: roofAlbedo,
-    normalMap: roofNormal,
-    normalScale: new T.Vector2(1.35, 1.35),
-    roughness: 0.62,
-    metalness: 0.14
-  });
-
-  const shojiMat = new T.MeshStandardMaterial({
-    map: shojiTex,
-    emissiveMap: shojiTex,
-    emissive: new T.Color('#ffc172'),
-    emissiveIntensity: 1.65,
-    roughness: 0.45
-  });
-
-  const blossomCardMat = new T.MeshStandardMaterial({
-    map: blossomTex,
-    alphaTest: 0.32,
-    side: T.DoubleSide,
+    map: proc.giwaColor,
+    bumpMap: proc.giwaBump,
+    bumpScale: 0.055,
+    roughnessMap: proc.giwaRough,
     roughness: 0.68,
+    metalness: 0.12,
+    side: T.DoubleSide
+  });
+
+  // Warm ivory Korean hanji lattice sliding doors (for lakeside tea house)
+  const hanjiMat = new T.MeshStandardMaterial({
+    map: proc.hanjiColor,
+    bumpMap: proc.hanjiBump,
+    bumpScale: 0.025,
+    emissiveMap: proc.hanjiEmissive,
+    emissive: new T.Color('#ffd9a0'),
+    emissiveIntensity: 0.42,
+    roughness: 0.78,
+    metalness: 0.0
+  });
+
+  // Warm glowing hanji core for granite stone lanterns
+  const shojiMat = new T.MeshStandardMaterial({
+    color: '#fff2d8',
+    emissive: new T.Color('#ffd9a0'),
+    emissiveIntensity: 1.55,
+    roughness: 0.52
+  });
+
+  // Bleed-safe transparent sakura blossom-cluster alpha card (alphaTest: 0.45 + gentle GPU wind sway)
+  const sakuraCardMat = new T.MeshStandardMaterial({
+    map: proc.sakuraCardTex,
+    alphaTest: 0.45,
+    side: T.DoubleSide,
+    roughness: 0.78,
     metalness: 0.0,
-    emissive: new T.Color('#965274'),
-    emissiveIntensity: 0.36
+    emissive: new T.Color('#8c5a6c'),
+    emissiveIntensity: 0.14
   });
-  applyWindSway(blossomCardMat, { heightStart: 0.15, amp: 0.05, speed: 1.4 });
+  applyWindSway(sakuraCardMat, { heightStart: 0.12, amp: 0.055, speed: 1.35 });
+  const blossomCardMat = sakuraCardMat;
 
-  const grassCardMat = new T.MeshStandardMaterial({
-    map: grassCardTex,
-    alphaTest: 0.36,
+  // Dark evergreen cypress / Korean red pine alpha card (contrast behind tea house & jeongja)
+  const evergreenMat = new T.MeshStandardMaterial({
+    map: proc.evergreenCardTex,
+    alphaTest: 0.45,
     side: T.DoubleSide,
-    roughness: 0.88,
+    roughness: 0.86,
     metalness: 0.0
   });
-  applyWindSway(grassCardMat, { heightStart: 0.08, amp: 0.07, speed: 1.9 });
+  applyWindSway(evergreenMat, { heightStart: 0.15, amp: 0.032, speed: 1.1 });
 
-  const shrubCardMat = new T.MeshStandardMaterial({
-    map: shrubTex,
-    alphaTest: 0.36,
-    side: T.DoubleSide,
-    roughness: 0.84,
-    metalness: 0.0
-  });
-  applyWindSway(shrubCardMat, { heightStart: 0.12, amp: 0.04, speed: 1.5 });
+  const grassCardMat = evergreenMat;
+  const shrubCardMat = evergreenMat;
 
   const foliage3DMat = new T.MeshStandardMaterial({
     vertexColors: true,
     side: T.DoubleSide,
-    roughness: 0.58,
-    metalness: 0.03,
-    emissive: new T.Color('#19241b'),
-    emissiveIntensity: 0.16
+    roughness: 0.82,
+    metalness: 0.02
   });
-  applyWindSway(foliage3DMat, { heightStart: 0.04, amp: 0.085, speed: 1.85, usePosY: true });
+  const shrubMat = new T.MeshStandardMaterial({
+    vertexColors: true,
+    bumpMap: proc.grassBump,
+    bumpScale: 0.03,
+    roughness: 0.88,
+    metalness: 0.0
+  });
+
+  const dancheongSageMat = new T.MeshStandardMaterial({
+    color: PALETTE.dancheongSage,
+    roughness: 0.74,
+    metalness: 0.04
+  });
+
+  const dancheongVermilionMat = new T.MeshStandardMaterial({
+    color: PALETTE.dancheongVermilion,
+    roughness: 0.72,
+    metalness: 0.04
+  });
+
+  const ropeMat = new T.MeshStandardMaterial({
+    color: '#9c8768',
+    roughness: 0.94,
+    metalness: 0.0
+  });
+
+  // Unified vertex-colored material for globally batched solid-colored static props & landmarks
+  const bakedPropsMat = new T.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.68,
+    metalness: 0.10
+  });
 
   const lilyPadMat = new T.MeshStandardMaterial({
     map: lilyPadTex,
     alphaTest: 0.4,
     side: T.DoubleSide,
-    roughness: 0.65,
-    metalness: 0.05
+    roughness: 0.72,
+    metalness: 0.02
   });
 
   const linenMat = new T.MeshStandardMaterial({
-    map: linenTex,
+    color: '#efe6d8',
     roughness: 0.92,
     side: T.DoubleSide
   });
+
+  const photoArtTex = proc.hanjiColor;
+  const cinemaArtTex = proc.giwaColor;
+  const welcomeSignTex = proc.timberColor;
 
   const ceramicMat = new T.MeshPhysicalMaterial({
     color: '#f3ebe1',
@@ -741,14 +780,24 @@ export function createMaterialLibrary(renderer) {
       barkMat,
       stoneMat,
       stoneDarkMat,
+      gravelMat,
+      groundMat,
       woodMat,
       woodDarkMat,
       roofTileMat,
+      hanjiMat,
       shojiMat,
+      sakuraCardMat,
       blossomCardMat,
+      evergreenMat,
       grassCardMat,
       shrubCardMat,
+      shrubMat,
       foliage3DMat,
+      dancheongSageMat,
+      dancheongVermilionMat,
+      ropeMat,
+      bakedPropsMat,
       cherryPetalMat,
       lotusPetalMat,
       gossamerWingMat,
@@ -795,7 +844,6 @@ export function batchStaticGroup(root, skipObjects = []) {
 
     const relMat = new T.Matrix4().multiplyMatrices(invRoot, obj.matrixWorld);
     let g = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone();
-    // Normalize attribute set across mixed primitives so mergeGeometries never fails
     const keepColor = Boolean(obj.material.vertexColors);
     for (const key of Object.keys(g.attributes)) {
       if (key !== 'position' && key !== 'normal' && key !== 'uv' && !(keepColor && key === 'color')) {
@@ -836,4 +884,138 @@ export function batchStaticGroup(root, skipObjects = []) {
     m.receiveShadow = bucket.receiveShadow;
     root.add(m);
   }
+}
+
+/**
+ * Globally merges static architecture, bridge, lanterns, rope fences, and all 10 Memory Trail
+ * static props across the entire scene:
+ *  - Primary textured PBR materials merge 1:1 across all structures (6–7 draw calls total)
+ *  - All solid-colored non-textured static meshes (dancheong trim, rope, brass, ceramic, and
+ *    every colored prop across the 10 Memory Trail landmarks) bake their material color into
+ *    vertex colors and merge into ONE single bakedPropsMat draw call!
+ *  - Dynamic/animated meshes (flame, phone screen, photo easel art, movie motes, sprites) are skipped.
+ */
+export function globalBatchStaticScene(scene, roots, lib, skipObjects = []) {
+  const { materials } = lib;
+  const skip = new Set(skipObjects.filter(Boolean));
+  const primaryTextured = new Set([
+    materials.stoneMat,
+    materials.stoneDarkMat,
+    materials.woodMat,
+    materials.woodDarkMat,
+    materials.roofTileMat,
+    materials.hanjiMat,
+    materials.shojiMat
+  ]);
+
+  const texturedBuckets = new Map();
+  const bakedGeos = [];
+  let bakedCast = false;
+  let bakedRecv = false;
+  const toRemove = [];
+  const tmpColor = new T.Color();
+
+  roots.filter(Boolean).forEach((root) => {
+    root.updateMatrixWorld(true);
+    root.traverse((obj) => {
+      let cur = obj;
+      while (cur) {
+        if (skip.has(cur)) return;
+        cur = cur.parent;
+      }
+
+      // Remove redundant per-landmark glow sprites (unified glowPoints handles lantern glow cleanly)
+      if (obj.isSprite) {
+        toRemove.push(obj);
+        return;
+      }
+
+      if (!obj.isMesh || obj.isInstancedMesh || Array.isArray(obj.material)) return;
+
+      const mat = obj.material;
+      // Drop per-prop contact shadow decals from landmarks (PCF shadows ground everything cleanly)
+      if (mat === materials.contactShadowMat) {
+        toRemove.push(obj);
+        return;
+      }
+
+      // Keep custom story-art textured display panels (whiteboard, movie screen, photo easel, sheet music)
+      // on Layer 1 so the main camera sees them crisply while the planar Reflector skips tiny faraway screens!
+      if (mat.map && !primaryTextured.has(mat)) {
+        obj.layers.set(1);
+        return;
+      }
+
+      let g = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone();
+      for (const key of Object.keys(g.attributes)) {
+        if (key !== 'position' && key !== 'normal' && key !== 'uv' && key !== 'color') {
+          g.deleteAttribute(key);
+        }
+      }
+      if (!g.attributes.normal) g.computeVertexNormals();
+      if (!g.attributes.uv) {
+        g.setAttribute('uv', new T.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+      }
+      g.clearGroups();
+      g.applyMatrix4(obj.matrixWorld);
+
+      if (primaryTextured.has(mat)) {
+        g.deleteAttribute('color');
+        const b = texturedBuckets.get(mat) || { geos: [], castShadow: false, receiveShadow: false };
+        b.geos.push(g);
+        b.castShadow = b.castShadow || obj.castShadow;
+        b.receiveShadow = b.receiveShadow || obj.receiveShadow;
+        texturedBuckets.set(mat, b);
+      } else {
+        // Bake solid material color into vertex colors for 1 unified draw call
+        const count = g.attributes.position.count;
+        if (!g.attributes.color) {
+          tmpColor.copy(mat.color || new T.Color('#d8d2c8'));
+          if (mat.emissive && mat.emissiveIntensity > 0) {
+            tmpColor.lerp(mat.emissive, Math.min(0.45, mat.emissiveIntensity * 0.25));
+          }
+          const cols = new Float32Array(count * 3);
+          for (let i = 0; i < count; i++) {
+            cols[i * 3] = tmpColor.r;
+            cols[i * 3 + 1] = tmpColor.g;
+            cols[i * 3 + 2] = tmpColor.b;
+          }
+          g.setAttribute('color', new T.BufferAttribute(cols, 3));
+        }
+        bakedGeos.push(g);
+        bakedCast = bakedCast || obj.castShadow;
+        bakedRecv = bakedRecv || obj.receiveShadow;
+      }
+      toRemove.push(obj);
+    });
+  });
+
+  for (const obj of toRemove) {
+    obj.parent?.remove(obj);
+  }
+
+  const batchRoot = new T.Group();
+  batchRoot.name = 'GlobalStaticBatch';
+  for (const [mat, b] of texturedBuckets.entries()) {
+    if (!b.geos.length) continue;
+    const merged = mergeGeometries(b.geos, false);
+    b.geos.forEach((g) => g.dispose());
+    if (!merged) continue;
+    const m = new T.Mesh(merged, mat);
+    m.castShadow = b.castShadow;
+    m.receiveShadow = b.receiveShadow;
+    batchRoot.add(m);
+  }
+  if (bakedGeos.length) {
+    const mergedBaked = mergeGeometries(bakedGeos, false);
+    bakedGeos.forEach((g) => g.dispose());
+    if (mergedBaked) {
+      const m = new T.Mesh(mergedBaked, materials.bakedPropsMat);
+      m.castShadow = bakedCast;
+      m.receiveShadow = bakedRecv;
+      batchRoot.add(m);
+    }
+  }
+  scene.add(batchRoot);
+  return batchRoot;
 }

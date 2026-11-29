@@ -4,8 +4,25 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ORIGINAL_DISCOVERIES, MEMORY_TRAIL } from './memories.js';
-import { PALETTE, windUniforms, createRng, createMaterialLibrary } from './src/art/materials.js';
-import { getTerrainHeight, pondDistance, pathX, buildTerrainAndFoliage } from './src/art/terrain.js';
+import {
+  resetPlacedObstacles,
+  HERO_SITES,
+  PATH_CURVES,
+  BRIDGE_CONFIG,
+  getWalkableHeight,
+  isPlayerBlocked,
+  pondSignedDistance,
+  validateLayout,
+  buildLayoutDebugOverlay
+} from './layout.js';
+import {
+  PALETTE,
+  windUniforms,
+  createRng,
+  createMaterialLibrary,
+  globalBatchStaticScene
+} from './src/art/materials.js';
+import { getTerrainHeight, buildTerrainAndFoliage } from './src/art/terrain.js';
 import { buildSakuraTrees } from './src/art/trees.js';
 import { buildGardenPavilion, placeGardenLanterns } from './src/art/architecture.js';
 import { buildReflectivePond } from './src/art/pond.js';
@@ -15,7 +32,6 @@ import {
   buildBlossomShrine,
   buildPlayerOrb
 } from './src/art/landmarks.js';
-import { loadExternalGardenModels } from './src/art/externalAssets.js';
 import { getEntryGreeting } from './src/art/dailyGreetings.js';
 import './style.css';
 
@@ -54,18 +70,19 @@ renderer.info.autoReset = false;
 $('world').append(renderer.domElement);
 
 const scene = new T.Scene();
-scene.background = new T.Color('#42355e');
-scene.fog = new T.FogExp2('#635482', 0.0145);
+scene.background = new T.Color('#dce7f2');
+scene.fog = new T.FogExp2('#e4ecf3', 0.0082);
 
 const camera = new T.PerspectiveCamera(mobile ? 58 : 48, innerWidth / innerHeight, 0.1, 220);
+camera.layers.enable(1);
 
 const lib = createMaterialLibrary(renderer);
 const { textures } = lib;
 
-// Twilight sky dome & PMREM environment reflections
+// Bright soft-overcast Korean spring sky dome & procedural PMREM environment reflections
 const skyMat = new T.MeshBasicMaterial({ map: textures.skyTex, side: T.BackSide, fog: false });
-const skyDome = new T.Mesh(new T.SphereGeometry(125, 36, 20), skyMat);
-skyDome.rotation.y = Math.PI * 0.62;
+const skyDome = new T.Mesh(new T.SphereGeometry(125, 32, 18), skyMat);
+skyDome.rotation.y = Math.PI * 0.5;
 scene.add(skyDome);
 
 const pmrem = new T.PMREMGenerator(renderer);
@@ -73,32 +90,34 @@ const envScene = new T.Scene();
 envScene.add(new T.Mesh(new T.SphereGeometry(20, 24, 16), skyMat.clone()));
 const envRT = pmrem.fromScene(envScene, 0.04);
 scene.environment = envRT.texture;
-scene.environmentIntensity = 0.62;
+scene.environmentIntensity = 0.72;
 pmrem.dispose();
 
-// Crescent moon, warm dusk horizon halo & gentle twilight/night starfield
+// Quiet twilight/evening stars & moon (hidden during default Spring Daylight, gently revealed in Dusk/Twilight moods)
 const moon = new T.Mesh(
-  new T.SphereGeometry(2.3, 28, 20),
-  new T.MeshBasicMaterial({ color: '#fff3db', fog: false })
+  new T.SphereGeometry(2.1, 20, 14),
+  new T.MeshBasicMaterial({ color: '#fff4df', transparent: true, opacity: 0.0, fog: false })
 );
-moon.position.set(18, 22, -62);
+moon.position.set(22, 26, -68);
+moon.visible = false;
 scene.add(moon);
 const moonHalo = new T.Sprite(
   new T.SpriteMaterial({
     map: textures.glowTex,
     transparent: true,
-    opacity: 0.42,
+    opacity: 0.0,
     depthWrite: false,
     blending: T.AdditiveBlending,
     fog: false
   })
 );
 moonHalo.position.copy(moon.position);
-moonHalo.scale.set(13, 13, 13);
+moonHalo.scale.set(12, 12, 12);
+moonHalo.visible = false;
 scene.add(moonHalo);
 
 const starRng = createRng(9911);
-const starCount = 240;
+const starCount = 180;
 const starPositions = new Float32Array(starCount * 3);
 for (let i = 0; i < starCount; i++) {
   const theta = starRng() * Math.PI * 2;
@@ -112,30 +131,31 @@ const starGeo = new T.BufferGeometry();
 starGeo.setAttribute('position', new T.BufferAttribute(starPositions, 3));
 const starMat = new T.PointsMaterial({
   color: '#fff6e3',
-  size: 0.72,
+  size: 0.68,
   transparent: true,
-  opacity: 0.35,
+  opacity: 0.0,
   depthWrite: false,
   fog: false
 });
 const starField = new T.Points(starGeo, starMat);
+starField.visible = false;
 scene.add(starField);
 
-// Balanced twilight lighting: warm golden sunset key + amethyst-violet twilight shadow fill
-const hemi = new T.HemisphereLight('#d9b5e6', '#3a2f42', 0.96);
+// Bright, crisp, soft-overcast Korean spring daylight lighting
+const hemi = new T.HemisphereLight('#dfeaf6', '#5c6b53', 1.38);
 scene.add(hemi);
 
-const sun = new T.DirectionalLight('#f7c68d', 2.15);
-sun.position.set(-28, 21, -18);
+const sun = new T.DirectionalLight('#fff6e8', 2.05);
+sun.position.set(24, 34, 18);
 sun.castShadow = true;
 sun.shadow.mapSize.set(1536, 1536);
-Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 42, bottom: -44, near: 2, far: 105 });
+Object.assign(sun.shadow.camera, { left: -28, right: 28, top: 28, bottom: -28, near: 4, far: 96 });
 sun.shadow.bias = -0.0004;
-sun.shadow.normalBias = 0.025;
+sun.shadow.normalBias = 0.024;
 scene.add(sun);
 
-const coolFill = new T.DirectionalLight('#6d87b0', 0.65);
-coolFill.position.set(24, 16, 26);
+const coolFill = new T.DirectionalLight('#b7cde6', 0.58);
+coolFill.position.set(-24, 18, -22);
 scene.add(coolFill);
 
 // ============================================================================
@@ -151,15 +171,18 @@ const allInteractiveNodes = [
 
 const landmarkCoords = allInteractiveNodes.map((n) => n.location);
 
-buildTerrainAndFoliage(scene, lib, landmarkCoords);
+resetPlacedObstacles();
+const terrainRes = buildTerrainAndFoliage(scene, lib, landmarkCoords);
 const { colliders } = buildSakuraTrees(scene, lib);
-const pavilion = buildGardenPavilion(scene, lib, -4.2, -14.2);
-colliders.push(pavilion.collider);
+const pavilion = buildGardenPavilion(scene, lib);
+colliders.push(...pavilion.colliders);
 const lanterns = placeGardenLanterns(scene, lib);
 const pond = buildReflectivePond(scene, lib, sun.position);
+const layoutAudit = validateLayout();
 
 const animatedProps = {};
 const landmarkHitTargets = [];
+const landmarkGroups = [];
 const virtualLights = [
   ...pavilion.lights,
   ...lanterns.primaryLights,
@@ -170,79 +193,114 @@ publicMemories.forEach((m, idx) => {
   const res = buildMemoryLandmark(scene, lib, m);
   Object.assign(animatedProps, res.animated);
   if (res.virtualLights?.length) virtualLights.push(...res.virtualLights);
+  landmarkGroups.push(res.group);
   landmarkHitTargets.push({ nodeIdx: ORIGINAL_DISCOVERIES.length + idx, group: res.group });
 });
 
-setEntryProgress(68, 'Lighting lanterns & garden pond…');
-
-loadExternalGardenModels(scene, landmarkCoords).catch((err) => {
-  console.warn('Optional 3D models skipped:', err);
-});
-
-const { player, body, wings, aura, starRing } = buildPlayerOrb(scene, lib);
-const { ghost, ghostEyes, spiritShadow, baseY: ghostBaseY } = buildShySpirit(scene, lib, 2.2, -12.0);
 const {
+  shrineGroup,
   bloom: shrineBloom,
+  petalInst: shrinePetalInst,
+  petalSpecs: shrinePetalSpecs,
   bloomPetals,
   bloomRings,
   coreOrb: shrineCore,
   halo: shrineHalo,
   pollenMotes,
   shrineLight
-} = buildBlossomShrine(scene, lib, 0.0, -41.0);
-colliders.push({ x: 0.0, z: -41.0, r: 1.72 });
+} = buildBlossomShrine(scene, lib, HERO_SITES.blossomGrove.x, HERO_SITES.blossomGrove.z);
+colliders.push({ x: HERO_SITES.blossomGrove.x, z: HERO_SITES.blossomGrove.z, r: 1.72 });
 if (shrineLight) virtualLights.push(shrineLight);
 
-// Mood-Adaptive Fluttering Butterflies (Golden Hour & Twilight)
-const butterflyRng = createRng(742);
-const butterflies = [];
-const bfWingGeo = new T.PlaneGeometry(0.11, 0.085);
-bfWingGeo.translate(0.055, 0, 0);
-const bfColors = ['#f6b8e0', '#d6b4ff', '#ffe2a8', '#b8e0ff'];
-for (let i = 0; i < 8; i++) {
-  const bGroup = new T.Group();
-  const bx = (butterflyRng() - 0.5) * 14;
-  const bz = 17 - butterflyRng() * 44;
-  const by = getTerrainHeight(bx, bz) + 0.75 + butterflyRng() * 1.1;
-  bGroup.position.set(bx, by, bz);
-  const wMat = new T.MeshBasicMaterial({
-    color: bfColors[i % bfColors.length],
-    side: T.DoubleSide,
-    transparent: true,
-    opacity: 0.88
-  });
-  const wL = new T.Mesh(bfWingGeo, wMat);
-  const wR = new T.Mesh(bfWingGeo, wMat);
-  wL.scale.x = -1;
-  bGroup.add(wL, wR);
-  scene.add(bGroup);
-  butterflies.push({
-    group: bGroup,
-    wL,
-    wR,
-    mat: wMat,
-    cx: bx,
-    cy: by,
-    cz: bz,
-    rad: 0.85 + butterflyRng() * 1.1,
-    speed: 0.55 + butterflyRng() * 0.45,
-    phase: butterflyRng() * 6.28
-  });
-}
+// Globally merge static architecture, bridge, lanterns, rope fences, shrine dais & all 10 Memory Trail bases/props
+const dynamicSkipList = [
+  shrineBloom,
+  animatedProps.photoStandArt,
+  animatedProps.cupcake?.flame,
+  animatedProps.cupcake?.halo,
+  animatedProps.firstTextPhone?.ring,
+  animatedProps.firstTextPhone?.halo,
+  ...(animatedProps.movieNight?.motes?.map((m) => m.mesh) || [])
+].filter(Boolean);
 
-// Starry Night Shooting Star Streak
-const shootingStarMat = new T.MeshBasicMaterial({
-  color: '#fff6e0',
-  transparent: true,
-  opacity: 0,
-  depthWrite: false,
-  blending: T.AdditiveBlending,
-  fog: false
+globalBatchStaticScene(
+  scene,
+  [
+    terrainRes.ropeGroup,
+    pavilion.bridge,
+    pavilion.teaHouse.group,
+    pavilion.jeongja.group,
+    lanterns.group,
+    shrineGroup,
+    ...landmarkGroups
+  ],
+  lib,
+  dynamicSkipList
+);
+
+// Keep small dynamic landmark sub-props on Layer 1 so planar Reflector focuses cleanly on hero architecture & foliage
+dynamicSkipList.forEach((o) => {
+  if (o && o !== shrineBloom) {
+    o.traverse?.((c) => c.layers.set(1));
+  }
 });
+
+setEntryProgress(68, 'Lighting lanterns & garden pond…');
+
+const { player, body, wings, aura, starRing } = buildPlayerOrb(scene, lib);
+player.position.set(
+  HERO_SITES.spawn.x,
+  getWalkableHeight(HERO_SITES.spawn.x, HERO_SITES.spawn.z),
+  HERO_SITES.spawn.z
+);
+const { ghost, ghostEyes, spiritShadow, baseY: ghostBaseY } = buildShySpirit(
+  scene,
+  lib,
+  HERO_SITES.shySpirit.x,
+  HERO_SITES.shySpirit.z
+);
+
+// Subtle lantern glow halos + quiet pond fireflies merged into 1 Points draw call!
+const glowRng = createRng(303);
+const lanternHalos = lanterns.glowPositions || [];
+const fireflyCount = 20;
+const totalGlowPts = lanternHalos.length + fireflyCount;
+const glowPosArr = new Float32Array(totalGlowPts * 3);
+const fireflySpecs = [];
+lanternHalos.forEach((pt, i) => {
+  glowPosArr[i * 3] = pt.x;
+  glowPosArr[i * 3 + 1] = pt.y;
+  glowPosArr[i * 3 + 2] = pt.z;
+});
+for (let i = 0; i < fireflyCount; i++) {
+  const fx = (glowRng() - 0.5) * 14;
+  const fz = -12 + glowRng() * 24;
+  const fy = Math.max(0.25, getTerrainHeight(fx, fz)) + 0.5 + glowRng() * 1.4;
+  const idx = lanternHalos.length + i;
+  glowPosArr[idx * 3] = fx;
+  glowPosArr[idx * 3 + 1] = fy;
+  glowPosArr[idx * 3 + 2] = fz;
+  fireflySpecs.push({ idx, x: fx, y: fy, z: fz, phase: glowRng() * 6.28 });
+}
+const glowGeo = new T.BufferGeometry();
+glowGeo.setAttribute('position', new T.BufferAttribute(glowPosArr, 3));
+const glowPointsMat = new T.PointsMaterial({
+  map: textures.glowTex,
+  color: '#ffd9a0',
+  size: 1.15,
+  transparent: true,
+  opacity: 0.55,
+  depthWrite: false,
+  blending: T.AdditiveBlending
+});
+const glowPoints = new T.Points(glowGeo, glowPointsMat);
+scene.add(glowPoints);
+
+// Placeholder no-op arrays to keep mood animations cleanly compatible
+const butterflies = [];
+const shootingStarMat = new T.MeshBasicMaterial({ color: '#fff6e0', transparent: true, opacity: 0, depthWrite: false, fog: false });
 const shootingStar = new T.Mesh(new T.CylinderGeometry(0.015, 0.09, 8.5, 6), shootingStarMat);
-shootingStar.rotation.z = Math.PI * 0.36;
 shootingStar.visible = false;
-scene.add(shootingStar);
 let shootingStarTimer = 3.5;
 let shootingStarLife = 0;
 const shootingStarVel = new T.Vector3();
@@ -334,51 +392,48 @@ const guideOrb = new T.Sprite(
 guideOrb.scale.set(0.72, 0.72, 0.72);
 scene.add(guideOrb);
 
-// Ground discovery & memory marker rings
-const rings = [];
-allInteractiveNodes.forEach((node) => {
-  const ry = getTerrainHeight(node.location.x, node.location.z) + 0.032;
-  const isMemory = node.type === 'memory';
-  const r = new T.Mesh(
-    new T.RingGeometry(isMemory ? 0.56 : 0.72, isMemory ? 0.62 : 0.78, 36),
-    new T.MeshBasicMaterial({
-      color: isMemory ? PALETTE.blossomMid : PALETTE.lanternGlow,
-      transparent: true,
-      opacity: 0.48,
-      side: T.DoubleSide
-    })
-  );
-  r.position.set(node.location.x, ry, node.location.z);
-  r.rotation.x = -Math.PI / 2;
-  scene.add(r);
-  rings.push(r);
+// Ground discovery & memory marker rings (1 single InstancedMesh draw call)
+const ringGeo = new T.RingGeometry(0.62, 0.70, 32);
+ringGeo.rotateX(-Math.PI / 2);
+const ringMat = new T.MeshBasicMaterial({
+  color: '#ffffff',
+  transparent: true,
+  opacity: 0.45,
+  side: T.DoubleSide,
+  depthWrite: false
 });
+const ringInst = new T.InstancedMesh(ringGeo, ringMat, allInteractiveNodes.length);
+const ringDummy = new T.Object3D();
+const ringColorTmp = new T.Color();
+const rings = allInteractiveNodes.map((node, idx) => {
+  const ry = getTerrainHeight(node.location.x, node.location.z) + 0.036;
+  const isMemory = node.type === 'memory';
+  const baseScale = isMemory ? 0.92 : 1.12;
+  ringDummy.position.set(node.location.x, ry, node.location.z);
+  ringDummy.rotation.set(0, 0, 0);
+  ringDummy.scale.setScalar(baseScale);
+  ringDummy.updateMatrix();
+  ringInst.setMatrixAt(idx, ringDummy.matrix);
+  ringColorTmp.set(isMemory ? PALETTE.blossomMid : PALETTE.lanternGlow);
+  ringInst.setColorAt(idx, ringColorTmp);
+  return { x: node.location.x, y: ry, z: node.location.z, baseScale, scale: baseScale };
+});
+ringInst.instanceMatrix.needsUpdate = true;
+if (ringInst.instanceColor) ringInst.instanceColor.needsUpdate = true;
+scene.add(ringInst);
+
+function setRingColor(idx, hex) {
+  if (idx < 0 || idx >= rings.length) return;
+  ringColorTmp.set(hex);
+  ringInst.setColorAt(idx, ringColorTmp);
+  if (ringInst.instanceColor) ringInst.instanceColor.needsUpdate = true;
+}
 
 // ============================================================================
-// RESTRAINED FIREFLIES, FLOATING SAKURA PETALS & DISCOVERY BURST
+// FLOATING SAKURA PETALS & DISCOVERY BURST
 // ============================================================================
 const rng = createRng(303);
 const wisps = [];
-for (let i = 0; i < 32; i++) {
-  const isPond = i < 12;
-  const wx = isPond ? -10.4 + (rng() - 0.5) * 8.5 : (rng() - 0.5) * 20;
-  const wz = isPond ? -2.2 + (rng() - 0.5) * 10.5 : 21 - rng() * 66;
-  const wy = Math.max(0.2, getTerrainHeight(wx, wz)) + 0.45 + rng() * 1.7;
-  const sp = new T.Sprite(
-    new T.SpriteMaterial({
-      map: textures.glowTex,
-      transparent: true,
-      opacity: 0.62,
-      depthWrite: false,
-      blending: T.AdditiveBlending
-    })
-  );
-  sp.position.set(wx, wy, wz);
-  const sc = 0.24 + rng() * 0.34;
-  sp.scale.set(sc, sc, sc);
-  scene.add(sp);
-  wisps.push({ o: sp, x: wx, y: wy, z: wz, phase: rng() * 6.28, baseScale: sc });
-}
 
 // Dropping cherry-blossom flurry (bezier petal shape & flutter tumble from a-flurry-of-cherry-blossoms)
 const maxPetals = mobile ? 95 : 190;
@@ -423,6 +478,17 @@ const burstMesh = new T.InstancedMesh(
 );
 burstMesh.count = 0;
 scene.add(burstMesh);
+// Put non-reflected micro-markers & sprites on Layer 1 so Reflector focuses on hero architecture & foliage
+terrainRes.stepInst.layers.set(1);
+terrainRes.gravelMesh.layers.set(1);
+shrineCore.layers.set(1);
+glowPoints.layers.set(1);
+guideOrb.layers.set(1);
+ringInst.layers.set(1);
+petals.layers.set(1);
+burstMesh.layers.set(1);
+player.traverse((o) => o.layers.set(1));
+ghost.traverse((o) => o.layers.set(1));
 let burstTimer = 0;
 const burstOrigin = new T.Vector3();
 
@@ -462,30 +528,31 @@ function applyQualityPreset(level) {
     renderer.shadowMap.enabled = false;
     sun.castShadow = false;
     usePostFX = false;
-    pond.setReflectiveEnabled(false);
-    petals.count = reduced ? 0 : Math.floor(maxPetals * 0.35);
+    pond.setWaterMode('low');
+    petals.count = reduced ? 0 : Math.floor(maxPetals * 0.32);
+    guideOrb.visible = false;
     activeLightCount = 2;
-    wisps.forEach((w, i) => (w.o.visible = i % 3 === 0));
   } else if (level === 'medium') {
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
     renderer.shadowMap.enabled = true;
     sun.castShadow = true;
-    usePostFX = true;
-    bloomPass.strength = 0.2;
-    pond.setReflectiveEnabled(true);
-    petals.count = reduced ? 0 : Math.floor(maxPetals * 0.68);
+    usePostFX = false;
+    pond.setWaterMode('medium');
+    petals.count = reduced ? 0 : Math.floor(maxPetals * 0.65);
+    guideOrb.visible = true;
     activeLightCount = 4;
-    wisps.forEach((w, i) => (w.o.visible = i % 2 === 0));
   } else {
-    renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.4 : 1.75));
+    renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.5 : 2.0));
     renderer.shadowMap.enabled = true;
     sun.castShadow = true;
     usePostFX = true;
-    bloomPass.strength = 0.24;
-    pond.setReflectiveEnabled(true);
+    bloomPass.threshold = 0.92;
+    bloomPass.strength = 0.14;
+    bloomPass.radius = 0.35;
+    pond.setWaterMode('high');
     petals.count = reduced ? 0 : maxPetals;
+    guideOrb.visible = true;
     activeLightCount = LIGHT_POOL_SIZE;
-    wisps.forEach((w) => (w.o.visible = true));
   }
   composer.setSize(innerWidth, innerHeight);
   composer.setPixelRatio(renderer.getPixelRatio());
@@ -504,60 +571,60 @@ $('qualityButton').onclick = () => {
 };
 
 // ============================================================================
-// SKY / LIGHTING MOOD PRESETS (Amethyst Twilight · Golden Hour · Starry Night)
+// SKY / LIGHTING MOOD PRESETS (Spring Daylight · Golden Afternoon · Quiet Twilight)
 // ============================================================================
 const MOOD_PRESETS = [
   {
-    key: 'twilight',
-    label: 'Twilight',
-    bg: new T.Color('#42355e'),
-    fog: new T.Color('#635482'),
-    fogDensity: 0.0145,
-    skyTint: new T.Color('#f4e2ff'),
-    sunColor: new T.Color('#f7c68d'),
-    sunInt: 2.15,
-    hemiSky: new T.Color('#d9b5e6'),
-    hemiGround: new T.Color('#3a2f42'),
-    hemiInt: 0.96,
-    lightScale: 1.0,
-    starOp: 0.4,
-    moonOp: 0.45
+    key: 'daylight',
+    label: 'Spring',
+    bg: new T.Color('#dce8f3'),
+    fog: new T.Color('#e6eef5'),
+    fogDensity: 0.0082,
+    skyTint: new T.Color('#ffffff'),
+    sunColor: new T.Color('#fff7eb'),
+    sunInt: 2.05,
+    hemiSky: new T.Color('#dfebf7'),
+    hemiGround: new T.Color('#5a6b52'),
+    hemiInt: 1.38,
+    lightScale: 0.55,
+    starOp: 0.0,
+    moonOp: 0.0
   },
   {
     key: 'golden',
-    label: 'Golden',
-    bg: new T.Color('#8c6674'),
-    fog: new T.Color('#b58584'),
-    fogDensity: 0.0128,
-    skyTint: new T.Color('#ffdec6'),
-    sunColor: new T.Color('#ffbd6e'),
-    sunInt: 2.85,
-    hemiSky: new T.Color('#ffe0ca'),
-    hemiGround: new T.Color('#523f3c'),
-    hemiInt: 1.12,
-    lightScale: 0.68,
+    label: 'Afternoon',
+    bg: new T.Color('#d2c2cc'),
+    fog: new T.Color('#dfd0d4'),
+    fogDensity: 0.0095,
+    skyTint: new T.Color('#ffe9d6'),
+    sunColor: new T.Color('#ffd39e'),
+    sunInt: 2.35,
+    hemiSky: new T.Color('#f7dfda'),
+    hemiGround: new T.Color('#5a5448'),
+    hemiInt: 1.18,
+    lightScale: 0.92,
     starOp: 0.0,
-    moonOp: 0.12
+    moonOp: 0.08
   },
   {
-    key: 'night',
-    label: 'Starry',
-    bg: new T.Color('#16122e'),
-    fog: new T.Color('#211a42'),
-    fogDensity: 0.016,
-    skyTint: new T.Color('#675a99'),
-    sunColor: new T.Color('#979ee6'),
-    sunInt: 0.95,
-    hemiSky: new T.Color('#776eb5'),
-    hemiGround: new T.Color('#1d182e'),
-    hemiInt: 0.72,
-    lightScale: 1.62,
-    starOp: 0.98,
-    moonOp: 0.78
+    key: 'twilight',
+    label: 'Twilight',
+    bg: new T.Color('#52607a'),
+    fog: new T.Color('#6f7996'),
+    fogDensity: 0.0118,
+    skyTint: new T.Color('#b6b9d4'),
+    sunColor: new T.Color('#f2c79a'),
+    sunInt: 1.35,
+    hemiSky: new T.Color('#aeb6d4'),
+    hemiGround: new T.Color('#3c414d'),
+    hemiInt: 0.88,
+    lightScale: 1.48,
+    starOp: 0.55,
+    moonOp: 0.52
   }
 ];
 let moodIndex = 0;
-let curMoodLightScale = 1.0;
+let curMoodLightScale = 0.55;
 
 function cycleMood() {
   moodIndex = (moodIndex + 1) % MOOD_PRESETS.length;
@@ -575,7 +642,7 @@ let started = false;
 let sound = true;
 let nearest = -1;
 let activeNode = null;
-let yaw = 0;
+let yaw = HERO_SITES.spawn.yaw;
 let opening = 0;
 let ghostShyTimer = 0;
 let organPulseTimer = 0;
@@ -747,8 +814,8 @@ if ($('entryStatusTrail')) $('entryStatusTrail').textContent = entryGreeting.tra
 if ($('entryStatusSky')) $('entryStatusSky').textContent = entryGreeting.skyPill;
 if ($('entryStatusExtra')) $('entryStatusExtra').textContent = entryGreeting.extraPill;
 
-// Sync starting sky mood immediately to match local time-of-day (no jarring transition)
-moodIndex = entryGreeting.moodIndex;
+// Start in crisp soft-overcast Korean Spring Daylight matching the garden blueprint
+moodIndex = 0;
 {
   const initMood = MOOD_PRESETS[moodIndex];
   scene.background.copy(initMood.bg);
@@ -761,7 +828,11 @@ moodIndex = entryGreeting.moodIndex;
   hemi.groundColor.copy(initMood.hemiGround);
   hemi.intensity = initMood.hemiInt;
   starMat.opacity = initMood.starOp;
+  starField.visible = initMood.starOp > 0.02;
+  moon.material.opacity = initMood.moonOp;
+  moon.visible = initMood.moonOp > 0.02;
   moonHalo.material.opacity = initMood.moonOp;
+  moonHalo.visible = initMood.moonOp > 0.02;
   curMoodLightScale = initMood.lightScale;
   const mLabel = $('moodButton')?.querySelector('.slot-label');
   if (mLabel) mLabel.textContent = initMood.label;
@@ -769,7 +840,7 @@ moodIndex = entryGreeting.moodIndex;
 
 allInteractiveNodes.forEach((node, idx) => {
   const visited = node.type === 'discovery' ? foundDiscoveries.has(node.id) : foundMemories.has(node.id);
-  if (visited && rings[idx]) rings[idx].material.color.set('#f5d292');
+  if (visited) setRingColor(idx, '#f5d292');
 });
 
 let audioCtx;
@@ -1040,9 +1111,9 @@ function teleportToNode(nodeIdx, openImmediately = false) {
   const node = allInteractiveNodes[nodeIdx];
   if (!node) return;
   stopTour();
-  const zOffset = node.id === 'discovery-04' ? 2.65 : 1.45;
+  const zOffset = node.id === 'discovery-04' ? 2.65 : 1.55;
   const tz = node.location.z + zOffset;
-  player.position.set(node.location.x, getTerrainHeight(node.location.x, tz), tz);
+  player.position.set(node.location.x, getWalkableHeight(node.location.x, tz), tz);
   yaw = 0;
   closeMessage();
   $('map').hidden = true;
@@ -1066,17 +1137,22 @@ function setSceneFocus(mode) {
   keyBtn?.classList.toggle('active', mode === 'key');
   ovBtn?.classList.toggle('active', mode === 'overview');
 
+  const m09 = publicMemories.find((m) => m.id === 'memory-09');
+  const mx = m09 ? m09.location.x : 17.2;
+  const mz = m09 ? m09.location.z : -5.0;
+  const my = getTerrainHeight(mx, mz);
+
   if (mode === 'whiteboard') {
     $('message').classList.add('inspecting-detail');
     detailCameraView = {
-      pos: [1.85, 1.38, -24.08],
-      look: [1.88, 1.15, -25.18]
+      pos: [mx - 0.45, my + 1.38, mz + 0.72],
+      look: [mx - 0.42, my + 1.15, mz - 0.38]
     };
   } else if (mode === 'key') {
     $('message').classList.add('inspecting-detail');
     detailCameraView = {
-      pos: [2.72, 0.92, -24.05],
-      look: [2.98, 0.56, -24.68]
+      pos: [mx + 0.42, my + 0.92, mz + 0.75],
+      look: [mx + 0.68, my + 0.56, mz + 0.12]
     };
   } else {
     $('message').classList.remove('inspecting-detail');
@@ -1244,7 +1320,11 @@ function checkTrailComplete() {
   ) {
     trailCompleteTriggered = true;
     opening = 1;
-    triggerDiscoveryBurst(0, getTerrainHeight(0, -41) + 0.6, -41);
+    triggerDiscoveryBurst(
+      HERO_SITES.blossomGrove.x,
+      getTerrainHeight(HERO_SITES.blossomGrove.x, HERO_SITES.blossomGrove.z) + 0.6,
+      HERO_SITES.blossomGrove.z
+    );
     chime([392, 493.88, 587.33, 659.25, 783.99, 987.77]);
     showRpgBanner('TRAIL COMPLETE', 'Every Memory Unlocked ✿');
     showStatusToast('✿ You walked through every memory in the garden.', 6200);
@@ -1316,7 +1396,7 @@ function openNodePanel(node, nodeIdx) {
     }
   }
 
-  rings[nodeIdx].material.color.set('#f5d292');
+  setRingColor(nodeIdx, '#f5d292');
   triggerDiscoveryBurst(node.location.x, getTerrainHeight(node.location.x, node.location.z), node.location.z);
   saveProgress();
   updateProgressUI();
@@ -1448,8 +1528,12 @@ $('closeJournal').onclick = () => {
 
 $('home').onclick = $('reset').onclick = () => {
   stopTour();
-  player.position.set(0, getTerrainHeight(0, 21.5), 21.5);
-  yaw = 0;
+  player.position.set(
+    HERO_SITES.spawn.x,
+    getWalkableHeight(HERO_SITES.spawn.x, HERO_SITES.spawn.z),
+    HERO_SITES.spawn.z
+  );
+  yaw = HERO_SITES.spawn.yaw;
   closeMessage();
   $('map').hidden = true;
   $('journal').hidden = true;
@@ -1574,8 +1658,8 @@ $('resetProgress')?.addEventListener('click', () => {
   saveProgress();
   rings.forEach((r, idx) => {
     const isMem = allInteractiveNodes[idx]?.type === 'memory';
-    r.material.color.set(isMem ? PALETTE.blossomMid : PALETTE.lanternGlow);
-    r.scale.setScalar(1);
+    setRingColor(idx, isMem ? PALETTE.blossomMid : PALETTE.lanternGlow);
+    r.scale = r.baseScale;
   });
   updateProgressUI();
   showStatusToast('Trail progress reset', 2400);
@@ -1629,10 +1713,42 @@ const guideTargetVec = new T.Vector3();
 
 const camTarget = new T.Vector3();
 const look = new T.Vector3();
-// Eye-level composed opening frame looking through the cherry blossom arch down the stone path
-camera.position.set(0, 2.05, 25.8);
-look.set(0, 1.55, 11.0);
+// Eye-level composed opening frame from foreground stepping stones across the arched stone bridge toward tea house & snow-capped mountain
+camera.position.set(-5.55, 2.58, 18.6);
+look.set(0.35, 1.32, -4.5);
 camera.lookAt(look);
+
+// Top-down orthographic debug camera (?debugLayout=1 or window.setTopDownDebug(true))
+const debugParams = new URLSearchParams(location.search);
+let topDownDebug = debugParams.get('debugLayout') === '1';
+const aspect = innerWidth / innerHeight;
+const orthoHalfH = 26.5;
+const orthoCamera = new T.OrthographicCamera(
+  -orthoHalfH * aspect,
+  orthoHalfH * aspect,
+  orthoHalfH,
+  -orthoHalfH,
+  0.1,
+  160
+);
+orthoCamera.layers.enable(1);
+orthoCamera.position.set(0, 62, -2.0);
+orthoCamera.up.set(0, 0, -1);
+orthoCamera.lookAt(0, 0, -2.0);
+let debugOverlayGroup = null;
+function applyTopDownDebug(enabled) {
+  topDownDebug = Boolean(enabled);
+  if (topDownDebug && !debugOverlayGroup) {
+    debugOverlayGroup = buildLayoutDebugOverlay(scene);
+  }
+  if (debugOverlayGroup) debugOverlayGroup.visible = topDownDebug;
+}
+if (topDownDebug) {
+  applyTopDownDebug(true);
+  started = true;
+  document.body.classList.add('playing');
+  if ($('entry')) $('entry').hidden = true;
+}
 
 let overrideCameraView = null;
 const dummy = new T.Object3D();
@@ -1654,16 +1770,16 @@ function drawMinimap(t, nextRingIdx) {
 
   minimapCtx.clearRect(0, 0, w, h);
 
-  // Twilight amethyst radar backdrop
+  // Quiet Korean slate-garden radar backdrop
   const bg = minimapCtx.createRadialGradient(cx, cy, 4, cx, cy, cx);
-  bg.addColorStop(0, '#312054');
-  bg.addColorStop(0.72, '#1f143a');
-  bg.addColorStop(1, '#130b26');
+  bg.addColorStop(0, '#2a363c');
+  bg.addColorStop(0.72, '#1d262b');
+  bg.addColorStop(1, '#141a1e');
   minimapCtx.fillStyle = bg;
   minimapCtx.fillRect(0, 0, w, h);
 
   // Subtle compass rings
-  minimapCtx.strokeStyle = 'rgba(214, 178, 255, 0.16)';
+  minimapCtx.strokeStyle = 'rgba(242, 229, 201, 0.16)';
   minimapCtx.lineWidth = 1;
   for (const r of [22, 42]) {
     minimapCtx.beginPath();
@@ -1674,23 +1790,35 @@ function drawMinimap(t, nextRingIdx) {
   const toMapX = (wx) => cx + (wx - player.position.x) * scale;
   const toMapY = (wz) => cy + (wz - player.position.z) * scale;
 
-  // Firefly pond silhouette
-  minimapCtx.fillStyle = 'rgba(116, 152, 224, 0.42)';
+  // Centered hourglass reflecting pond silhouette (north & south lobes + narrow waist)
+  minimapCtx.fillStyle = 'rgba(126, 174, 212, 0.45)';
   minimapCtx.beginPath();
-  minimapCtx.ellipse(toMapX(-10.4), toMapY(-2.2), 5.2 * scale, 6.2 * scale, 0.15, 0, Math.PI * 2);
+  minimapCtx.ellipse(toMapX(-0.15), toMapY(-6.1), 4.55 * scale, 5.25 * scale, 0, 0, Math.PI * 2);
+  minimapCtx.ellipse(toMapX(0.25), toMapY(5.1), 5.35 * scale, 4.95 * scale, 0, 0, Math.PI * 2);
   minimapCtx.fill();
 
-  // Curved lantern stone path
-  minimapCtx.strokeStyle = 'rgba(245, 210, 146, 0.36)';
-  minimapCtx.lineWidth = 3;
+  // Left & Right winding pale-gravel pathways
+  minimapCtx.strokeStyle = 'rgba(235, 224, 200, 0.5)';
+  minimapCtx.lineWidth = 2.6;
   minimapCtx.lineCap = 'round';
-  minimapCtx.beginPath();
-  for (let wz = 22; wz >= -41; wz -= 2) {
-    const mx = toMapX(pathX(wz));
-    const my = toMapY(wz);
-    if (wz === 22) minimapCtx.moveTo(mx, my);
-    else minimapCtx.lineTo(mx, my);
+  for (const curve of [PATH_CURVES.left, PATH_CURVES.right, PATH_CURVES.bridge]) {
+    const pts = curve.getPoints(32);
+    minimapCtx.beginPath();
+    pts.forEach((p, idx) => {
+      const mx = toMapX(p.x);
+      const my = toMapY(p.z);
+      if (idx === 0) minimapCtx.moveTo(mx, my);
+      else minimapCtx.lineTo(mx, my);
+    });
+    minimapCtx.stroke();
   }
+
+  // Slender stone bridge bar
+  minimapCtx.strokeStyle = '#ffffff';
+  minimapCtx.lineWidth = 3.2;
+  minimapCtx.beginPath();
+  minimapCtx.moveTo(toMapX(-BRIDGE_CONFIG.spanHalfX), toMapY(BRIDGE_CONFIG.z));
+  minimapCtx.lineTo(toMapX(BRIDGE_CONFIG.spanHalfX), toMapY(BRIDGE_CONFIG.z));
   minimapCtx.stroke();
 
   // Waypoint markers (visited = champagne gold, next target = pulsing sakura pink, unvisited = soft violet)
@@ -1777,7 +1905,7 @@ function frame(now) {
         const vz = (dz / dist) * stepSpeed;
         player.position.x += vx * dt;
         player.position.z += vz * dt;
-        player.position.y = getTerrainHeight(player.position.x, player.position.z);
+        player.position.y = getWalkableHeight(player.position.x, player.position.z);
         player.rotation.y = Math.atan2(vx, vz);
         const desiredYaw = Math.atan2(-dx, -dz);
         const diff = Math.atan2(Math.sin(desiredYaw - yaw), Math.cos(desiredYaw - yaw));
@@ -1816,17 +1944,15 @@ function frame(now) {
       velocity.x = T.MathUtils.lerp(velocity.x, targetVx, accel);
       velocity.z = T.MathUtils.lerp(velocity.z, targetVz, accel);
 
-      const nx = T.MathUtils.clamp(player.position.x + velocity.x * dt, -16, 16);
-      const nz = T.MathUtils.clamp(player.position.z + velocity.z * dt, -43.5, 24);
-      const blocked =
-        colliders.some((c) => Math.hypot(nx - c.x, nz - c.z) < c.r + 0.28) ||
-        pondDistance(nx, nz) < 5.35;
+      const nx = player.position.x + velocity.x * dt;
+      const nz = player.position.z + velocity.z * dt;
+      const blocked = isPlayerBlocked(nx, nz, colliders);
 
       const speed = Math.hypot(velocity.x, velocity.z);
       if (!blocked) {
         player.position.x = nx;
         player.position.z = nz;
-        player.position.y = getTerrainHeight(nx, nz);
+        player.position.y = getWalkableHeight(nx, nz);
         if (speed > 0.65) movedWhileWalking = true;
       }
       if (speed > 0.18) {
@@ -1847,8 +1973,8 @@ function frame(now) {
       stepTimer = Math.min(stepTimer, 0.12);
     }
     if (waterGain) {
-      const pDist = pondDistance(player.position.x, player.position.z);
-      const waterProx = T.MathUtils.clamp(1 - (pDist - 5.2) / 5.5, 0, 1);
+      const pDist = pondSignedDistance(player.position.x, player.position.z);
+      const waterProx = T.MathUtils.clamp(1 - pDist / 6.5, 0, 1);
       waterGain.gain.setTargetAtTime(waterProx * 0.042, audioCtx.currentTime, 0.2);
     }
     if ($('message').hidden) {
@@ -1873,7 +1999,11 @@ function frame(now) {
   hemi.groundColor.lerp(targetMood.hemiGround, moodLerp);
   hemi.intensity = T.MathUtils.lerp(hemi.intensity, targetMood.hemiInt, moodLerp);
   starMat.opacity = T.MathUtils.lerp(starMat.opacity, targetMood.starOp, moodLerp);
+  starField.visible = starMat.opacity > 0.02;
+  moon.material.opacity = T.MathUtils.lerp(moon.material.opacity, targetMood.moonOp, moodLerp);
+  moon.visible = moon.material.opacity > 0.02;
   moonHalo.material.opacity = T.MathUtils.lerp(moonHalo.material.opacity, targetMood.moonOp, moodLerp);
+  moonHalo.visible = moonHalo.material.opacity > 0.02;
   curMoodLightScale = T.MathUtils.lerp(curMoodLightScale, targetMood.lightScale, moodLerp);
 
   // Nearest interactive station
@@ -1920,14 +2050,20 @@ function frame(now) {
   guideOrb.position.lerp(guideTargetVec, reduced ? 1 : 1 - Math.exp(-dt * 3.2));
   guideOrb.scale.setScalar(0.68 + (reduced ? 0 : Math.sin(t * 3.2) * 0.12));
 
+  let ringDirty = false;
   rings.forEach((r, idx) => {
-    if (idx === guideRingIdx && !reduced) {
-      const pulse = 1.0 + Math.sin(t * 3.0) * 0.11;
-      r.scale.setScalar(pulse);
-    } else if (r.scale.x !== 1) {
-      r.scale.setScalar(1);
+    const targetSc = idx === guideRingIdx && !reduced ? r.baseScale * (1.0 + Math.sin(t * 3.0) * 0.11) : r.baseScale;
+    if (Math.abs(targetSc - r.scale) > 0.002) {
+      r.scale = targetSc;
+      ringDummy.position.set(r.x, r.y, r.z);
+      ringDummy.rotation.set(0, 0, 0);
+      ringDummy.scale.setScalar(targetSc);
+      ringDummy.updateMatrix();
+      ringInst.setMatrixAt(idx, ringDummy.matrix);
+      ringDirty = true;
     }
   });
+  if (ringDirty) ringInst.instanceMatrix.needsUpdate = true;
 
   // Throttle Circular Mini-Map & Quest Tracker redraws (~20fps)
   minimapTimer -= dt;
@@ -1964,17 +2100,16 @@ function frame(now) {
     camera.lookAt(look);
   }
 
-  // Upgraded Player Firefly Spirit (4 gossamer wings + orbiting gold stardust ring)
+  // Upgraded Player Firefly Spirit (gossamer wings + orbiting gold stardust ring)
   body.position.y = 0.56 + (reduced ? 0 : Math.sin(t * 3.0) * 0.055);
-  aura.position.y = body.position.y;
+  if (aura) aura.position.y = body.position.y;
   if (starRing && !reduced) {
     starRing.rotation.z = t * 1.1;
     starRing.rotation.y = Math.sin(t * 0.7) * 0.35;
   }
   wings.forEach((w, i) => {
-    const isRight = i >= 2;
-    const isLower = i % 2 === 1;
-    const flap = reduced ? 0 : Math.sin(t * 16 + (isLower ? 0.45 : 0)) * (isRight ? 1 : -1) * (isLower ? 0.24 : 0.34);
+    const isRight = i === 1;
+    const flap = reduced ? 0 : Math.sin(t * 15) * (isRight ? 1 : -1) * 0.32;
     w.rotation.z = flap;
   });
 
@@ -1997,6 +2132,17 @@ function frame(now) {
   ghost.rotation.z = distToGhost < 3.6 || ghostShyTimer > 0 ? -0.16 : 0;
   const blink = Math.sin(t * 1.7) > 0.96 ? 0.14 : 1;
   ghostEyes.forEach((eye) => (eye.scale.y = blink));
+
+  // Distance-cull tiny Layer-1 story display canvases & micro-props beyond 16m so draw calls stay ultra-lean
+  const refCamX = overrideCameraView ? overrideCameraView.pos[0] : player.position.x;
+  const refCamZ = overrideCameraView ? overrideCameraView.pos[2] : player.position.z;
+  for (let i = 0; i < landmarkGroups.length; i++) {
+    const lg = landmarkGroups[i];
+    const m = publicMemories[i];
+    if (!lg || !m) continue;
+    const d = Math.hypot(m.location.x - refCamX, m.location.z - refCamZ);
+    lg.visible = d < 15.5;
+  }
 
   // Pond & bespoke memory prop subtle life
   pond.update(dt, t);
@@ -2115,19 +2261,25 @@ function frame(now) {
     }
   });
 
-  // Fireflies & falling blossom petals
-  wisps.forEach((w) => {
-    if (!w.o.visible) return;
-    w.o.position.x = w.x + Math.sin(t * 0.5 + w.phase) * 0.55;
-    w.o.position.y = w.y + Math.sin(t * 1.05 + w.phase) * 0.2;
-    const pulse = w.baseScale * (0.85 + Math.sin(t * 2.2 + w.phase) * 0.2);
-    w.o.scale.setScalar(pulse);
-  });
+  // Subtle pond firefly drift inside the unified Points batch + falling blossom petals
+  if (!reduced && fireflySpecs.length) {
+    const gAttr = glowGeo.attributes.position;
+    for (let i = 0; i < fireflySpecs.length; i++) {
+      const f = fireflySpecs[i];
+      gAttr.setXYZ(
+        f.idx,
+        f.x + Math.sin(t * 0.48 + f.phase) * 0.45,
+        f.y + Math.sin(t * 1.0 + f.phase) * 0.18,
+        f.z + Math.cos(t * 0.42 + f.phase) * 0.45
+      );
+    }
+    gAttr.needsUpdate = true;
+  }
 
   if (!reduced && petals.count > 0) {
     for (let i = 0; i < petals.count; i++) {
       const p = petalData[i];
-      const groundY = Math.max(-0.18, getTerrainHeight(p.x, p.z)) + 0.025;
+      const groundY = Math.max(-0.14, getTerrainHeight(p.x, p.z)) + 0.025;
       if (p.restTimer > 0) {
         p.restTimer -= dt;
         const fade = Math.max(0.001, Math.min(1, p.restTimer / 1.1));
@@ -2135,9 +2287,9 @@ function frame(now) {
         dummy.rotation.set(-Math.PI / 2, p.theta, 0);
         dummy.scale.setScalar(p.sc * fade);
         if (p.restTimer <= 0) {
-          p.x = (rng() - 0.5) * 24;
+          p.x = (rng() - 0.5) * 34;
           p.y = 6.2 + rng() * 3.0;
-          p.z = 22 - rng() * 68;
+          p.z = -22 + rng() * 38;
           p.theta = rng() * Math.PI * 2;
           p.phi = rng() * Math.PI * 2;
         }
@@ -2151,7 +2303,7 @@ function frame(now) {
         if (p.y <= groundY) {
           p.y = groundY;
           p.restTimer = 1.1;
-          if (pondDistance(p.x, p.z) < 4.9) {
+          if (pondSignedDistance(p.x, p.z) < 0) {
             pond.spawnRipple(p.x, p.z);
           }
         }
@@ -2184,20 +2336,26 @@ function frame(now) {
     if (burstTimer === 0) burstMesh.count = 0;
   }
 
-  // Hero Multi-Layered Blooming Flower progressive unfurling + golden pollen motes
+  // Hero Multi-Layered Blooming Flower progressive unfurling (1 InstancedMesh draw call!)
   const bloomProgress = T.MathUtils.clamp(
     0.22 + (foundMemories.size / Math.max(1, publicMemories.length)) * 0.56 + (opening ? 0.22 : 0),
     0.22,
     1.0
   );
-  if (bloomRings) {
-    bloomRings.forEach((ring, rIdx) => {
-      const targetTilt = T.MathUtils.lerp(ring.closedTilt, ring.openTilt, bloomProgress);
-      const breathe = reduced ? 0 : Math.sin(t * 1.3 + rIdx * 0.9) * 0.035;
-      ring.petals.forEach((pivot) => {
-        pivot.rotation.x = T.MathUtils.lerp(pivot.rotation.x, targetTilt + breathe, dt * 2.2);
-      });
-    });
+  if (shrinePetalInst && shrinePetalSpecs) {
+    for (let i = 0; i < shrinePetalSpecs.length; i++) {
+      const sp = shrinePetalSpecs[i];
+      const targetTilt = T.MathUtils.lerp(sp.closedTilt, sp.openTilt, bloomProgress);
+      const breathe = reduced ? 0 : Math.sin(t * 1.3 + sp.rIdx * 0.9) * 0.035;
+      sp.tilt = T.MathUtils.lerp(sp.tilt, targetTilt + breathe, dt * 2.2);
+      dummy.position.set(Math.sin(sp.yawAng) * sp.radius, 0.02, Math.cos(sp.yawAng) * sp.radius);
+      dummy.rotation.set(0, sp.yawAng, 0);
+      dummy.rotateX(sp.tilt);
+      dummy.scale.set(sp.scale[0], sp.scale[1], sp.scale[2]);
+      dummy.updateMatrix();
+      shrinePetalInst.setMatrixAt(sp.idx, dummy.matrix);
+    }
+    shrinePetalInst.instanceMatrix.needsUpdate = true;
   }
   if (shrineBloom && !reduced) {
     shrineBloom.rotation.y += dt * 0.055;
@@ -2219,8 +2377,16 @@ function frame(now) {
     });
   }
 
-  if (usePostFX) composer.render();
-  else renderer.render(scene, camera);
+  if (topDownDebug) {
+    const savedFog = scene.fog;
+    scene.fog = null;
+    renderer.render(scene, orthoCamera);
+    scene.fog = savedFog;
+  } else if (usePostFX) {
+    composer.render();
+  } else {
+    renderer.render(scene, camera);
+  }
 
   if (!firstFrameRendered) {
     firstFrameRendered = true;
@@ -2231,8 +2397,12 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 addEventListener('resize', () => {
-  camera.aspect = innerWidth / innerHeight;
+  const newAspect = innerWidth / innerHeight;
+  camera.aspect = newAspect;
   camera.updateProjectionMatrix();
+  orthoCamera.left = -orthoHalfH * newAspect;
+  orthoCamera.right = orthoHalfH * newAspect;
+  orthoCamera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
   composer.setSize(innerWidth, innerHeight);
   bloomPass.setSize(innerWidth, innerHeight);
@@ -2244,6 +2414,19 @@ window.setGardenView = (pos, lookAt) => {
     return;
   }
   overrideCameraView = { pos, look: lookAt };
+};
+
+window.setTopDownDebug = (enabled) => applyTopDownDebug(enabled);
+window.setQualityPreset = (level) => {
+  const idx = QUALITY_LEVELS.indexOf(level);
+  if (idx >= 0) {
+    qualityIndex = idx;
+    applyQualityPreset(level);
+  }
+};
+window.teleportPlayer = (x, z, targetYaw = 0) => {
+  player.position.set(x, getWalkableHeight(x, z), z);
+  yaw = targetYaw;
 };
 
 window.gardenState = () => {
@@ -2282,6 +2465,7 @@ window.gardenState = () => {
     totalStations: allInteractiveNodes.length,
     drawCalls: renderer.info.render.calls,
     triangles: renderer.info.render.triangles,
+    layoutAudit,
     sceneObjects: { meshes, instanced, sprites, groupsMulti, totalTris: Math.round(totalTris) }
   };
 };
