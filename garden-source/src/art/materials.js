@@ -41,6 +41,41 @@ export function createMaterialLibrary(renderer) {
   const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy() || 4);
   const proc = createProceduralPBRTextures(maxAniso);
 
+  function applySnowDusting(material, { strength = 0.35, minY = 0.58, noiseScale = 0.85 } = {}) {
+    material.customProgramCacheKey = () => `snow-${strength}-${minY}-${noiseScale}`;
+    material.onBeforeCompile = (shader) => {
+      shader.vertexShader =
+        `varying vec3 vSnowWorldPos;\nvarying vec3 vSnowWorldNormal;\n` +
+        shader.vertexShader.replace(
+          '#include <worldpos_vertex>',
+          `#include <worldpos_vertex>
+          vec4 swp = vec4(transformed, 1.0);
+          #ifdef USE_INSTANCING
+            swp = instanceMatrix * swp;
+          #endif
+          swp = modelMatrix * swp;
+          vSnowWorldPos = swp.xyz;
+          vec3 swn = objectNormal;
+          #ifdef USE_INSTANCING
+            swn = mat3(instanceMatrix) * swn;
+          #endif
+          vSnowWorldNormal = normalize(mat3(modelMatrix) * swn);`
+        );
+      shader.fragmentShader =
+        `varying vec3 vSnowWorldPos;\nvarying vec3 vSnowWorldNormal;\n` +
+        shader.fragmentShader.replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+          float upMask = smoothstep(${minY.toFixed(2)}, 0.96, vSnowWorldNormal.y);
+          float frostNoise = 0.55
+            + 0.28 * sin(vSnowWorldPos.x * ${noiseScale.toFixed(2)} + cos(vSnowWorldPos.z * ${(noiseScale * 1.15).toFixed(2)}))
+            + 0.17 * cos(vSnowWorldPos.z * ${(noiseScale * 1.9).toFixed(2)} - vSnowWorldPos.x * ${(noiseScale * 0.7).toFixed(2)});
+          float snowAmt = clamp(upMask * clamp(frostNoise, 0.25, 1.0) * ${strength.toFixed(2)}, 0.0, ${strength.toFixed(2)});
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.96, 0.99), snowAmt);`
+        );
+    };
+  }
+
   function applyWindSway(material, { heightStart = 0.0, amp = 0.06, speed = 1.6, usePosY = false } = {}) {
     material.customProgramCacheKey = () => `wind-${heightStart}-${amp}-${speed}-${usePosY ? 1 : 0}`;
     const wExpr = usePosY
@@ -93,6 +128,7 @@ export function createMaterialLibrary(renderer) {
     roughness: 0.86,
     metalness: 0.04
   });
+  applySnowDusting(stoneMat, { strength: 0.26, minY: 0.68, noiseScale: 1.15 });
 
   const stoneDarkMat = new T.MeshStandardMaterial({
     color: '#797d80',
@@ -103,6 +139,7 @@ export function createMaterialLibrary(renderer) {
     roughness: 0.9,
     metalness: 0.04
   });
+  applySnowDusting(stoneDarkMat, { strength: 0.36, minY: 0.60, noiseScale: 1.2 });
 
   const gravelMat = new T.MeshStandardMaterial({
     map: proc.gravelColor,
@@ -125,6 +162,7 @@ export function createMaterialLibrary(renderer) {
     metalness: 0.0,
     vertexColors: true
   });
+  applySnowDusting(groundMat, { strength: 0.24, minY: 0.82, noiseScale: 0.42 });
 
   const woodMat = new T.MeshStandardMaterial({
     color: '#b89b87',
@@ -155,6 +193,7 @@ export function createMaterialLibrary(renderer) {
     metalness: 0.12,
     side: T.DoubleSide
   });
+  applySnowDusting(roofTileMat, { strength: 0.54, minY: 0.46, noiseScale: 1.05 });
 
   // Warm ivory Korean hanji lattice sliding doors (for lakeside tea house)
   const hanjiMat = new T.MeshStandardMaterial({
@@ -215,6 +254,7 @@ export function createMaterialLibrary(renderer) {
     roughness: 0.88,
     metalness: 0.0
   });
+  applySnowDusting(shrubMat, { strength: 0.34, minY: 0.64, noiseScale: 1.45 });
 
   const dancheongSageMat = new T.MeshStandardMaterial({
     color: PALETTE.dancheongSage,
@@ -240,6 +280,7 @@ export function createMaterialLibrary(renderer) {
     roughness: 0.68,
     metalness: 0.10
   });
+  applySnowDusting(bakedPropsMat, { strength: 0.16, minY: 0.80, noiseScale: 1.6 });
 
   const lilyPadMat = new T.MeshStandardMaterial({
     map: lilyPadTex,

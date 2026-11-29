@@ -245,10 +245,13 @@ export function buildSakuraTrees(scene, lib) {
         dummy.updateMatrix();
         blossomMatrices.push(dummy.matrix.clone());
 
-        // Sun-lit pale pink crowns transitioning to richer sakura pink in lower canopy
+        // Sun-lit pale pink crowns transitioning to richer sakura pink, with delicate snow-kissed upper tips
         const hRatio = T.MathUtils.clamp((py - (y + h * 0.8)) / (2.8 * scale), 0, 1);
         if (hRatio > 0.5) tmpColor.lerpColors(cMid, cPale, (hRatio - 0.5) / 0.5);
         else tmpColor.lerpColors(cDeep, cMid, hRatio / 0.5);
+        if (hRatio > 0.74 && rng() < 0.34) {
+          tmpColor.lerp(new T.Color('#f7f9fc'), 0.48); // subtle snow-dusted cherry branch tips
+        }
         blossomColors.push(tmpColor.clone());
       }
     });

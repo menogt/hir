@@ -318,21 +318,68 @@ export function buildKoreanTeaHouse(scene, lib) {
     g.add(cap);
   }
 
+  // Delicate Christmas eaves decorations: warm fairy-light anchor points & subtle pastel-pearl/champagne-gold baubles
+  // (baubles merge into GlobalStaticBatch -> 0 extra draw calls; fairy lights join unified glowPoints -> 0 extra draws!)
+  const fairyLights = [];
+  const ornamentMats = [
+    new T.MeshStandardMaterial({ color: '#f5ead6', roughness: 0.35, metalness: 0.25 }), // warm pearl cream
+    new T.MeshStandardMaterial({ color: '#e6c88e', roughness: 0.30, metalness: 0.45 }), // soft champagne gold
+    new T.MeshStandardMaterial({ color: '#f1b8cb', roughness: 0.38, metalness: 0.18 })  // pastel sakura blush
+  ];
+  const baubleGeo = new T.SphereGeometry(0.052, 8, 6);
+  const cosR = Math.cos(rotY);
+  const sinR = Math.sin(rotY);
+  const toWorld = (lx, ly, lz) => ({
+    x: x + lx * cosR + lz * sinR,
+    y: y + ly,
+    z: z - lx * sinR + lz * cosR
+  });
+
+  // East lakeside front eave & south/north veranda eaves
+  const frontCount = 7;
+  for (let i = 0; i < frontCount; i++) {
+    const u = i / (frontCount - 1);
+    const lz = -1.95 + u * 3.9;
+    const sag = Math.sin(u * Math.PI) * 0.16;
+    const ly = 2.94 - sag;
+    fairyLights.push({ ...toWorld(2.52, ly, lz), size: 0.34, phase: i * 0.9 });
+    if (i % 2 === 1) {
+      const b = new T.Mesh(baubleGeo, ornamentMats[i % ornamentMats.length]);
+      b.position.set(2.52, ly - 0.08, lz);
+      g.add(b);
+    }
+  }
+  for (const sz of [-2.05, 2.05]) {
+    for (let i = 0; i < 5; i++) {
+      const u = i / 4;
+      const lx = -2.1 + u * 4.2;
+      const sag = Math.sin(u * Math.PI) * 0.14;
+      const ly = 2.94 - sag;
+      fairyLights.push({ ...toWorld(lx, ly, sz), size: 0.32, phase: i * 1.1 + sz });
+      if (i === 1 || i === 3) {
+        const b = new T.Mesh(baubleGeo, ornamentMats[(i + 1) % ornamentMats.length]);
+        b.position.set(lx, ly - 0.08, sz);
+        g.add(b);
+      }
+    }
+  }
+
   batchStaticGroup(g);
   scene.add(g);
 
   return {
     group: g,
     collider: { x, z, r: 3.15 },
+    fairyLights,
     lights: [
       {
         x: x + Math.cos(rotY) * 1.4,
         y: y + 2.1,
         z: z - Math.sin(rotY) * 1.4,
         color: PALETTE.lanternGlow,
-        intensity: 2.2,
-        baseIntensity: 2.2,
-        distance: 8.5,
+        intensity: 2.5,
+        baseIntensity: 2.5,
+        distance: 9.0,
         decay: 1.8
       }
     ]
@@ -428,21 +475,50 @@ export function buildRightBankJeongja(scene, lib) {
   finial.position.y = jRoofY + jRoofH + 0.08;
   g.add(finial);
 
+  // Subtle warm fairy lights & delicate pearl/champagne ornaments beneath Jeongja eaves
+  const fairyLights = [];
+  const jCos = Math.cos(rotY);
+  const jSin = Math.sin(rotY);
+  const jWorld = (lx, ly, lz) => ({
+    x: x + lx * jCos + lz * jSin,
+    y: y + ly,
+    z: z - lx * jSin + lz * jCos
+  });
+  const jOrnaMat = new T.MeshStandardMaterial({ color: '#f3e5c8', roughness: 0.32, metalness: 0.38 });
+  const jBaubleGeo = new T.SphereGeometry(0.046, 8, 6);
+  for (let side = 0; side < 4; side++) {
+    for (let k = 0; k < 3; k++) {
+      const u = (k + 0.5) / 3;
+      const span = -1.35 + u * 2.7;
+      const sag = Math.sin(u * Math.PI) * 0.12;
+      const ly = 2.82 - sag;
+      const lx = side === 0 ? -1.62 : side === 1 ? 1.62 : span;
+      const lz = side === 2 ? -1.62 : side === 3 ? 1.62 : span;
+      fairyLights.push({ ...jWorld(lx, ly, lz), size: 0.32, phase: side * 1.7 + k });
+      if (k === 1) {
+        const b = new T.Mesh(jBaubleGeo, jOrnaMat);
+        b.position.set(lx, ly - 0.08, lz);
+        g.add(b);
+      }
+    }
+  }
+
   batchStaticGroup(g);
   scene.add(g);
 
   return {
     group: g,
     collider: { x, z, r: 2.35 },
+    fairyLights,
     lights: [
       {
         x,
         y: y + 2.55,
         z,
         color: PALETTE.lanternGlow,
-        intensity: 1.6,
-        baseIntensity: 1.6,
-        distance: 7.5,
+        intensity: 1.9,
+        baseIntensity: 1.9,
+        distance: 8.0,
         decay: 1.8
       }
     ]
@@ -589,6 +665,7 @@ export function buildGardenPavilion(scene, lib) {
     teaHouse,
     jeongja,
     colliders: [teaHouse.collider, jeongja.collider],
+    fairyLights: [...teaHouse.fairyLights, ...jeongja.fairyLights],
     lights: [...teaHouse.lights, ...jeongja.lights]
   };
 }

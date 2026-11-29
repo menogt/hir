@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PALETTE, addContactShadow, createRng, batchStaticGroup } from './materials.js';
 import { getTerrainHeight } from './terrain.js';
 
@@ -2210,14 +2211,27 @@ export function buildPlayerOrb(scene, lib) {
   const lowerWingGeo = new T.ShapeGeometry(lowerWingShape, 12);
   lowerWingGeo.rotateX(-Math.PI / 2);
 
-  const wings = [];
-  for (const side of [-1, 1]) {
-    const wUpper = new T.Mesh(upperWingGeo, materials.gossamerWingMat);
-    wUpper.position.set(side * 0.11, 0.08, -0.04);
-    if (side < 0) wUpper.scale.x = -1;
-    bodyGroup.add(wUpper);
-    wings.push(wUpper);
+  // Pair of gossamer wings merged into 1 single BufferGeometry (saves 1 draw call across all presets!)
+  const rightWing = upperWingGeo.clone();
+  rightWing.translate(0.11, 0.08, -0.04);
+  const leftWing = upperWingGeo.clone();
+  leftWing.scale(-1, 1, 1);
+  leftWing.translate(-0.11, 0.08, -0.04);
+  // Flip leftWing triangle winding after negative X scale
+  if (leftWing.index) {
+    const idxArr = leftWing.index.array;
+    for (let i = 0; i < idxArr.length; i += 3) {
+      const tmp = idxArr[i + 1];
+      idxArr[i + 1] = idxArr[i + 2];
+      idxArr[i + 2] = tmp;
+    }
   }
+  const combinedWingsGeo = mergeGeometries([leftWing, rightWing], false);
+  leftWing.dispose();
+  rightWing.dispose();
+  const wingsMesh = new T.Mesh(combinedWingsGeo, materials.gossamerWingMat);
+  bodyGroup.add(wingsMesh);
+  const wings = [wingsMesh];
 
   return { player, body: bodyGroup, wings, aura: null, starRing };
 }

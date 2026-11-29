@@ -12,6 +12,7 @@ import {
   getWalkableHeight,
   isPlayerBlocked,
   pondSignedDistance,
+  getRopeFenceRuns,
   validateLayout,
   buildLayoutDebugOverlay
 } from './layout.js';
@@ -26,6 +27,7 @@ import { getTerrainHeight, buildTerrainAndFoliage } from './src/art/terrain.js';
 import { buildSakuraTrees } from './src/art/trees.js';
 import { buildGardenPavilion, placeGardenLanterns } from './src/art/architecture.js';
 import { buildReflectivePond } from './src/art/pond.js';
+import { createSnowfallSystem } from './src/art/snowfall.js';
 import {
   buildMemoryLandmark,
   buildShySpirit,
@@ -260,41 +262,108 @@ const { ghost, ghostEyes, spiritShadow, baseY: ghostBaseY } = buildShySpirit(
   HERO_SITES.shySpirit.z
 );
 
-// Subtle lantern glow halos + quiet pond fireflies merged into 1 Points draw call!
+// Subtle lantern glow halos + delicate Christmas eaves/fence fairy lights + pond fireflies
+// unified into ONE single twinkling ShaderMaterial Points draw call!
 const glowRng = createRng(303);
 const lanternHalos = lanterns.glowPositions || [];
-const fireflyCount = 20;
-const totalGlowPts = lanternHalos.length + fireflyCount;
+const eavesFairyLights = pavilion.fairyLights || [];
+const fenceFairyLights = [];
+getRopeFenceRuns().forEach((run, rIdx) => {
+  run.forEach(([fx, fz], pIdx) => {
+    if ((rIdx + pIdx) % 2 === 0) {
+      fenceFairyLights.push({
+        x: fx,
+        y: getTerrainHeight(fx, fz) + 0.56,
+        z: fz,
+        size: 0.34,
+        phase: rIdx * 1.9 + pIdx * 0.85
+      });
+    }
+  });
+});
+const allFairyLights = [...eavesFairyLights, ...fenceFairyLights];
+const fireflyCount = 16;
+const totalGlowPts = lanternHalos.length + allFairyLights.length + fireflyCount;
 const glowPosArr = new Float32Array(totalGlowPts * 3);
+const glowSizeArr = new Float32Array(totalGlowPts);
+const glowPhaseArr = new Float32Array(totalGlowPts);
 const fireflySpecs = [];
+
+let gCursor = 0;
 lanternHalos.forEach((pt, i) => {
-  glowPosArr[i * 3] = pt.x;
-  glowPosArr[i * 3 + 1] = pt.y;
-  glowPosArr[i * 3 + 2] = pt.z;
+  glowPosArr[gCursor * 3] = pt.x;
+  glowPosArr[gCursor * 3 + 1] = pt.y;
+  glowPosArr[gCursor * 3 + 2] = pt.z;
+  glowSizeArr[gCursor] = 1.95; // warm golden lantern glow standing out softly against falling snow
+  glowPhaseArr[gCursor] = i * 0.7;
+  gCursor++;
+});
+allFairyLights.forEach((pt) => {
+  glowPosArr[gCursor * 3] = pt.x;
+  glowPosArr[gCursor * 3 + 1] = pt.y;
+  glowPosArr[gCursor * 3 + 2] = pt.z;
+  glowSizeArr[gCursor] = (pt.size || 0.34) * 1.72;
+  glowPhaseArr[gCursor] = pt.phase || glowRng() * 6.28;
+  gCursor++;
 });
 for (let i = 0; i < fireflyCount; i++) {
   const fx = (glowRng() - 0.5) * 14;
   const fz = -12 + glowRng() * 24;
   const fy = Math.max(0.25, getTerrainHeight(fx, fz)) + 0.5 + glowRng() * 1.4;
-  const idx = lanternHalos.length + i;
-  glowPosArr[idx * 3] = fx;
-  glowPosArr[idx * 3 + 1] = fy;
-  glowPosArr[idx * 3 + 2] = fz;
-  fireflySpecs.push({ idx, x: fx, y: fy, z: fz, phase: glowRng() * 6.28 });
+  glowPosArr[gCursor * 3] = fx;
+  glowPosArr[gCursor * 3 + 1] = fy;
+  glowPosArr[gCursor * 3 + 2] = fz;
+  glowSizeArr[gCursor] = 0.44;
+  glowPhaseArr[gCursor] = glowRng() * 6.28;
+  fireflySpecs.push({ idx: gCursor, x: fx, y: fy, z: fz, phase: glowPhaseArr[gCursor] });
+  gCursor++;
 }
+
 const glowGeo = new T.BufferGeometry();
 glowGeo.setAttribute('position', new T.BufferAttribute(glowPosArr, 3));
-const glowPointsMat = new T.PointsMaterial({
-  map: textures.glowTex,
-  color: '#ffd9a0',
-  size: 1.15,
+glowGeo.setAttribute('aSize', new T.BufferAttribute(glowSizeArr, 1));
+glowGeo.setAttribute('aPhase', new T.BufferAttribute(glowPhaseArr, 1));
+const glowPointsMat = new T.ShaderMaterial({
   transparent: true,
-  opacity: 0.55,
   depthWrite: false,
-  blending: T.AdditiveBlending
+  blending: T.AdditiveBlending,
+  uniforms: {
+    uTime: { value: 0 },
+    uMap: { value: textures.glowTex },
+    uPixelRatio: { value: Math.min(devicePixelRatio, 2) },
+    uReduced: { value: reduced ? 1.0 : 0.0 }
+  },
+  vertexShader: /* glsl */ `
+    attribute float aSize;
+    attribute float aPhase;
+    uniform float uTime;
+    uniform float uPixelRatio;
+    uniform float uReduced;
+    varying float vTwinkle;
+    void main() {
+      float t = uTime * (1.0 - uReduced);
+      vTwinkle = 0.82 + 0.18 * sin(t * 2.1 + aPhase);
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      gl_PointSize = clamp(aSize * 340.0 * uPixelRatio / max(1.2, -mv.z), 5.0, 58.0);
+      gl_Position = projectionMatrix * mv;
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D uMap;
+    varying float vTwinkle;
+    void main() {
+      vec4 tex = texture2D(uMap, gl_PointCoord);
+      vec3 warmCol = vec3(1.0, 0.86, 0.58);
+      gl_FragColor = vec4(warmCol * tex.rgb, tex.a * 0.92 * vTwinkle);
+    }
+  `
 });
 const glowPoints = new T.Points(glowGeo, glowPointsMat);
+glowPoints.frustumCulled = false;
 scene.add(glowPoints);
+
+// Global Christmas Snowfall & Winter Sparkle System (1 GPU draw call, continuous across all memories)
+const snowfall = createSnowfallSystem(scene, { mobile, reduced });
 
 // Placeholder no-op arrays to keep mood animations cleanly compatible
 const butterflies = [];
@@ -529,7 +598,8 @@ function applyQualityPreset(level) {
     sun.castShadow = false;
     usePostFX = false;
     pond.setWaterMode('low');
-    petals.count = reduced ? 0 : Math.floor(maxPetals * 0.32);
+    petals.visible = false;
+    petals.count = 0;
     guideOrb.visible = false;
     activeLightCount = 2;
   } else if (level === 'medium') {
@@ -538,7 +608,8 @@ function applyQualityPreset(level) {
     sun.castShadow = true;
     usePostFX = false;
     pond.setWaterMode('medium');
-    petals.count = reduced ? 0 : Math.floor(maxPetals * 0.65);
+    petals.visible = !reduced;
+    petals.count = reduced ? 0 : Math.floor(maxPetals * 0.55);
     guideOrb.visible = true;
     activeLightCount = 4;
   } else {
@@ -550,10 +621,13 @@ function applyQualityPreset(level) {
     bloomPass.strength = 0.14;
     bloomPass.radius = 0.35;
     pond.setWaterMode('high');
-    petals.count = reduced ? 0 : maxPetals;
+    petals.visible = !reduced;
+    petals.count = reduced ? 0 : Math.floor(maxPetals * 0.78);
     guideOrb.visible = true;
     activeLightCount = LIGHT_POOL_SIZE;
   }
+  snowfall.setQuality(level, renderer.getPixelRatio());
+  glowPointsMat.uniforms.uPixelRatio.value = renderer.getPixelRatio();
   composer.setSize(innerWidth, innerHeight);
   composer.setPixelRatio(renderer.getPixelRatio());
   bloomPass.setSize(innerWidth, innerHeight);
@@ -576,17 +650,17 @@ $('qualityButton').onclick = () => {
 const MOOD_PRESETS = [
   {
     key: 'daylight',
-    label: 'Spring',
-    bg: new T.Color('#dce8f3'),
-    fog: new T.Color('#e6eef5'),
-    fogDensity: 0.0082,
-    skyTint: new T.Color('#ffffff'),
-    sunColor: new T.Color('#fff7eb'),
-    sunInt: 2.05,
-    hemiSky: new T.Color('#dfebf7'),
-    hemiGround: new T.Color('#5a6b52'),
-    hemiInt: 1.38,
-    lightScale: 0.55,
+    label: 'Winter',
+    bg: new T.Color('#d2e2f2'),
+    fog: new T.Color('#dfe9f4'),
+    fogDensity: 0.0086,
+    skyTint: new T.Color('#eef5fd'),
+    sunColor: new T.Color('#fff5e4'),
+    sunInt: 1.98,
+    hemiSky: new T.Color('#cfe3f8'),
+    hemiGround: new T.Color('#5a6b58'),
+    hemiInt: 1.42,
+    lightScale: 0.88,
     starOp: 0.0,
     moonOp: 0.0
   },
@@ -1341,6 +1415,13 @@ function closeMessage() {
   keys.clear();
 }
 
+function triggerWinterSparkle(el) {
+  if (!el || reduced) return;
+  el.classList.remove('winter-sparkle');
+  void el.offsetWidth;
+  el.classList.add('winter-sparkle');
+}
+
 function openNodePanel(node, nodeIdx) {
   activeNode = node;
   setSceneFocus('overview');
@@ -1386,10 +1467,12 @@ function openNodePanel(node, nodeIdx) {
       $('memoryPhoto').src = photoSrc;
       $('photoContainer').hidden = false;
       $('photoPlaceholder').hidden = true;
+      triggerWinterSparkle($('photoContainer'));
     } else if (node.photoCaption) {
       $('photoContainer').hidden = true;
       $('photoCaptionText').textContent = node.photoCaption;
       $('photoPlaceholder').hidden = false;
+      triggerWinterSparkle($('photoPlaceholder'));
     } else {
       $('photoContainer').hidden = true;
       $('photoPlaceholder').hidden = true;
@@ -1465,6 +1548,7 @@ $('openLightbox').onclick = () => {
   $('lightboxImg').src = src;
   $('lightboxCaption').textContent = `${activeNode.title} (${activeNode.date || ''})`;
   $('lightbox').showModal();
+  triggerWinterSparkle($('lightbox'));
 };
 $('closeLightbox').onclick = () => $('lightbox').close();
 
@@ -1544,6 +1628,7 @@ $('home').onclick = $('reset').onclick = () => {
 $('closeMessage').onclick = () => {
   if (activeNode?.id === 'discovery-04') {
     $('note').showModal();
+    triggerWinterSparkle($('note'));
     $('closeNote').focus();
   } else {
     closeMessage();
@@ -1889,6 +1974,8 @@ function frame(now) {
 
   windUniforms.uTime.value = t;
   windUniforms.uWindAmp.value = reduced ? 0 : 1.0;
+  snowfall.update(t);
+  glowPointsMat.uniforms.uTime.value = t;
 
   let movedWhileWalking = false;
   if (started && $('message').hidden && !$('note').open && $('map').hidden && $('journal').hidden) {
@@ -2100,18 +2187,16 @@ function frame(now) {
     camera.lookAt(look);
   }
 
-  // Upgraded Player Firefly Spirit (gossamer wings + orbiting gold stardust ring)
+  // Upgraded Player Firefly Spirit (unified gossamer wings)
   body.position.y = 0.56 + (reduced ? 0 : Math.sin(t * 3.0) * 0.055);
   if (aura) aura.position.y = body.position.y;
   if (starRing && !reduced) {
     starRing.rotation.z = t * 1.1;
     starRing.rotation.y = Math.sin(t * 0.7) * 0.35;
   }
-  wings.forEach((w, i) => {
-    const isRight = i === 1;
-    const flap = reduced ? 0 : Math.sin(t * 15) * (isRight ? 1 : -1) * 0.32;
-    w.rotation.z = flap;
-  });
+  if (wings[0] && !reduced) {
+    wings[0].rotation.x = Math.sin(t * 15) * 0.16;
+  }
 
   // Shy Spirit animation + Companion Follow Mode once discovered!
   if (foundDiscoveries.has('discovery-03') && started) {
