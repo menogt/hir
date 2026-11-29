@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createRng, windUniforms } from './materials.js';
 import { getTerrainHeight, pathX, pondDistance } from './terrain.js';
 
@@ -201,8 +202,14 @@ export async function loadExternalGardenModels(scene, landmarkCoords = []) {
           }
           norm.needsUpdate = true;
         }
-      } else if (c.name.includes('Trunk')) c.material = trunkMat;
-      else c.material = groundPetalMat;
+      } else if (c.name.includes('Trunk')) {
+        c.material = trunkMat;
+        if (c.geometry) {
+          c.geometry.deleteAttribute('normal');
+          c.geometry = mergeVertices(c.geometry, 1e-4);
+          c.geometry.computeVertexNormals();
+        }
+      } else c.material = groundPetalMat;
     });
 
     treeObj.updateMatrixWorld(true);

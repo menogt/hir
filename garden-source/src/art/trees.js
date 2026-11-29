@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PALETTE, createRng } from './materials.js';
 import { getTerrainHeight, pathX, pondDistance } from './terrain.js';
 
-function createTaperedSplineTube(points, tubularSegs, radialSegs, rStart, rEnd, gnarl = 0.04) {
+function createTaperedSplineTube(points, tubularSegs, radialSegs, rStart, rEnd, gnarl = 0.03, collarOrigin = null) {
   const curve = new T.CatmullRomCurve3(points);
   const frames = curve.computeFrenetFrames(tubularSegs, false);
   const positions = [];
@@ -55,6 +55,41 @@ function createTaperedSplineTube(points, tubularSegs, radialSegs, rStart, rEnd, 
   geo.setAttribute('normal', new T.Float32BufferAttribute(normals, 3));
   geo.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
+  geo.computeVertexNormals();
+
+  // Weld longitudinal UV seam normals so cylindrical bark has zero crease lines
+  const normAttr = geo.attributes.normal;
+  const posAttr = geo.attributes.position;
+  const n0 = new T.Vector3();
+  const n1 = new T.Vector3();
+  for (let i = 0; i <= tubularSegs; i++) {
+    const idxA = i * stride;
+    const idxB = i * stride + radialSegs;
+    n0.fromBufferAttribute(normAttr, idxA);
+    n1.fromBufferAttribute(normAttr, idxB);
+    n0.add(n1).normalize();
+    normAttr.setXYZ(idxA, n0.x, n0.y, n0.z);
+    normAttr.setXYZ(idxB, n0.x, n0.y, n0.z);
+  }
+
+  // Softly blend branch collar rings into the parent trunk's outward shading
+  if (collarOrigin) {
+    const blendRings = Math.min(3, tubularSegs);
+    const outVec = new T.Vector3();
+    for (let i = 0; i < blendRings; i++) {
+      const weight = (1 - i / blendRings) * 0.65;
+      for (let j = 0; j <= radialSegs; j++) {
+        const idx = i * stride + j;
+        v.fromBufferAttribute(posAttr, idx);
+        outVec.copy(v).sub(collarOrigin);
+        if (outVec.lengthSq() > 1e-5) outVec.normalize();
+        else continue;
+        n0.fromBufferAttribute(normAttr, idx).lerp(outVec, weight).normalize();
+        normAttr.setXYZ(idx, n0.x, n0.y, n0.z);
+      }
+    }
+  }
+
   return geo;
 }
 
@@ -149,8 +184,15 @@ export function buildSakuraTrees(scene, lib) {
       z + leanZ * 0.72 + (rng() - 0.5) * 0.3 * scale
     );
     const p3 = new T.Vector3(x + leanX, baseY + hTrunk, z + leanZ);
+    const p4 = new T.Vector3(
+      x + leanX * 1.15 + (rng() - 0.5) * 0.45 * scale,
+      baseY + hTrunk * 1.24,
+      z + leanZ * 1.15 + (rng() - 0.5) * 0.45 * scale
+    );
 
-    const mainTrunk = createTaperedSplineTube([p0, p1, p2, p3], 14, hero ? 12 : 9, rBase, rBase * 0.42, 0.1);
+    const trunkPts = [p0, p1, p2, p3, p4];
+    const trunkCurve = new T.CatmullRomCurve3(trunkPts);
+    const mainTrunk = createTaperedSplineTube(trunkPts, 16, hero ? 14 : 10, rBase, rBase * 0.14, 0.055);
     trunkGeos.push(mainTrunk);
 
     // Flared root buttresses gripping the earth
@@ -158,54 +200,77 @@ export function buildSakuraTrees(scene, lib) {
     for (let r = 0; r < rootCount; r++) {
       const a = (r / rootCount) * Math.PI * 2 + rng() * 0.5;
       const rLen = (0.78 + rng() * 0.55) * scale;
-      const rp0 = new T.Vector3(x + Math.cos(a) * rBase * 0.45, baseY + 0.65 * scale, z + Math.sin(a) * rBase * 0.45);
-      const rp1 = new T.Vector3(x + Math.cos(a) * rLen * 0.65, baseY + 0.18 * scale, z + Math.sin(a) * rLen * 0.65);
+      const rp0 = new T.Vector3(x + Math.cos(a) * rBase * 0.38, baseY + 0.65 * scale, z + Math.sin(a) * rBase * 0.38);
+      const rp1 = new T.Vector3(x + Math.cos(a) * rLen * 0.62, baseY + 0.2 * scale, z + Math.sin(a) * rLen * 0.62);
       const rp2 = new T.Vector3(x + Math.cos(a) * rLen, baseY - 0.16, z + Math.sin(a) * rLen);
-      trunkGeos.push(createTaperedSplineTube([rp0, rp1, rp2], 6, 6, rBase * 0.42, rBase * 0.12, 0.06));
+      trunkGeos.push(createTaperedSplineTube([rp0, rp1, rp2], 6, 7, rBase * 0.4, rBase * 0.11, 0.035, p0));
     }
 
-    // Sweeping boughs & forked branches + tertiary fine twigs
+    // Smoothly collared sweeping boughs, tangent-continuous forks & tertiary fine twigs
     const boughCount = hero ? 7 : 5;
     for (let i = 0; i < boughCount; i++) {
       const a = (i / boughCount) * Math.PI * 2 + rng() * 0.55;
       const reach = (2.1 + rng() * 1.45) * scale;
-      const startPt = i % 2 === 0 ? p2.clone() : p3.clone();
+      const tAttach = 0.56 + (i / Math.max(1, boughCount - 1)) * 0.34;
+      const anchorPt = trunkCurve.getPointAt(tAttach);
+      const trunkTan = trunkCurve.getTangentAt(tAttach);
+      const parentR = T.MathUtils.lerp(rBase, rBase * 0.14, Math.pow(tAttach, 0.85));
+
+      const collarPt = anchorPt
+        .clone()
+        .addScaledVector(trunkTan, 0.32 * scale)
+        .add(new T.Vector3(Math.cos(a) * parentR * 0.82, 0.12 * scale, Math.sin(a) * parentR * 0.82));
       const midPt = new T.Vector3(
-        startPt.x + Math.cos(a) * reach * 0.52,
-        startPt.y + (0.65 + rng() * 0.55) * scale,
-        startPt.z + Math.sin(a) * reach * 0.52
+        anchorPt.x + Math.cos(a) * reach * 0.54,
+        anchorPt.y + (0.72 + rng() * 0.52) * scale,
+        anchorPt.z + Math.sin(a) * reach * 0.54
       );
       const endPt = new T.Vector3(
-        startPt.x + Math.cos(a) * reach,
-        startPt.y + (1.05 + rng() * 1.05) * scale,
-        startPt.z + Math.sin(a) * reach
+        anchorPt.x + Math.cos(a) * reach,
+        anchorPt.y + (1.08 + rng() * 1.0) * scale,
+        anchorPt.z + Math.sin(a) * reach
       );
-      const bough = createTaperedSplineTube([startPt, midPt, endPt], 9, 7, rBase * 0.34, rBase * 0.1, 0.05);
+      const boughPts = [anchorPt, collarPt, midPt, endPt];
+      const boughCurve = new T.CatmullRomCurve3(boughPts);
+      const bough = createTaperedSplineTube(boughPts, 11, 8, parentR * 0.62, rBase * 0.08, 0.025, anchorPt);
       trunkGeos.push(bough);
 
-      // Two forked sub-branches + fine tertiary twig per bough
+      // Two tangent-continuous forked sub-branches + fine tertiary twig per bough
       for (let f = -1; f <= 1; f += 2) {
-        const fa = a + f * (0.48 + rng() * 0.25);
-        const fReach = (0.95 + rng() * 0.7) * scale;
-        const forkStart = midPt.clone().lerp(endPt, 0.55);
+        const fa = a + f * (0.46 + rng() * 0.24);
+        const fReach = (0.95 + rng() * 0.68) * scale;
+        const forkT = f < 0 ? 0.52 : 0.68;
+        const forkStart = boughCurve.getPointAt(forkT);
+        const boughTan = boughCurve.getTangentAt(forkT);
+        const forkMid = forkStart
+          .clone()
+          .addScaledVector(boughTan, 0.26 * scale)
+          .add(new T.Vector3(Math.cos(fa) * fReach * 0.35, 0.16 * scale, Math.sin(fa) * fReach * 0.35));
         const forkEnd = new T.Vector3(
           forkStart.x + Math.cos(fa) * fReach,
-          forkStart.y + (0.42 + rng() * 0.55) * scale,
+          forkStart.y + (0.44 + rng() * 0.52) * scale,
           forkStart.z + Math.sin(fa) * fReach
         );
+        const forkPts = [forkStart, forkMid, forkEnd];
+        const forkCurve = new T.CatmullRomCurve3(forkPts);
         trunkGeos.push(
-          createTaperedSplineTube([forkStart, forkEnd], 5, 6, rBase * 0.16, rBase * 0.05, 0.02)
+          createTaperedSplineTube(forkPts, 6, 6, rBase * 0.17, rBase * 0.045, 0.012, forkStart)
         );
 
-        const twigAng = fa + f * (0.45 + rng() * 0.25);
-        const twigStart = forkStart.clone().lerp(forkEnd, 0.58);
+        const twigAng = fa + f * (0.42 + rng() * 0.24);
+        const twigStart = forkCurve.getPointAt(0.56);
+        const forkTan = forkCurve.getTangentAt(0.56);
+        const twigMid = twigStart
+          .clone()
+          .addScaledVector(forkTan, 0.16 * scale)
+          .add(new T.Vector3(Math.cos(twigAng) * 0.18 * scale, 0.09 * scale, Math.sin(twigAng) * 0.18 * scale));
         const twigEnd = new T.Vector3(
           twigStart.x + Math.cos(twigAng) * 0.52 * scale,
           twigStart.y + (0.24 + rng() * 0.25) * scale,
           twigStart.z + Math.sin(twigAng) * 0.52 * scale
         );
         trunkGeos.push(
-          createTaperedSplineTube([twigStart, twigEnd], 3, 5, rBase * 0.08, rBase * 0.026, 0.01)
+          createTaperedSplineTube([twigStart, twigMid, twigEnd], 4, 5, rBase * 0.075, rBase * 0.02, 0.005, twigStart)
         );
 
         // Layered blossom clusters on fork tips & along bough

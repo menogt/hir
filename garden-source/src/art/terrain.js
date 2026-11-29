@@ -474,50 +474,149 @@ function create3DWildflowerClusterGeometry(rng) {
   return mergeColorGeometries(parts);
 }
 
-function create3DShrubBlossomGeometry(rng) {
+function create3DFloweringBushGeometry(rng, variant = 0) {
+  const parts = [];
   const petalPos = [];
   const petalCols = [];
   const petalIdx = [];
-  const parts = [];
-  const palette = [
-    [new T.Color('#d16b9c'), new T.Color('#f7bfd7')],
-    [new T.Color('#a470cf'), new T.Color('#e6c9ff')],
-    [new T.Color('#e2b6cd'), new T.Color('#fff0f7')]
+
+  const cCoreDark = new T.Color('#132418');
+  const cCoreMid = new T.Color('#233f2a');
+  const cLeafInA = new T.Color('#1f3b26');
+  const cLeafOutA = new T.Color('#4f824e');
+  const cLeafInB = new T.Color('#284b31');
+  const cLeafOutB = new T.Color('#74ab68');
+  const cGoldStamen = new T.Color('#ffe28a');
+
+  const flowerPalettes =
+    variant === 0
+      ? [
+          [new T.Color('#c7528a'), new T.Color('#ffb8d9')],
+          [new T.Color('#dc7eab'), new T.Color('#fff0f7')]
+        ]
+      : [
+          [new T.Color('#864ec4'), new T.Color('#e0bdff')],
+          [new T.Color('#b662ad'), new T.Color('#f8d6f2')]
+        ];
+
+  // 1. Compact shaded inner foliage core (hidden inside lush overlapping 3D leaves — no bald domes!)
+  const tmpC = new T.Color();
+  const coreSpecs = [
+    [0, 0.24, 0, 0.28, 1.15, 0.78, 1.12],
+    [0.16, 0.19, 0.1, 0.22, 1.12, 0.75, 1.1],
+    [-0.17, 0.19, -0.08, 0.22, 1.12, 0.75, 1.1]
   ];
-  const centerGold = new T.Color('#ffe088');
+  for (let m = 0; m < coreSpecs.length; m++) {
+    const [mx, my, mz, rad, sx, sy, sz] = coreSpecs[m];
+    const g = new T.SphereGeometry(rad, 8, 6);
+    g.scale(sx, sy, sz);
+    g.translate(mx, my, mz);
+    g.computeVertexNormals();
+    const nonIdx = g.toNonIndexed();
+    g.dispose();
+    const np = nonIdx.attributes.position;
+    const cols = new Float32Array(np.count * 3);
+    for (let i = 0; i < np.count; i++) {
+      const hNorm = T.MathUtils.clamp((np.getY(i) - 0.02) / 0.42, 0, 1);
+      tmpC.lerpColors(cCoreDark, cCoreMid, hNorm);
+      cols[i * 3] = tmpC.r;
+      cols[i * 3 + 1] = tmpC.g;
+      cols[i * 3 + 2] = tmpC.b;
+    }
+    nonIdx.setAttribute('color', new T.BufferAttribute(cols, 3));
+    parts.push(nonIdx);
+  }
 
-  for (let i = 0; i < 18; i++) {
-    const a = (i / 18) * Math.PI * 2 + rng() * 0.5;
-    const elev = 0.25 + rng() * 0.9;
-    const r = 0.24 + Math.cos(elev) * 0.2;
-    const fx = Math.cos(a) * r;
-    const fy = 0.44 + Math.sin(elev) * 0.28;
-    const fz = Math.sin(a) * r;
-    const [cIn, cOut] = palette[i % palette.length];
+  // 2. 62 dense, overlapping sculpted 3D cupped foliage leaves forming a fluffy organic bush silhouette
+  for (let i = 0; i < 62; i++) {
+    const layer = i < 24 ? 0 : i < 46 ? 1 : 2;
+    const a = (i / (layer === 0 ? 24 : layer === 1 ? 22 : 16)) * Math.PI * 2 + layer * 0.42 + (rng() - 0.5) * 0.26;
+    const rad = layer === 0 ? 0.24 + rng() * 0.16 : layer === 1 ? 0.16 + rng() * 0.16 : 0.04 + rng() * 0.14;
+    const ly = layer === 0 ? 0.1 + rng() * 0.14 : layer === 1 ? 0.24 + rng() * 0.16 : 0.38 + rng() * 0.14;
+    const lx = Math.cos(a) * rad;
+    const lz = Math.sin(a) * rad;
+    const bright = layer === 2 || i % 3 === 0;
+    appendCuppedPetal(
+      petalPos,
+      petalCols,
+      petalIdx,
+      lx,
+      ly,
+      lz,
+      a + (rng() - 0.5) * 0.38,
+      0.24 + rng() * 0.1,
+      0.16 + rng() * 0.05,
+      0.042,
+      layer === 0 ? 0.04 + rng() * 0.16 : layer === 1 ? 0.22 + rng() * 0.22 : 0.38 + rng() * 0.26,
+      bright ? cLeafInB : cLeafInA,
+      bright ? cLeafOutB : cLeafOutA
+    );
+  }
 
-    for (let p = 0; p < 4; p++) {
-      const pa = (p / 4) * Math.PI * 2 + i * 0.7;
+  // 3. 14 sculpted double-ringed 3D cupped Camellia / Hydrangea flowers nestled across the leafy crown
+  const bloomCoords = [
+    [0.0, 0.54, 0.02],
+    [0.24, 0.46, 0.18],
+    [-0.25, 0.46, 0.14],
+    [0.05, 0.48, -0.24],
+    [0.36, 0.34, -0.06],
+    [-0.35, 0.35, -0.08],
+    [0.18, 0.34, 0.34],
+    [-0.18, 0.33, 0.33],
+    [0.24, 0.36, -0.28],
+    [-0.24, 0.37, -0.26],
+    [0.12, 0.51, 0.16],
+    [-0.14, 0.5, -0.12],
+    [0.34, 0.26, 0.18],
+    [-0.34, 0.27, 0.18]
+  ];
+  for (let b = 0; b < bloomCoords.length; b++) {
+    const [bx, by, bz] = bloomCoords[b];
+    const [cIn, cOut] = flowerPalettes[b % flowerPalettes.length];
+    const rotOff = rng() * Math.PI * 2;
+    const bScale = 0.88 + (b % 3) * 0.14;
+    // Outer ring of 6 broad cupped petals
+    for (let p = 0; p < 6; p++) {
+      const pa = (p / 6) * Math.PI * 2 + rotOff;
       appendCuppedPetal(
         petalPos,
         petalCols,
         petalIdx,
-        fx,
-        fy,
-        fz,
+        bx,
+        by,
+        bz,
         pa,
-        0.068,
-        0.056,
-        0.014,
-        0.16,
+        0.11 * bScale,
+        0.086 * bScale,
+        0.026 * bScale,
+        0.22,
         cIn,
         cOut
       );
     }
-    if (i % 2 === 0) {
-      const c = new T.OctahedronGeometry(0.013, 0);
-      c.translate(fx, fy + 0.01, fz);
-      parts.push(makeColoredGeo(c, centerGold));
+    // Inner upright ring of 5 cupped petals
+    for (let p = 0; p < 5; p++) {
+      const pa = (p / 5) * Math.PI * 2 + rotOff + 0.32;
+      appendCuppedPetal(
+        petalPos,
+        petalCols,
+        petalIdx,
+        bx,
+        by + 0.014,
+        bz,
+        pa,
+        0.072 * bScale,
+        0.06 * bScale,
+        0.032 * bScale,
+        0.46,
+        cIn,
+        cOut
+      );
     }
+    // 3D golden stamen center bud
+    const bud = new T.OctahedronGeometry(0.021 * bScale, 0);
+    bud.translate(bx, by + 0.024, bz);
+    parts.push(makeColoredGeo(bud, cGoldStamen));
   }
 
   const fg = new T.BufferGeometry();
@@ -528,92 +627,6 @@ function create3DShrubBlossomGeometry(rng) {
   parts.push(fg);
 
   return mergeColorGeometries(parts);
-}
-
-function create3DShrubGeometry(rng) {
-  const parts = [];
-  const cLeafDark = new T.Color('#344d38');
-  const cLeafMid = new T.Color('#4f6d4f');
-  const cBloomPink = new T.Color('#e29eb8');
-  const cBloomLav = new T.Color('#d2b0d4');
-
-  const pushColored = (geo, colA, colB) => {
-    const pos = geo.attributes.position;
-    const cols = new Float32Array(pos.count * 3);
-    for (let i = 0; i < pos.count; i++) {
-      const yNorm = T.MathUtils.clamp((pos.getY(i) + 0.2) * 1.4, 0, 1);
-      const c = colA.clone().lerp(colB, yNorm);
-      cols[i * 3] = c.r;
-      cols[i * 3 + 1] = c.g;
-      cols[i * 3 + 2] = c.b;
-    }
-    geo.setAttribute('color', new T.BufferAttribute(cols, 3));
-    const nonIdx = geo.index ? geo.toNonIndexed() : geo;
-    if (nonIdx !== geo) geo.dispose();
-    parts.push(nonIdx);
-  };
-
-  // Overlapping sculpted leafy mounds (low-poly detail 0 -> 20 tris each)
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 3) * Math.PI * 2 + rng() * 0.4;
-    const r = i === 0 ? 0 : 0.22 + rng() * 0.08;
-    const rad = i === 0 ? 0.36 : 0.25 + rng() * 0.06;
-    const g = new T.IcosahedronGeometry(rad, 0);
-    g.scale(1.15, 0.84, 1.1);
-    g.translate(Math.cos(a) * r, 0.2 + (i === 0 ? 0.12 : 0), Math.sin(a) * r);
-    pushColored(g, cLeafDark, cLeafMid);
-  }
-
-  // Sculpted hydrangea blossom clusters nestled on top
-  for (let b = 0; b < 3; b++) {
-    const a = (b / 3) * Math.PI * 2 + 0.35;
-    const r = 0.15 + (b % 2) * 0.09;
-    const bGeo = new T.IcosahedronGeometry(0.12 + (b % 2) * 0.025, 0);
-    bGeo.translate(Math.cos(a) * r, 0.42 + (b % 2) * 0.06, Math.sin(a) * r);
-    pushColored(bGeo, b % 2 === 0 ? cBloomPink : cBloomLav, new T.Color('#f7dce6'));
-  }
-
-  return mergeColorGeometries(parts);
-}
-
-function createCrossedTuftGeometry(width = 0.85, height = 0.75) {
-  const g1 = new T.PlaneGeometry(width, height, 1, 2);
-  g1.translate(0, height * 0.5, 0);
-  const g2 = g1.clone();
-  g2.rotateY(Math.PI / 3);
-  const g3 = g1.clone();
-  g3.rotateY(-Math.PI / 3);
-  return mergeSimple([g1, g2, g3]);
-}
-
-function mergeSimple(geos) {
-  const totalVerts = geos.reduce((acc, g) => acc + g.attributes.position.count, 0);
-  const pos = new Float32Array(totalVerts * 3);
-  const norm = new Float32Array(totalVerts * 3);
-  const uv = new Float32Array(totalVerts * 2);
-  const indices = [];
-  let vOffset = 0;
-  for (const g of geos) {
-    const p = g.attributes.position;
-    const n = g.attributes.normal;
-    const u = g.attributes.uv;
-    pos.set(p.array, vOffset * 3);
-    norm.set(n.array, vOffset * 3);
-    uv.set(u.array, vOffset * 2);
-    const idx = g.index;
-    if (idx) {
-      for (let i = 0; i < idx.count; i++) indices.push(idx.getX(i) + vOffset);
-    } else {
-      for (let i = 0; i < p.count; i++) indices.push(i + vOffset);
-    }
-    vOffset += p.count;
-  }
-  const merged = new T.BufferGeometry();
-  merged.setAttribute('position', new T.BufferAttribute(pos, 3));
-  merged.setAttribute('normal', new T.BufferAttribute(norm, 3));
-  merged.setAttribute('uv', new T.BufferAttribute(uv, 2));
-  merged.setIndex(indices);
-  return merged;
 }
 
 export function buildTerrainAndFoliage(scene, lib, landmarkCoords = []) {
@@ -925,8 +938,9 @@ export function buildTerrainAndFoliage(scene, lib, landmarkCoords = []) {
   });
   scene.add(wildflowerInst);
 
-  // 5. Hydrangea & garden foliage shrubs + 3D flower domes along foreground, path bends, pond & shrine
-  const shrubPositions = [];
+  // 5. Sculpted 100% 3D Flowering Garden Bushes (2 color variants — zero flat crossed cards!)
+  const shrubPositionsA = [];
+  const shrubPositionsB = [];
   for (let i = 0; i < 230; i++) {
     const z = 23.5 - rng() * 68;
     const side = rng() > 0.5 ? 1 : -1;
@@ -936,41 +950,36 @@ export function buildTerrainAndFoliage(scene, lib, landmarkCoords = []) {
     if (Math.hypot(x, z + 41.0) < 3.4) continue;
     if (nearLandmark(x, z, 1.55)) continue;
     const y = getTerrainHeight(x, z);
-    shrubPositions.push({
+    const entry = {
       x,
       y: y - 0.04,
       z,
-      s: 0.8 + rng() * 0.85,
+      s: 0.8 + rng() * 0.78,
       rot: rng() * Math.PI * 2
-    });
+    };
+    if (i % 2 === 0) shrubPositionsA.push(entry);
+    else shrubPositionsB.push(entry);
   }
-  const shrubGeo = createCrossedTuftGeometry(1.18, 0.94);
-  const shrubInst = new T.InstancedMesh(shrubGeo, materials.shrubCardMat, shrubPositions.length);
-  shrubInst.castShadow = true;
-  shrubInst.receiveShadow = true;
-  shrubPositions.forEach((s, i) => {
-    dummy.position.set(s.x, s.y, s.z);
-    dummy.rotation.set(0, s.rot, 0);
-    dummy.scale.set(s.s, s.s * (0.85 + rng() * 0.25), s.s);
-    dummy.updateMatrix();
-    shrubInst.setMatrixAt(i, dummy.matrix);
-    const shade = 0.84 + rng() * 0.24;
-    shrubInst.setColorAt(i, new T.Color(shade, shade * 0.97, shade));
-  });
-  scene.add(shrubInst);
 
-  const shrubBloomGeo = create3DShrubBlossomGeometry(rng);
-  const shrubBloomInst = new T.InstancedMesh(shrubBloomGeo, materials.foliage3DMat, shrubPositions.length);
-  shrubBloomInst.receiveShadow = false;
-  shrubPositions.forEach((s, i) => {
-    dummy.position.set(s.x, s.y, s.z);
-    dummy.rotation.set(0, s.rot + 0.6, 0);
-    dummy.scale.set(s.s, s.s * 0.96, s.s);
-    dummy.updateMatrix();
-    shrubBloomInst.setMatrixAt(i, dummy.matrix);
-    shrubBloomInst.setColorAt(i, new T.Color(0.95 + rng() * 0.12, 0.92 + rng() * 0.12, 0.98 + rng() * 0.1));
-  });
-  scene.add(shrubBloomInst);
+  const buildBushInst = (list, variant) => {
+    const geo = create3DFloweringBushGeometry(rng, variant);
+    const im = new T.InstancedMesh(geo, materials.foliage3DMat, list.length);
+    im.castShadow = true;
+    im.receiveShadow = true;
+    list.forEach((s, i) => {
+      dummy.position.set(s.x, s.y, s.z);
+      dummy.rotation.set(0, s.rot, 0);
+      dummy.scale.set(s.s, s.s * (0.88 + rng() * 0.24), s.s);
+      dummy.updateMatrix();
+      im.setMatrixAt(i, dummy.matrix);
+      const shade = 0.88 + rng() * 0.2;
+      im.setColorAt(i, new T.Color(shade, shade * 0.98, shade * 1.02));
+    });
+    scene.add(im);
+    return im;
+  };
+  const shrubInstA = buildBushInst(shrubPositionsA, 0);
+  const shrubInstB = buildBushInst(shrubPositionsB, 1);
 
   // 6. Fallen cherry blossom petal carpet tucked between path stones & tree bases
   const petalCarpetCount = 540;
@@ -1099,5 +1108,5 @@ export function buildTerrainAndFoliage(scene, lib, landmarkCoords = []) {
     scene.add(sideR);
   }
 
-  return { grassInst, dianthusInst, wildflowerInst, shrubInst, shrubBloomInst };
+  return { grassInst, dianthusInst, wildflowerInst, shrubInstA, shrubInstB };
 }

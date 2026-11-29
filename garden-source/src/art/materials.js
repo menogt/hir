@@ -106,10 +106,12 @@ export function createMaterialLibrary(renderer) {
   const barkMat = new T.MeshStandardMaterial({
     map: barkAlbedo,
     normalMap: barkNormal,
-    normalScale: new T.Vector2(1.35, 1.35),
+    normalScale: new T.Vector2(0.8, 0.8),
     roughnessMap: barkRough,
-    roughness: 0.92,
-    metalness: 0.02
+    roughness: 0.85,
+    metalness: 0.02,
+    emissive: new T.Color('#24171a'),
+    emissiveIntensity: 0.16
   });
 
   const stoneMat = new T.MeshStandardMaterial({
