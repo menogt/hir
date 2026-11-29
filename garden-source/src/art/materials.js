@@ -664,6 +664,64 @@ export function createMaterialLibrary(renderer) {
   const movieScreenTex = new T.CanvasTexture(mvCanvas);
   movieScreenTex.colorSpace = T.SRGBColorSpace;
 
+  // 7b. Memory 11: Warm nostalgic pastel scrapbook placeholder for "Her Little Childhood Self" (no invented faces)
+  const chCanvas = document.createElement('canvas');
+  chCanvas.width = 512;
+  chCanvas.height = 384;
+  const chCtx = chCanvas.getContext('2d');
+  const chGrad = chCtx.createLinearGradient(0, 0, 512, 384);
+  chGrad.addColorStop(0, '#fff7ef');
+  chGrad.addColorStop(0.55, '#fde9ee');
+  chGrad.addColorStop(1, '#fce6da');
+  chCtx.fillStyle = chGrad;
+  chCtx.fillRect(0, 0, 512, 384);
+  // Delicate pastel pink scrapbook frame & stitched inner border
+  chCtx.strokeStyle = '#e7a9bd';
+  chCtx.lineWidth = 6;
+  chCtx.strokeRect(20, 20, 472, 344);
+  chCtx.strokeStyle = '#f2c3cf';
+  chCtx.lineWidth = 2;
+  chCtx.setLineDash([7, 6]);
+  chCtx.strokeRect(36, 36, 440, 312);
+  chCtx.setLineDash([]);
+  // Tiny pastel daisies in the corners
+  const drawDaisy = (dx, dy, r) => {
+    chCtx.save();
+    chCtx.translate(dx, dy);
+    chCtx.fillStyle = '#ffffff';
+    for (let p = 0; p < 7; p++) {
+      chCtx.save();
+      chCtx.rotate((p / 7) * Math.PI * 2);
+      chCtx.beginPath();
+      chCtx.ellipse(0, -r * 0.72, r * 0.34, r * 0.56, 0, 0, Math.PI * 2);
+      chCtx.fill();
+      chCtx.restore();
+    }
+    chCtx.fillStyle = '#f7d07a';
+    chCtx.beginPath();
+    chCtx.arc(0, 0, r * 0.38, 0, Math.PI * 2);
+    chCtx.fill();
+    chCtx.restore();
+  };
+  drawDaisy(64, 66, 15);
+  drawDaisy(448, 66, 14);
+  drawDaisy(64, 318, 14);
+  drawDaisy(448, 318, 15);
+  // Central cute daisy emblem & typography
+  drawDaisy(256, 140, 30);
+  chCtx.fillStyle = '#6e4e58';
+  chCtx.textAlign = 'center';
+  chCtx.font = 'italic 600 30px "Cormorant Garamond", Georgia, serif';
+  chCtx.fillText('Her Little Childhood Self', 256, 224);
+  chCtx.fillStyle = '#9c7883';
+  chCtx.font = '500 16px "DM Sans", sans-serif';
+  chCtx.fillText('Preschool Photograph Placeholder', 256, 260);
+  chCtx.fillStyle = '#b98f9b';
+  chCtx.font = '500 14px "DM Sans", sans-serif';
+  chCtx.fillText('✿  warm cream · blush pink · soft peach  ✿', 256, 298);
+  const childhoodPhotoTex = new T.CanvasTexture(chCanvas);
+  childhoodPhotoTex.colorSpace = T.SRGBColorSpace;
+
   // 8. Authentic cherry blossom petal texture (ported from a-flurry-of-cherry-blossoms/script.js)
   const cpCanvas = document.createElement('canvas');
   cpCanvas.width = cpCanvas.height = 128;
@@ -815,7 +873,8 @@ export function createMaterialLibrary(renderer) {
       sheetMusicTex,
       whiteboardTex,
       webProjectScreenTex,
-      movieScreenTex
+      movieScreenTex,
+      childhoodPhotoTex
     },
     materials: {
       barkMat,

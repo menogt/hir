@@ -19,7 +19,7 @@ export const WORLD_BOUNDS = {
   minX: -24.5,
   maxX: 24.5,
   minZ: -28.0,
-  maxZ: 21.0
+  maxZ: 24.5
 };
 
 export const BRIDGE_CONFIG = {
@@ -60,7 +60,10 @@ export const STATION_LAYOUT = {
   'memory-07': { x: 9.6, z: -19.8, footprintRadius: 3.0, kind: 'memory', label: '07 Choir Organ' },
   'memory-08': { x: 16.8, z: -12.8, footprintRadius: 3.0, kind: 'memory', label: '08 Movies' },
   'memory-09': { x: 17.8, z: -5.6, footprintRadius: 3.0, kind: 'memory', label: '09 After Class' },
-  'memory-10': { x: 13.8, z: 3.8, footprintRadius: 3.0, kind: 'memory', label: '10 Afternoon' }
+  'memory-10': { x: 13.8, z: 3.8, footprintRadius: 3.0, kind: 'memory', label: '10 Afternoon' },
+  'memory-11': { x: 13.2, z: 10.6, footprintRadius: 3.0, kind: 'memory', label: '11 Childhood Self' },
+  'memory-12': { x: 7.6, z: 16.2, footprintRadius: 3.0, kind: 'memory', label: '12 When She Noticed' },
+  'memory-13': { x: 1.4, z: 20.2, footprintRadius: 3.2, kind: 'memory', label: '13 Little Secret' }
 };
 
 export const KEEP_OUT_ZONES = [
@@ -89,7 +92,7 @@ const LEFT_PATH_CONTROL_PTS = [
 const RIGHT_PATH_CONTROL_PTS = [
   new T.Vector3(-5.2, 0, 16.4),
   new T.Vector3(0.6, 0, 13.8),
-  new T.Vector3(7.2, 0, 11.2),
+  new T.Vector3(8.2, 0, 11.4),
   new T.Vector3(9.9, 0, 4.4),
   new T.Vector3(8.6, 0, 0.0),
   new T.Vector3(12.6, 0, -2.6),

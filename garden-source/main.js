@@ -185,6 +185,7 @@ const layoutAudit = validateLayout();
 const animatedProps = {};
 const landmarkHitTargets = [];
 const landmarkGroups = [];
+const landmarkFairyLights = [];
 const virtualLights = [
   ...pavilion.lights,
   ...lanterns.primaryLights,
@@ -195,6 +196,7 @@ publicMemories.forEach((m, idx) => {
   const res = buildMemoryLandmark(scene, lib, m);
   Object.assign(animatedProps, res.animated);
   if (res.virtualLights?.length) virtualLights.push(...res.virtualLights);
+  if (res.fairyLights?.length) landmarkFairyLights.push(...res.fairyLights);
   landmarkGroups.push(res.group);
   landmarkHitTargets.push({ nodeIdx: ORIGINAL_DISCOVERIES.length + idx, group: res.group });
 });
@@ -218,10 +220,13 @@ if (shrineLight) virtualLights.push(shrineLight);
 const dynamicSkipList = [
   shrineBloom,
   animatedProps.photoStandArt,
+  animatedProps.childhoodPhotoArt,
   animatedProps.cupcake?.flame,
   animatedProps.cupcake?.halo,
   animatedProps.firstTextPhone?.ring,
   animatedProps.firstTextPhone?.halo,
+  animatedProps.duskLantern?.core,
+  animatedProps.secretEnvelope?.group,
   ...(animatedProps.movieNight?.motes?.map((m) => m.mesh) || [])
 ].filter(Boolean);
 
@@ -281,7 +286,7 @@ getRopeFenceRuns().forEach((run, rIdx) => {
     }
   });
 });
-const allFairyLights = [...eavesFairyLights, ...fenceFairyLights];
+const allFairyLights = [...eavesFairyLights, ...fenceFairyLights, ...landmarkFairyLights];
 const fireflyCount = 16;
 const totalGlowPts = lanternHalos.length + allFairyLights.length + fireflyCount;
 const glowPosArr = new Float32Array(totalGlowPts * 3);
@@ -815,16 +820,16 @@ async function savePhotoToDB(id, dataUrl) {
   }
 }
 
-function applyPhotoTo3DEasel(dataUrl) {
-  const artMesh = animatedProps.photoStandArt;
+function applyPhotoTo3DEasel(dataUrl, targetMesh = animatedProps.photoStandArt) {
+  const artMesh = targetMesh;
   if (!artMesh || !dataUrl) return;
   const img = new Image();
   img.onload = () => {
     const tex = new T.Texture(img);
     tex.colorSpace = T.SRGBColorSpace;
     tex.needsUpdate = true;
-    if (uploadedEaselTexture) uploadedEaselTexture.dispose();
-    uploadedEaselTexture = tex;
+    if (targetMesh === animatedProps.photoStandArt && uploadedEaselTexture) uploadedEaselTexture.dispose();
+    if (targetMesh === animatedProps.photoStandArt) uploadedEaselTexture = tex;
     artMesh.material.map = tex;
     artMesh.material.needsUpdate = true;
   };
@@ -851,7 +856,10 @@ async function loadSavedPhotosFromDB() {
     });
     db.close();
     if (customPhotos.has('memory-02')) {
-      applyPhotoTo3DEasel(customPhotos.get('memory-02'));
+      applyPhotoTo3DEasel(customPhotos.get('memory-02'), animatedProps.photoStandArt);
+    }
+    if (customPhotos.has('memory-11')) {
+      applyPhotoTo3DEasel(customPhotos.get('memory-11'), animatedProps.childhoodPhotoArt);
     }
   } catch {
     // ignore storage access issues
@@ -1407,13 +1415,100 @@ function checkTrailComplete() {
 
 function closeMessage() {
   $('message').hidden = true;
-  $('message').classList.remove('inspecting-detail');
+  $('message').classList.remove('inspecting-detail', 'memory-theme-scrapbook', 'memory-theme-dusk', 'memory-theme-cottage');
   if ($('memoryActionBar')) $('memoryActionBar').hidden = true;
   if ($('organKeyboardWrap')) $('organKeyboardWrap').hidden = true;
+  if ($('memorySpecialStage')) $('memorySpecialStage').hidden = true;
   detailCameraView = null;
   activeNode = null;
   keys.clear();
 }
+
+function setupSpecialMemoryStage(node) {
+  const msg = $('message');
+  const stage = $('memorySpecialStage');
+  const chStage = $('childhoodStage');
+  const duskStage = $('duskLanternStage');
+  const envStage = $('envelopeStage');
+  msg.classList.remove('memory-theme-scrapbook', 'memory-theme-dusk', 'memory-theme-cottage');
+  if (!stage) return;
+
+  stage.hidden = true;
+  if (chStage) chStage.hidden = true;
+  if (duskStage) duskStage.hidden = true;
+  if (envStage) envStage.hidden = true;
+
+  if (node?.id === 'memory-11') {
+    msg.classList.add('memory-theme-scrapbook');
+    stage.hidden = false;
+    chStage.hidden = false;
+    $('childhoodReveal').hidden = true;
+    $('childhoodReveal').textContent = node.revealMessage || '';
+    $('childhoodPhotoTap').setAttribute('aria-expanded', 'false');
+    $('childhoodTapHint').textContent = 'Tap the photograph to reveal a note';
+    triggerWinterSparkle($('childhoodPhotoTap'));
+  } else if (node?.id === 'memory-12') {
+    msg.classList.add('memory-theme-dusk');
+    stage.hidden = false;
+    duskStage.hidden = false;
+    const orb = $('duskLanternGlow');
+    const quote = $('duskReveal');
+    orb.classList.remove('illuminated');
+    quote.classList.remove('revealed');
+    quote.textContent = node.revealMessage || '';
+    if (animatedProps.duskLantern) {
+      animatedProps.duskLantern.targetLit = 1;
+    }
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        orb.classList.add('illuminated');
+        quote.classList.add('revealed');
+      });
+    });
+  } else if (node?.id === 'memory-13') {
+    msg.classList.add('memory-theme-cottage');
+    stage.hidden = false;
+    envStage.hidden = false;
+    const btn = $('envelopeBtn');
+    btn.classList.remove('opened');
+    btn.setAttribute('aria-expanded', 'false');
+    $('envelopeHint').textContent = 'Tap to open the pink envelope';
+    $('envelopeReveal').hidden = true;
+    $('envelopeReveal').textContent = node.revealMessage || '';
+  }
+}
+
+$('childhoodPhotoTap')?.addEventListener('click', () => {
+  if (activeNode?.id !== 'memory-11') return;
+  const rev = $('childhoodReveal');
+  if (!rev) return;
+  rev.hidden = false;
+  $('childhoodPhotoTap').setAttribute('aria-expanded', 'true');
+  $('childhoodTapHint').textContent = '✿ Note revealed';
+  triggerWinterSparkle($('childhoodPhotoTap'));
+  chime([523.25, 659.25, 783.99]);
+});
+
+$('memoryPhoto')?.addEventListener('click', () => {
+  if (activeNode?.id === 'memory-11') {
+    $('childhoodPhotoTap')?.click();
+  }
+});
+
+$('envelopeBtn')?.addEventListener('click', () => {
+  if (activeNode?.id !== 'memory-13') return;
+  const btn = $('envelopeBtn');
+  if (!btn) return;
+  btn.classList.add('opened');
+  btn.setAttribute('aria-expanded', 'true');
+  $('envelopeHint').textContent = 'Opened 🌷';
+  $('envelopeReveal').hidden = false;
+  triggerWinterSparkle($('envelopeStage'));
+  if (animatedProps.secretEnvelope) {
+    animatedProps.secretEnvelope.pulseTimer = 2.4;
+  }
+  chime([440, 554.37, 659.25, 880]);
+});
 
 function triggerWinterSparkle(el) {
   if (!el || reduced) return;
@@ -1429,6 +1524,7 @@ function openNodePanel(node, nodeIdx) {
     $('sceneFocusBar').hidden = node.id !== 'memory-09';
   }
   updateMemoryActionBar(node);
+  setupSpecialMemoryStage(node);
 
   const isFirstTime =
     node.type === 'discovery' ? !foundDiscoveries.has(node.id) : !foundMemories.has(node.id);
@@ -1512,8 +1608,11 @@ $('photoInput').onchange = (e) => {
     $('photoContainer').hidden = false;
     $('photoPlaceholder').hidden = true;
     if (nodeId === 'memory-02') {
-      applyPhotoTo3DEasel(dataUrl);
+      applyPhotoTo3DEasel(dataUrl, animatedProps.photoStandArt);
       showStatusToast('Photo saved & framed on the garden easel ✿', 4200);
+    } else if (nodeId === 'memory-11') {
+      applyPhotoTo3DEasel(dataUrl, animatedProps.childhoodPhotoArt);
+      showStatusToast('Photo saved & framed in the pastel scrapbook frame ✿', 4200);
     } else {
       showStatusToast('Photo saved to this memory ✿', 3200);
     }
@@ -2272,6 +2371,25 @@ function frame(now) {
       m.mesh.position.y = m.baseY + Math.sin(t * 2.4 + idx) * 0.025;
       m.mesh.scale.setScalar(0.68 + wave * 0.55);
     });
+  }
+  if (animatedProps.duskLantern) {
+    const dl = animatedProps.duskLantern;
+    dl.litProgress = T.MathUtils.lerp(dl.litProgress, dl.targetLit, reduced ? 1 : 1 - Math.exp(-dt * 1.4));
+    const flicker = reduced ? 0 : Math.sin(t * 3.2) * 0.08 * dl.litProgress;
+    dl.mat.emissiveIntensity = T.MathUtils.lerp(0.45, 2.35, dl.litProgress) + flicker;
+    if (dl.light) {
+      dl.light.intensity = T.MathUtils.lerp(0.85, 3.4, dl.litProgress) + flicker;
+    }
+  }
+  if (animatedProps.secretEnvelope) {
+    const se = animatedProps.secretEnvelope;
+    if (se.pulseTimer > 0 && !reduced) {
+      se.pulseTimer = Math.max(0, se.pulseTimer - dt);
+      se.group.position.y = se.baseY + Math.sin(se.pulseTimer * 5.2) * 0.035 + 0.035;
+      se.group.rotation.y = 0.24 + Math.sin(se.pulseTimer * 3.5) * 0.16;
+    } else {
+      se.group.position.y = T.MathUtils.lerp(se.group.position.y, se.baseY, dt * 5);
+    }
   }
 
   // Assign nearest virtual lights to the 5-light GPU pool (centered around player or override camera)

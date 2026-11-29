@@ -7,9 +7,9 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='24' font-size='24'>✿</text></svg>">
   <title>A Little Place for Hirushi — The Memory Garden</title>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-  <script type="module" crossorigin src="./assets/index-CrUR2wCg.js"></script>
-  <link rel="modulepreload" crossorigin href="./assets/three-vendor-CAdygDfE.js">
-  <link rel="stylesheet" crossorigin href="./assets/index-CS2l2C6V.css">
+  <script type="module" crossorigin src="./assets/index-DhcffzCF.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/three-vendor-cnP1Ha3-.js">
+  <link rel="stylesheet" crossorigin href="./assets/index-BrlxKTIx.css">
 </head>
 <body>
   <div id="world" aria-label="Interactive 3D Memory Garden"></div>
@@ -24,7 +24,7 @@
         <span id="place">THE LANTERN GATE</span>
         <div class="trail-bar-row">
           <div class="trail-bar" aria-hidden="true"><i id="trailFill"></i></div>
-          <small id="count">0 / 4 discoveries · 0 / 10 memories</small>
+          <small id="count">0 / 4 discoveries · 0 / 13 memories</small>
         </div>
       </div>
     </div>
@@ -68,7 +68,7 @@
       <div class="ornate-divider" aria-hidden="true"><span>✿</span></div>
       <p id="entryLead" class="entry-lead">A quiet sanctuary beneath the cherry blossoms—holding warm stone lanterns, ten small moments along the path, and a lotus flower waiting to bloom at the end.</p>
       <div class="entry-status-pills" aria-label="Garden status">
-        <span id="entryStatusTrail" class="entry-pill">✿ 0 / 10 Memories</span>
+        <span id="entryStatusTrail" class="entry-pill">✿ 0 / 13 Memories</span>
         <span id="entryStatusSky" class="entry-pill">☾ Twilight</span>
         <span id="entryStatusExtra" class="entry-pill">❀ Lotus Budding</span>
       </div>
@@ -101,7 +101,7 @@
     </div>
 
     <div class="map-section">
-      <h3>The Memory Trail (01–10)</h3>
+      <h3>The Memory Trail (01–13)</h3>
       <div id="mapMemories" class="map-list"></div>
     </div>
 
@@ -147,6 +147,41 @@
       </label>
     </div>
 
+    <!-- Custom Interactive Memory Stage (Childhood Scrapbook Photo · Dusk Lantern · Secret Envelope) -->
+    <div id="memorySpecialStage" class="memory-special-stage" hidden>
+      <!-- Memory 11: Her Little Childhood Self — Tap Photo Reveal -->
+      <div id="childhoodStage" class="scrapbook-stage" hidden>
+        <button id="childhoodPhotoTap" type="button" class="scrapbook-frame-btn" aria-expanded="false">
+          <span class="scrapbook-snow-tl" aria-hidden="true">❄ ✿</span>
+          <span class="scrapbook-snow-br" aria-hidden="true">✦ ❄</span>
+          <span class="scrapbook-daisy" aria-hidden="true">🌼</span>
+          <span class="scrapbook-title">Childhood Preschool Photograph</span>
+          <span id="childhoodTapHint" class="scrapbook-hint">Tap the photograph to reveal a note</span>
+        </button>
+        <p id="childhoodReveal" class="special-reveal-quote scrapbook-quote" hidden></p>
+      </div>
+
+      <!-- Memory 12: When She Noticed — Gradual Golden Lantern Illumination -->
+      <div id="duskLanternStage" class="dusk-lantern-stage" hidden>
+        <div id="duskLanternGlow" class="dusk-lantern-orb" aria-hidden="true">
+          <span class="dusk-lantern-core"></span>
+        </div>
+        <p id="duskReveal" class="special-reveal-quote dusk-quote"></p>
+      </div>
+
+      <!-- Memory 13: A Little Secret Wasn't So Secret Anymore — Animated Envelope Opening -->
+      <div id="envelopeStage" class="envelope-stage" hidden>
+        <button id="envelopeBtn" type="button" class="pink-envelope" aria-expanded="false">
+          <span class="env-flap" aria-hidden="true"></span>
+          <span class="env-letter" aria-hidden="true">🌷</span>
+          <span class="env-front" aria-hidden="true"></span>
+          <span class="env-seal" aria-hidden="true">✿</span>
+          <span id="envelopeHint" class="env-hint">Tap to open the pink envelope</span>
+        </button>
+        <p id="envelopeReveal" class="special-reveal-quote cottage-quote" hidden></p>
+      </div>
+    </div>
+
     <div id="memoryActionBar" class="scene-focus-bar" hidden>
       <span id="memoryActionLabel" class="focus-label"></span>
       <div class="focus-actions">
@@ -190,7 +225,7 @@
       <kbd>M</kbd><span class="slot-label">Map</span>
     </button>
     <button id="journalButton" type="button" class="hot-slot" aria-expanded="false" title="Open Memory Codex (J)">
-      <kbd>J</kbd><span class="slot-label">Codex <em id="journalCount">0/10</em></span>
+      <kbd>J</kbd><span class="slot-label">Codex <em id="journalCount">0/13</em></span>
     </button>
     <button id="tourButton" type="button" class="hot-slot" aria-pressed="false" title="Guided Memory Walk (T)">
       <kbd>T</kbd><span class="slot-label">Tour</span>

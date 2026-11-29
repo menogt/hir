@@ -366,6 +366,7 @@ export function buildMemoryLandmark(scene, lib, memory) {
 
   const animated = {};
   const virtualLights = [];
+  const fairyLights = [];
   const addVirtualLight = (lx, ly, lz, color, intensity, distance, decay = 1.8) => {
     const vl = {
       x: x + lx,
@@ -1883,6 +1884,301 @@ export function buildMemoryLandmark(scene, lib, memory) {
       animated.movieNight = { moteGroup, motes, nightGlowLeft, nightGlowRight };
       break;
     }
+
+    case 'childhood-photo-frame': {
+      // MEMORY 11 — Her Little Childhood Self:
+      // Nostalgic warm-cream scrapbook easel with a pastel pink picture frame holding a childhood photo placeholder,
+      // surrounded by tiny sculpted daisies, soft peach accents, floating petals & a delicate butterfly.
+      pad.scale.set(1.18, 1, 1.12);
+      const creamMat = new T.MeshStandardMaterial({ color: '#f9f0e2', roughness: 0.74 });
+      const blushFrameMat = new T.MeshStandardMaterial({ color: '#f2b7ca', roughness: 0.56 });
+      const peachTrimMat = new T.MeshStandardMaterial({ color: '#f7d5be', roughness: 0.62 });
+      const daisyWhiteMat = new T.MeshStandardMaterial({ color: '#fffdf9', roughness: 0.65 });
+      const daisyCoreMat = new T.MeshStandardMaterial({ color: '#f6cf73', roughness: 0.55 });
+      const stemMat = new T.MeshStandardMaterial({ color: '#6b8662', roughness: 0.85 });
+
+      // Warm cream scrapbook pedestal table
+      const stand = new T.Mesh(new T.CylinderGeometry(0.44, 0.52, 0.62, 12), creamMat);
+      stand.position.y = 0.34;
+      stand.castShadow = stand.receiveShadow = true;
+      g.add(stand);
+
+      const tableTop = new T.Mesh(new T.CylinderGeometry(0.56, 0.54, 0.06, 16), peachTrimMat);
+      tableTop.position.y = 0.67;
+      tableTop.receiveShadow = true;
+      g.add(tableTop);
+
+      // Pastel pink tilted scrapbook picture frame
+      const frameGroup = new T.Group();
+      frameGroup.position.set(0, 1.02, -0.02);
+      frameGroup.rotation.set(-0.16, -0.18, 0);
+      g.add(frameGroup);
+
+      const outerFrame = new T.Mesh(new T.BoxGeometry(0.68, 0.54, 0.055), blushFrameMat);
+      outerFrame.castShadow = true;
+      frameGroup.add(outerFrame);
+
+      const innerMatBorder = new T.Mesh(new T.BoxGeometry(0.58, 0.44, 0.058), creamMat);
+      frameGroup.add(innerMatBorder);
+
+      // Childhood photograph placeholder canvas (supports custom photo upload too!)
+      const photoArt = new T.Mesh(
+        new T.PlaneGeometry(0.50, 0.37),
+        new T.MeshStandardMaterial({
+          map: textures.childhoodPhotoTex,
+          roughness: 0.46
+        })
+      );
+      photoArt.position.z = 0.032;
+      frameGroup.add(photoArt);
+      animated.childhoodPhotoArt = photoArt;
+
+      // Kickstand behind frame
+      const standLeg = new T.Mesh(new T.BoxGeometry(0.05, 0.42, 0.035), peachTrimMat);
+      standLeg.position.set(0, -0.04, -0.13);
+      standLeg.rotation.x = 0.46;
+      frameGroup.add(standLeg);
+
+      // Tiny sculpted 3D daisies ringing the frame & base
+      const daisySpots = [
+        [-0.36, 0.72, 0.22, 1.0],
+        [0.34, 0.72, 0.20, 0.92],
+        [-0.24, 0.72, 0.34, 0.85],
+        [0.24, 0.72, 0.32, 0.88],
+        [-0.68, 0.14, 0.44, 1.15],
+        [0.64, 0.14, 0.42, 1.08],
+        [-0.56, 0.14, -0.46, 1.02],
+        [0.58, 0.14, -0.40, 1.05]
+      ];
+      daisySpots.forEach(([dx, dy, dz, sc]) => {
+        const stem = new T.Mesh(new T.CylinderGeometry(0.008, 0.01, 0.14 * sc, 5), stemMat);
+        stem.position.set(dx, dy + 0.05 * sc, dz);
+        g.add(stem);
+        const center = new T.Mesh(new T.SphereGeometry(0.026 * sc, 7, 6), daisyCoreMat);
+        center.position.set(dx, dy + 0.12 * sc, dz);
+        g.add(center);
+        for (let p = 0; p < 6; p++) {
+          const a = (p / 6) * Math.PI * 2;
+          const pet = new T.Mesh(new T.SphereGeometry(0.024 * sc, 6, 5), daisyWhiteMat);
+          pet.scale.set(1.3, 0.35, 0.65);
+          pet.position.set(dx + Math.cos(a) * 0.036 * sc, dy + 0.12 * sc, dz + Math.sin(a) * 0.036 * sc);
+          pet.rotation.y = -a;
+          g.add(pet);
+        }
+      });
+
+      // Delicate pastel butterfly perched near the upper-right corner of the frame
+      const bfMat = new T.MeshStandardMaterial({ color: '#f9d4e3', roughness: 0.45 });
+      for (const side of [-1, 1]) {
+        const wing = new T.Mesh(new T.SphereGeometry(0.048, 7, 5), bfMat);
+        wing.scale.set(1.2, 0.18, 0.9);
+        wing.position.set(0.32 + side * 0.036, 1.32, 0.04);
+        wing.rotation.set(0.25, 0, side * 0.48);
+        g.add(wing);
+      }
+
+      fairyLights.push({ x, y: y + 1.15, z: z + 0.15, size: 0.42, phase: 1.1 });
+      addVirtualLight(0, 1.15, 0.35, '#ffe4c4', 1.5, 4.6, 1.8);
+      break;
+    }
+
+    case 'dusk-lantern-path': {
+      // MEMORY 12 — When She Noticed:
+      // Quiet garden dusk nook with a curved stepping-stone path, muted lavender-slate bench,
+      // and a golden wooden-and-granite lantern that gradually illuminates when opened.
+      pad.scale.set(1.24, 1, 1.16);
+      const duskSlateMat = new T.MeshStandardMaterial({ color: '#5b617a', roughness: 0.82 });
+      const lavenderTrimMat = new T.MeshStandardMaterial({ color: '#9c95b5', roughness: 0.72 });
+
+      // Small quiet stepping-stone pathway leading beside the lantern
+      for (let i = -2; i <= 2; i++) {
+        const st = new T.Mesh(new T.CylinderGeometry(0.22, 0.24, 0.05, 7), materials.stoneMat);
+        st.position.set(i * 0.42, 0.055, 0.38 + Math.sin(i * 0.8) * 0.14);
+        st.scale.set(1.15, 1, 0.82);
+        g.add(st);
+      }
+
+      // Low quiet stone-and-timber resting bench
+      const benchSeat = new T.Mesh(new T.BoxGeometry(1.05, 0.08, 0.36), materials.woodMat);
+      benchSeat.position.set(0.32, 0.42, -0.26);
+      benchSeat.castShadow = benchSeat.receiveShadow = true;
+      g.add(benchSeat);
+      for (const sx of [-0.36, 0.36]) {
+        const leg = new T.Mesh(new T.BoxGeometry(0.12, 0.38, 0.30), duskSlateMat);
+        leg.position.set(0.32 + sx, 0.21, -0.26);
+        g.add(leg);
+      }
+
+      // Softly glowing golden pathway lantern (gradually illuminates when Memory 12 is opened!)
+      const lx = -0.48;
+      const lz = -0.10;
+      const lBase = new T.Mesh(new T.CylinderGeometry(0.24, 0.30, 0.14, 8), duskSlateMat);
+      lBase.position.set(lx, 0.10, lz);
+      g.add(lBase);
+      const lPost = new T.Mesh(new T.BoxGeometry(0.11, 0.68, 0.11), materials.woodDarkMat);
+      lPost.position.set(lx, 0.50, lz);
+      lPost.castShadow = true;
+      g.add(lPost);
+      const lShelf = new T.Mesh(new T.BoxGeometry(0.36, 0.05, 0.36), materials.woodMat);
+      lShelf.position.set(lx, 0.86, lz);
+      g.add(lShelf);
+
+      // Dynamic golden lantern core (kept unbatched so opening Memory 12 gradually brightens it!)
+      const duskCoreMat = new T.MeshStandardMaterial({
+        color: '#fff4da',
+        emissive: new T.Color('#ffd082'),
+        emissiveIntensity: 0.48,
+        roughness: 0.42
+      });
+      const duskCore = new T.Mesh(new T.BoxGeometry(0.24, 0.32, 0.24), duskCoreMat);
+      duskCore.position.set(lx, 1.05, lz);
+      g.add(duskCore);
+
+      for (const sx of [-0.13, 0.13]) {
+        for (const sz of [-0.13, 0.13]) {
+          const bar = new T.Mesh(new T.BoxGeometry(0.025, 0.34, 0.025), materials.woodDarkMat);
+          bar.position.set(lx + sx, 1.05, lz + sz);
+          g.add(bar);
+        }
+      }
+      const lCap = new T.Mesh(new T.ConeGeometry(0.32, 0.18, 4), materials.roofTileMat);
+      lCap.position.set(lx, 1.30, lz);
+      lCap.rotation.y = Math.PI / 4;
+      g.add(lCap);
+
+      // Muted lavender accent petals beside the base
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const bud = new T.Mesh(new T.SphereGeometry(0.055, 6, 5), lavenderTrimMat);
+        bud.position.set(lx + Math.cos(a) * 0.34, 0.09, lz + Math.sin(a) * 0.34);
+        bud.scale.set(1.1, 0.45, 1.1);
+        g.add(bud);
+      }
+
+      const duskLight = addVirtualLight(lx, 1.08, lz, '#ffd594', 0.9, 6.2, 1.7);
+      fairyLights.push({ x: x + lx, y: y + 1.06, z: z + lz, size: 1.05, phase: 2.3 });
+      animated.duskLantern = {
+        core: duskCore,
+        mat: duskCoreMat,
+        light: duskLight,
+        targetLit: 0,
+        litProgress: 0
+      };
+      break;
+    }
+
+    case 'secret-cottage-envelope': {
+      // MEMORY 13 — A Little Secret Wasn't So Secret Anymore:
+      // Charming little cream-and-sage cottage with snow-dusted roof, blooming pastel flowers,
+      // delicate arched garden gate opening onto a new pathway, warm fairy lights, and a pink envelope.
+      pad.scale.set(1.42, 1, 1.32);
+      const creamWallMat = new T.MeshStandardMaterial({ color: '#f7efe2', roughness: 0.82 });
+      const sageMat = new T.MeshStandardMaterial({ color: '#7e9c7c', roughness: 0.76 });
+      const peachTrimMat = new T.MeshStandardMaterial({ color: '#f4ccb8', roughness: 0.70 });
+      const pinkFlowerMat = new T.MeshStandardMaterial({ color: '#f2b3c8', roughness: 0.65 });
+      const envPinkMat = new T.MeshStandardMaterial({ color: '#f5b8cc', roughness: 0.52 });
+      const sealMat = new T.MeshStandardMaterial({ color: '#d87696', roughness: 0.45 });
+
+      // Little Storybook Cottage (rear-left of clearing)
+      const cx = -0.22;
+      const cz = -0.28;
+      const walls = new T.Mesh(new T.BoxGeometry(1.12, 0.78, 0.88), creamWallMat);
+      walls.position.set(cx, 0.44, cz);
+      walls.castShadow = walls.receiveShadow = true;
+      g.add(walls);
+
+      // Sage-green cottage door & warm glowing cottage window
+      const door = new T.Mesh(new T.BoxGeometry(0.24, 0.46, 0.04), sageMat);
+      door.position.set(cx - 0.16, 0.28, cz + 0.445);
+      g.add(door);
+      const winFrame = new T.Mesh(new T.BoxGeometry(0.28, 0.24, 0.04), peachTrimMat);
+      winFrame.position.set(cx + 0.24, 0.48, cz + 0.445);
+      g.add(winFrame);
+      const winGlass = new T.Mesh(new T.BoxGeometry(0.22, 0.18, 0.045), materials.shojiMat);
+      winGlass.position.set(cx + 0.24, 0.48, cz + 0.448);
+      g.add(winGlass);
+
+      // Snow-dusted sloped cottage roof (uses roofTileMat so applySnowDusting softly frosts it!)
+      const roof = new T.Mesh(new T.ConeGeometry(0.96, 0.58, 4), materials.roofTileMat);
+      roof.position.set(cx, 1.10, cz);
+      roof.rotation.y = Math.PI / 4;
+      roof.scale.set(1.12, 1.0, 0.92);
+      roof.castShadow = roof.receiveShadow = true;
+      g.add(roof);
+
+      // Tiny stone chimney with snow-dusted cap
+      const chimney = new T.Mesh(new T.BoxGeometry(0.16, 0.36, 0.16), materials.stoneDarkMat);
+      chimney.position.set(cx + 0.32, 1.18, cz - 0.16);
+      g.add(chimney);
+
+      // Delicate arched garden gate opening into a new tiny curved pathway (right-front)
+      const gx = 0.62;
+      const gz = 0.34;
+      for (const sx of [-0.24, 0.24]) {
+        const post = new T.Mesh(new T.BoxGeometry(0.055, 0.64, 0.055), sageMat);
+        post.position.set(gx + sx, 0.36, gz);
+        post.castShadow = true;
+        g.add(post);
+      }
+      const gateArch = new T.Mesh(new T.TorusGeometry(0.24, 0.028, 8, 16, Math.PI), sageMat);
+      gateArch.position.set(gx, 0.68, gz);
+      g.add(gateArch);
+      // Slightly ajar wooden garden gate leaf inviting into the new pathway
+      const gateLeaf = new T.Mesh(new T.BoxGeometry(0.28, 0.44, 0.025), peachTrimMat);
+      gateLeaf.position.set(gx - 0.10, 0.28, gz + 0.12);
+      gateLeaf.rotation.y = 0.52;
+      g.add(gateLeaf);
+
+      // Tiny stepping path leading through the open gate
+      for (let i = 0; i < 4; i++) {
+        const step = new T.Mesh(new T.CylinderGeometry(0.12, 0.13, 0.035, 7), materials.stoneMat);
+        step.position.set(cx - 0.12 + i * 0.28, 0.055, cz + 0.64 + Math.sin(i * 0.7) * 0.12);
+        g.add(step);
+      }
+
+      // Blooming pastel flowers surrounding the cottage
+      const flowerSpots = [
+        [-0.86, 0.12, -0.10, pinkFlowerMat],
+        [-0.78, 0.12, 0.22, peachTrimMat],
+        [-0.58, 0.12, 0.40, creamWallMat],
+        [0.44, 0.12, -0.32, pinkFlowerMat],
+        [0.52, 0.12, -0.02, peachTrimMat],
+        [0.92, 0.12, 0.30, pinkFlowerMat],
+        [0.16, 0.12, 0.56, creamWallMat]
+      ];
+      flowerSpots.forEach(([fx, fy, fz, fMat]) => {
+        const bush = new T.Mesh(new T.DodecahedronGeometry(0.11, 1), sageMat);
+        bush.position.set(fx, fy, fz);
+        bush.scale.set(1.2, 0.75, 1.1);
+        g.add(bush);
+        const bloom = new T.Mesh(new T.SphereGeometry(0.055, 7, 6), fMat);
+        bloom.position.set(fx, fy + 0.08, fz);
+        g.add(bloom);
+      });
+
+      // Small pastel-pink envelope resting on a tiny cream stone near the cottage entrance (animated!)
+      const envGroup = new T.Group();
+      envGroup.position.set(cx - 0.04, 0.12, cz + 0.64);
+      envGroup.rotation.set(0, 0.24, 0);
+      g.add(envGroup);
+      const envBody = new T.Mesh(new T.BoxGeometry(0.24, 0.022, 0.16), envPinkMat);
+      envGroup.add(envBody);
+      const envSeal = new T.Mesh(new T.CylinderGeometry(0.024, 0.024, 0.026, 10), sealMat);
+      envSeal.position.set(0, 0.008, 0);
+      envGroup.add(envSeal);
+
+      // Warm fairy lights strung gently along the little cottage eaves (0 extra draw calls!)
+      for (let i = 0; i < 5; i++) {
+        const u = i / 4;
+        const fx = x + cx - 0.52 + u * 1.04;
+        const fy = y + 0.84 - Math.sin(u * Math.PI) * 0.06;
+        const fz = z + cz + 0.48;
+        fairyLights.push({ x: fx, y: fy, z: fz, size: 0.34, phase: i * 0.9 + 3.2 });
+      }
+      addVirtualLight(cx + 0.1, 0.62, cz + 0.62, '#ffdcb0', 1.9, 5.4, 1.8);
+      animated.secretEnvelope = { group: envGroup, baseY: 0.12, pulseTimer: 0 };
+      break;
+    }
   }
 
   // Ground flower & stone accent around each landmark pad
@@ -1899,14 +2195,17 @@ export function buildMemoryLandmark(scene, lib, memory) {
     g,
     [
       animated.photoStandArt,
+      animated.childhoodPhotoArt,
       animated.cupcake?.flame,
       animated.firstTextPhone?.screen,
       animated.firstTextPhone?.ring,
-      animated.movieNight?.moteGroup
+      animated.movieNight?.moteGroup,
+      animated.duskLantern?.core,
+      animated.secretEnvelope?.group
     ].filter(Boolean)
   );
 
-  return { group: g, animated, virtualLights };
+  return { group: g, animated, virtualLights, fairyLights };
 }
 
 export function buildShySpirit(scene, lib, x = 2.2, z = -12.0) {
