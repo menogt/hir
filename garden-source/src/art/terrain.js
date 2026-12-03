@@ -276,10 +276,10 @@ function buildDistantMountainRidge(scene) {
   const colors = [];
   const indices = [];
 
-  const cBase = new T.Color('#b6c8dc');     // soft hazy valley mist blending cleanly into sky
-  const cSlope = new T.Color('#7792b2');    // gentle spring blue alpine slope
-  const cShadow = new T.Color('#647fa0');   // cool mountain ridge crease
-  const cSnow = new T.Color('#f5f8fc');     // crisp sunlit snow cap
+  const cBase = new T.Color('#7caad6');     // clear alpine sky-blue base blending cleanly into horizon
+  const cSlope = new T.Color('#4a6d9c');    // crisp Albion highland cobalt-blue slope
+  const cShadow = new T.Color('#35517a');   // deep stylized mountain ridge crease
+  const cSnow = new T.Color('#eef5fc');     // crisp sunlit snow cap
   const tmp = new T.Color();
 
   for (let r = 0; r <= rows; r++) {
@@ -347,11 +347,11 @@ export function buildTerrainAndFoliage(scene, lib) {
   gGeo.rotateX(-Math.PI / 2);
   const pos = gGeo.attributes.position;
   const col = new Float32Array(pos.count * 3);
-  const cMoss = new T.Color('#6a825c');
-  const cMossLight = new T.Color('#809670');
-  const cBank = new T.Color('#52684b');
-  const cPondBed = new T.Color('#3b463d');
-  const cPocket = new T.Color('#979884');
+  const cMoss = new T.Color('#4f7344');
+  const cMossLight = new T.Color('#698c54');
+  const cBank = new T.Color('#3d5d3b');
+  const cPondBed = new T.Color('#273d3a');
+  const cPocket = new T.Color('#868a73');
   const tmp = new T.Color();
 
   for (let i = 0; i < pos.count; i++) {

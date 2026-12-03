@@ -137,8 +137,8 @@ function buildGravelMaps(aniso) {
   const [cBmp, ctxB] = makeCanvas(512);
   const [cRgh, ctxR] = makeCanvas(512);
 
-  // Soft warm cream-limestone painted base
-  ctxC.fillStyle = '#ddd6ca';
+  // Warm comfortable Albion sunlit sandy-stone base (zero white glare!)
+  ctxC.fillStyle = '#c5baaa';
   ctxC.fillRect(0, 0, 512, 512);
   ctxB.fillStyle = '#888888';
   ctxB.fillRect(0, 0, 512, 512);
@@ -152,7 +152,7 @@ function buildGravelMaps(aniso) {
     const rx = 20 + rng() * 44;
     const ry = 12 + rng() * 28;
     const warm = rng() > 0.45;
-    ctxC.fillStyle = warm ? 'rgba(244,238,226,0.28)' : 'rgba(192,184,172,0.22)';
+    ctxC.fillStyle = warm ? 'rgba(218,208,192,0.28)' : 'rgba(164,154,140,0.24)';
     ctxC.beginPath();
     ctxC.ellipse(x, y, rx, ry, rng() * Math.PI, 0, Math.PI * 2);
     ctxC.fill();
@@ -166,13 +166,13 @@ function buildGravelMaps(aniso) {
     const ry = 3.2 + rng() * 6.8;
     const rot = rng() * Math.PI;
     const pick = rng();
-    const col = pick < 0.3 ? '#c2b9ab' : pick < 0.68 ? '#e6dfd3' : '#d2cabd';
+    const col = pick < 0.3 ? '#aba090' : pick < 0.68 ? '#cfc5b5' : '#bdb3a2';
 
     ctxC.save();
     ctxC.translate(x, y);
     ctxC.rotate(rot);
     // Soft painted underside AO
-    ctxC.fillStyle = 'rgba(118,112,106,0.28)';
+    ctxC.fillStyle = 'rgba(92,86,78,0.30)';
     ctxC.beginPath();
     ctxC.ellipse(1, 2, rx, ry, 0, 0, Math.PI * 2);
     ctxC.fill();
@@ -182,7 +182,7 @@ function buildGravelMaps(aniso) {
     ctxC.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
     ctxC.fill();
     // Sunlit top rim
-    ctxC.fillStyle = 'rgba(255,252,246,0.34)';
+    ctxC.fillStyle = 'rgba(244,238,226,0.32)';
     ctxC.beginPath();
     ctxC.ellipse(-rx * 0.15, -ry * 0.2, rx * 0.55, ry * 0.4, 0, 0, Math.PI * 2);
     ctxC.fill();
@@ -690,42 +690,141 @@ function buildEvergreenAlphaCard(aniso) {
 }
 
 /**
- * 10. Crisp Painterly Stylized Winter-Spring Sky Dome (512×512)
+ * 10. Rich Hand-Painted Albion Online Stylized Azure Sky Dome with Sculpted Cumulus Clouds (1024×512)
  */
 function buildSpringSkyTexture(aniso) {
   const rng = makeRng(1111);
-  const [c, ctx] = makeCanvas(512);
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 512;
+  const ctx = c.getContext('2d');
 
+  // Crisp, comfortable Albion cerulean-to-azure gradient (zero glaring whiteout!)
   const grad = ctx.createLinearGradient(0, 0, 0, 512);
-  grad.addColorStop(0.0, '#96c2ea');   // crisp stylized sky blue
-  grad.addColorStop(0.28, '#bedaf5');  // clear airy spring-winter blue
-  grad.addColorStop(0.47, '#e2eef8');  // soft overcast luminous band
-  grad.addColorStop(0.56, '#f4f6f9');  // bright ivory-blue mist horizon
-  grad.addColorStop(0.72, '#d5e0ec');
-  grad.addColorStop(1.0, '#aebfd2');
+  grad.addColorStop(0.0, '#1c5aa3');   // deep rich Albion cerulean zenith
+  grad.addColorStop(0.18, '#3074c2');  // vibrant royal azure upper sky
+  grad.addColorStop(0.35, '#559bdd');  // clear spring highland blue
+  grad.addColorStop(0.46, '#84bee9');  // soft sunlit lower sky
+  grad.addColorStop(0.515, '#b8d7ec'); // gentle crisp alpine horizon
+  grad.addColorStop(0.58, '#88acc8');  // cool reflection ground transition
+  grad.addColorStop(1.0, '#4f6d88');
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 512, 512);
+  ctx.fillRect(0, 0, 1024, 512);
 
-  for (let i = 0; i < 65; i++) {
-    const x = rng() * 512;
-    const y = 38 + rng() * 225;
-    const rx = 42 + rng() * 115;
-    const ry = 9 + rng() * 24;
-    const g = ctx.createRadialGradient(x, y, 2, x, y, rx);
-    g.addColorStop(0, 'rgba(255,255,255,0.44)');
-    g.addColorStop(0.55, 'rgba(248,252,255,0.20)');
-    g.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(1, ry / rx);
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(0, 0, rx, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+  // Soft warm golden sun aura tucked in the upper-right sky (comfortably warm, never blinding!)
+  const sunX = 760;
+  const sunY = 148;
+  const sunGlow = ctx.createRadialGradient(sunX, sunY, 8, sunX, sunY, 175);
+  sunGlow.addColorStop(0.0, 'rgba(255, 246, 214, 0.85)');
+  sunGlow.addColorStop(0.22, 'rgba(255, 232, 184, 0.42)');
+  sunGlow.addColorStop(0.58, 'rgba(242, 224, 198, 0.14)');
+  sunGlow.addColorStop(1.0, 'rgba(255, 240, 210, 0)');
+  ctx.fillStyle = sunGlow;
+  ctx.fillRect(sunX - 180, sunY - 180, 360, 360);
+
+  // Delicate high-altitude stylized wind-swept cirrus ribbons
+  for (let i = 0; i < 14; i++) {
+    const cx = rng() * 1024;
+    const cy = 62 + rng() * 78;
+    const rx = 55 + rng() * 95;
+    const ry = 4 + rng() * 8;
+    for (const wx of [cx - 1024, cx, cx + 1024]) {
+      const cg = ctx.createRadialGradient(wx, cy, 2, wx, cy, rx);
+      cg.addColorStop(0, 'rgba(232, 244, 255, 0.28)');
+      cg.addColorStop(0.65, 'rgba(216, 234, 250, 0.10)');
+      cg.addColorStop(1, 'rgba(216, 234, 250, 0)');
+      ctx.save();
+      ctx.translate(wx, cy);
+      ctx.scale(1, ry / rx);
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      ctx.arc(0, 0, rx, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
-  return toTex(c, { srgb: true, clamp: true, aniso });
+  // Hand-painted Albion Online stylized cumulus clouds:
+  // sculpted billowing puffs with cool periwinkle flat undersides & warm cream sunlit crowns!
+  function drawStylizedCloud(cx, cy, width, height, scale = 1.0) {
+    const puffCount = 5 + Math.floor(rng() * 3);
+    const puffs = [];
+    for (let p = 0; p < puffCount; p++) {
+      const u = puffCount === 1 ? 0 : (p / (puffCount - 1)) * 2 - 1; // -1..1
+      const arch = Math.cos(u * Math.PI * 0.48);
+      const px = u * width * 0.44 + (rng() - 0.5) * width * 0.08;
+      const py = -arch * height * 0.34 + (rng() - 0.5) * height * 0.12;
+      const r = (height * (0.34 + arch * 0.28) + rng() * 6) * scale;
+      puffs.push({ px, py, r });
+    }
+
+    for (const ox of [-1024, 0, 1024]) {
+      const bx = cx + ox;
+      if (bx + width < -60 || bx - width > 1084) continue;
+
+      // 1. Flat cool periwinkle-blue shaded cloud base (classic Albion / Ghibli cloud volume!)
+      ctx.fillStyle = 'rgba(118, 152, 198, 0.72)';
+      ctx.beginPath();
+      ctx.ellipse(bx, cy + height * 0.14, width * 0.48, height * 0.22, 0, 0, Math.PI * 2);
+      ctx.fill();
+      for (const pf of puffs) {
+        ctx.beginPath();
+        ctx.arc(bx + pf.px, cy + pf.py + pf.r * 0.20, pf.r * 0.96, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 2. Crisp mid-tone cloud body
+      ctx.fillStyle = 'rgba(222, 236, 249, 0.88)';
+      ctx.beginPath();
+      ctx.ellipse(bx, cy + height * 0.06, width * 0.45, height * 0.19, 0, 0, Math.PI * 2);
+      ctx.fill();
+      for (const pf of puffs) {
+        ctx.beginPath();
+        ctx.arc(bx + pf.px, cy + pf.py + pf.r * 0.04, pf.r * 0.92, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 3. Warm sunlit cream-ivory upper crown puffs
+      ctx.fillStyle = 'rgba(255, 250, 240, 0.94)';
+      for (const pf of puffs) {
+        ctx.beginPath();
+        ctx.arc(bx + pf.px - pf.r * 0.08, cy + pf.py - pf.r * 0.12, pf.r * 0.74, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  // Curated ring of sculpted clouds framing the mountain vista & horizon cleanly
+  const heroClouds = [
+    [120, 185, 130, 44, 1.0],
+    [295, 150, 155, 52, 1.05],
+    [475, 196, 120, 38, 0.95],
+    [635, 162, 145, 48, 1.0],
+    [835, 188, 135, 42, 0.98],
+    [970, 155, 150, 48, 1.02],
+    [210, 224, 95, 28, 0.85],
+    [545, 226, 105, 30, 0.88],
+    [740, 222, 92, 26, 0.84],
+    [385, 118, 110, 34, 0.90],
+    [885, 122, 115, 36, 0.92]
+  ];
+  heroClouds.forEach(([cx, cy, w, h, sc]) => drawStylizedCloud(cx, cy, w, h, sc));
+
+  // Subtle horizontal wrap-safe cloud-bank glow right above the distant horizon
+  const horBand = ctx.createLinearGradient(0, 225, 0, 270);
+  horBand.addColorStop(0, 'rgba(182, 214, 240, 0)');
+  horBand.addColorStop(0.55, 'rgba(196, 222, 242, 0.24)');
+  horBand.addColorStop(1, 'rgba(164, 196, 224, 0)');
+  ctx.fillStyle = horBand;
+  ctx.fillRect(0, 225, 1024, 45);
+
+  const tex = new T.CanvasTexture(c);
+  tex.colorSpace = T.SRGBColorSpace;
+  tex.wrapS = T.RepeatWrapping;
+  tex.wrapT = T.ClampToEdgeWrapping;
+  tex.anisotropy = aniso;
+  tex.needsUpdate = true;
+  return tex;
 }
 
 /**

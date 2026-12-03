@@ -67,13 +67,13 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = false;
 renderer.toneMapping = T.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 0.93;
 renderer.info.autoReset = false;
 $('world').append(renderer.domElement);
 
 const scene = new T.Scene();
-scene.background = new T.Color('#dce7f2');
-scene.fog = new T.FogExp2('#e4ecf3', 0.0082);
+scene.background = new T.Color('#68a4dc');
+scene.fog = new T.FogExp2('#88b8e2', 0.0019);
 
 const camera = new T.PerspectiveCamera(mobile ? 58 : 48, innerWidth / innerHeight, 0.1, 220);
 camera.layers.enable(1);
@@ -81,9 +81,9 @@ camera.layers.enable(1);
 const lib = createMaterialLibrary(renderer);
 const { textures } = lib;
 
-// Bright soft-overcast Korean spring sky dome & procedural PMREM environment reflections
+// Rich hand-painted Albion stylized sky dome & procedural PMREM environment reflections
 const skyMat = new T.MeshBasicMaterial({ map: textures.skyTex, side: T.BackSide, fog: false });
-const skyDome = new T.Mesh(new T.SphereGeometry(125, 32, 18), skyMat);
+const skyDome = new T.Mesh(new T.SphereGeometry(125, 36, 20), skyMat);
 skyDome.rotation.y = Math.PI * 0.5;
 scene.add(skyDome);
 
@@ -92,7 +92,7 @@ const envScene = new T.Scene();
 envScene.add(new T.Mesh(new T.SphereGeometry(20, 24, 16), skyMat.clone()));
 const envRT = pmrem.fromScene(envScene, 0.04);
 scene.environment = envRT.texture;
-scene.environmentIntensity = 0.72;
+scene.environmentIntensity = 0.56;
 pmrem.dispose();
 
 // Quiet twilight/evening stars & moon (hidden during default Spring Daylight, gently revealed in Dusk/Twilight moods)
@@ -143,11 +143,11 @@ const starField = new T.Points(starGeo, starMat);
 starField.visible = false;
 scene.add(starField);
 
-// Bright, crisp, soft-overcast Korean spring daylight lighting
-const hemi = new T.HemisphereLight('#dfeaf6', '#5c6b53', 1.38);
+// Crisp, clear Albion-style warm-sun / cool-azure daylight lighting (zero blinding haze!)
+const hemi = new T.HemisphereLight('#7ab6ec', '#3e523a', 0.88);
 scene.add(hemi);
 
-const sun = new T.DirectionalLight('#fff6e8', 2.05);
+const sun = new T.DirectionalLight('#ffe7c4', 2.05);
 sun.position.set(24, 34, 18);
 sun.castShadow = true;
 sun.shadow.mapSize.set(1536, 1536);
@@ -156,7 +156,7 @@ sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.024;
 scene.add(sun);
 
-const coolFill = new T.DirectionalLight('#b7cde6', 0.58);
+const coolFill = new T.DirectionalLight('#6d9ed2', 0.36);
 coolFill.position.set(-24, 18, -22);
 scene.add(coolFill);
 
@@ -622,9 +622,9 @@ function applyQualityPreset(level) {
     renderer.shadowMap.enabled = true;
     sun.castShadow = true;
     usePostFX = true;
-    bloomPass.threshold = 0.92;
-    bloomPass.strength = 0.14;
-    bloomPass.radius = 0.35;
+    bloomPass.threshold = 0.95;
+    bloomPass.strength = 0.11;
+    bloomPass.radius = 0.30;
     pond.setWaterMode('high');
     petals.visible = !reduced;
     petals.count = reduced ? 0 : Math.floor(maxPetals * 0.78);
@@ -656,50 +656,50 @@ const MOOD_PRESETS = [
   {
     key: 'daylight',
     label: 'Winter',
-    bg: new T.Color('#d2e2f2'),
-    fog: new T.Color('#dfe9f4'),
-    fogDensity: 0.0086,
-    skyTint: new T.Color('#eef5fd'),
-    sunColor: new T.Color('#fff5e4'),
-    sunInt: 1.98,
-    hemiSky: new T.Color('#cfe3f8'),
-    hemiGround: new T.Color('#5a6b58'),
-    hemiInt: 1.42,
-    lightScale: 0.88,
+    bg: new T.Color('#68a4dc'),
+    fog: new T.Color('#88b8e2'),
+    fogDensity: 0.0019,
+    skyTint: new T.Color('#ffffff'),
+    sunColor: new T.Color('#ffe7c4'),
+    sunInt: 2.05,
+    hemiSky: new T.Color('#7ab6ec'),
+    hemiGround: new T.Color('#3e523a'),
+    hemiInt: 0.88,
+    lightScale: 0.96,
     starOp: 0.0,
     moonOp: 0.0
   },
   {
     key: 'golden',
     label: 'Afternoon',
-    bg: new T.Color('#d2c2cc'),
-    fog: new T.Color('#dfd0d4'),
-    fogDensity: 0.0095,
-    skyTint: new T.Color('#ffe9d6'),
-    sunColor: new T.Color('#ffd39e'),
-    sunInt: 2.35,
-    hemiSky: new T.Color('#f7dfda'),
-    hemiGround: new T.Color('#5a5448'),
-    hemiInt: 1.18,
-    lightScale: 0.92,
+    bg: new T.Color('#c79786'),
+    fog: new T.Color('#d4a994'),
+    fogDensity: 0.0024,
+    skyTint: new T.Color('#ffdec2'),
+    sunColor: new T.Color('#ffc886'),
+    sunInt: 2.20,
+    hemiSky: new T.Color('#f2c4a6'),
+    hemiGround: new T.Color('#4a4134'),
+    hemiInt: 0.86,
+    lightScale: 1.08,
     starOp: 0.0,
     moonOp: 0.08
   },
   {
     key: 'twilight',
     label: 'Twilight',
-    bg: new T.Color('#52607a'),
-    fog: new T.Color('#6f7996'),
-    fogDensity: 0.0118,
-    skyTint: new T.Color('#b6b9d4'),
-    sunColor: new T.Color('#f2c79a'),
-    sunInt: 1.35,
-    hemiSky: new T.Color('#aeb6d4'),
-    hemiGround: new T.Color('#3c414d'),
-    hemiInt: 0.88,
-    lightScale: 1.48,
-    starOp: 0.55,
-    moonOp: 0.52
+    bg: new T.Color('#2b3957'),
+    fog: new T.Color('#3d4d6e'),
+    fogDensity: 0.0042,
+    skyTint: new T.Color('#7a88b2'),
+    sunColor: new T.Color('#f2bf8c'),
+    sunInt: 1.25,
+    hemiSky: new T.Color('#7b8bb8'),
+    hemiGround: new T.Color('#293040'),
+    hemiInt: 0.72,
+    lightScale: 1.55,
+    starOp: 0.72,
+    moonOp: 0.65
   }
 ];
 let moodIndex = 0;
@@ -2172,7 +2172,8 @@ function frame(now) {
     }
   }
 
-  // Smooth sky & mood lighting transition
+  // Smooth sky & mood lighting transition + gentle Albion cloud drift
+  if (!reduced) skyDome.rotation.y += dt * 0.0028;
   const targetMood = MOOD_PRESETS[moodIndex];
   const moodLerp = reduced ? 1 : 1 - Math.exp(-dt * 2.8);
   scene.background.lerp(targetMood.bg, moodLerp);

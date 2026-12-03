@@ -19,12 +19,12 @@ export function buildReflectivePond(scene, lib) {
   const waterD = 25.5;
   const waterGeo = new T.PlaneGeometry(waterW, waterD);
 
-  // 1. Planar Reflector for HIGH preset (true mirror reflections of bridge, cherry blossoms & tea house)
+  // 1. Planar Reflector for HIGH preset (true mirror reflections of bridge, cherry blossoms, clouds & tea house)
   const reflector = new Reflector(waterGeo, {
     clipBias: 0.003,
     textureWidth: 512,
     textureHeight: 512,
-    color: 0xd8e2ea
+    color: 0xc2d8eb
   });
   reflector.rotation.x = -Math.PI / 2;
   reflector.position.set(0, WATER_LEVEL, -0.5);
@@ -36,9 +36,9 @@ export function buildReflectivePond(scene, lib) {
     depthWrite: false,
     uniforms: {
       uTime: { value: 0 },
-      uSkyTop: { value: new T.Color('#cfe2f5') },
-      uSkyHorizon: { value: new T.Color('#edf2f7') },
-      uWaterTint: { value: new T.Color('#2c3c36') },
+      uSkyTop: { value: new T.Color('#3e84cf') },
+      uSkyHorizon: { value: new T.Color('#8bc0eb') },
+      uWaterTint: { value: new T.Color('#1d3b42') },
       uBlossomTint: { value: new T.Color('#f1c8d5') }
     },
     vertexShader: /* glsl */ `
@@ -89,9 +89,9 @@ export function buildReflectivePond(scene, lib) {
   const fallbackMat = new T.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 },
-      uSkyTop: { value: new T.Color('#bdd5ec') },
-      uSkyHorizon: { value: new T.Color('#eef2f6') },
-      uDeepWater: { value: new T.Color('#30413a') },
+      uSkyTop: { value: new T.Color('#3a7fc9') },
+      uSkyHorizon: { value: new T.Color('#8ec3ec') },
+      uDeepWater: { value: new T.Color('#1d3a42') },
       uBlossomRefl: { value: new T.Color('#ecc6d4') },
       uMode: { value: 1.0 } // 0 = LOW sky gradient, 1 = MEDIUM Fresnel ripple
     },
