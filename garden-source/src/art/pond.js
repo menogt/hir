@@ -222,6 +222,7 @@ export function buildReflectivePond(scene, lib) {
       rippleOverlay.visible = isHigh;
       waterFallback.visible = !isHigh;
       fallbackMat.uniforms.uMode.value = isLow ? 0.0 : 1.0;
+      padInst.visible = !isLow;
       floatPetals.visible = !isLow;
       rippleInst.visible = !isLow;
     },

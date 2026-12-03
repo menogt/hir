@@ -2,6 +2,7 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PALETTE, addContactShadow, createRng, batchStaticGroup } from './materials.js';
 import { getTerrainHeight } from './terrain.js';
+import { buildDetailedGirlAvatar } from './characterGirl.js';
 
 /**
  * Rounded-corner, softly beveled box geometry (horizontal slab by default, or vertical for screens/phones).
@@ -2316,48 +2317,61 @@ export function buildShySpirit(scene, lib, x = 2.2, z = -12.0) {
   }
   geo.computeVertexNormals();
 
-  const spiritMat = new T.MeshPhysicalMaterial({
-    color: '#faf5ff',
-    emissive: '#b59ce0',
-    emissiveIntensity: 0.3,
-    roughness: 0.38,
-    sheen: 0.8,
-    sheenColor: new T.Color('#f7d5f0')
+  // Merge body, sakura crown petal, glossy eyes & rosy cheeks into ONE single vertex-colored mesh (1 draw call!)
+  const spiritParts = [];
+  const addSpiritPart = (rawGeo, hex) => {
+    const g = rawGeo.index ? rawGeo.toNonIndexed() : rawGeo.clone();
+    rawGeo.dispose();
+    for (const k of Object.keys(g.attributes)) {
+      if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+    }
+    if (!g.attributes.normal) g.computeVertexNormals();
+    const col = new T.Color(hex);
+    const count = g.attributes.position.count;
+    const cols = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      cols[i * 3] = col.r;
+      cols[i * 3 + 1] = col.g;
+      cols[i * 3 + 2] = col.b;
+    }
+    g.setAttribute('color', new T.BufferAttribute(cols, 3));
+    spiritParts.push(g);
+  };
+
+  addSpiritPart(geo, '#faf5ff');
+
+  const petalGeo = new T.SphereGeometry(0.068, 10, 8);
+  petalGeo.scale(1.3, 0.24, 0.85);
+  petalGeo.rotateZ(-0.24);
+  petalGeo.rotateY(0.4);
+  petalGeo.rotateX(0.18);
+  petalGeo.translate(0.06, 0.56, 0.03);
+  addSpiritPart(petalGeo, PALETTE.blossomMid);
+
+  for (const ex of [-0.1, 0.1]) {
+    const eyeGeo = new T.SphereGeometry(0.044, 10, 8);
+    eyeGeo.scale(0.85, 1.22, 0.68);
+    eyeGeo.translate(ex, 0.28, 0.275);
+    addSpiritPart(eyeGeo, '#1d192b');
+
+    const cheekGeo = new T.CircleGeometry(0.038, 10);
+    cheekGeo.translate(ex * 1.56, 0.21, 0.272);
+    addSpiritPart(cheekGeo, '#f29bc0');
+  }
+
+  const mergedSpiritGeo = mergeGeometries(spiritParts, false);
+  spiritParts.forEach((p) => p.dispose());
+  const spiritMat = new T.MeshStandardMaterial({
+    vertexColors: true,
+    emissive: '#9c86c8',
+    emissiveIntensity: 0.22,
+    roughness: 0.42
   });
-  const body = new T.Mesh(geo, spiritMat);
+  const body = new T.Mesh(mergedSpiritGeo, spiritMat);
   body.castShadow = true;
   ghost.add(body);
 
-  // Tiny pink sakura petal + glossy eyes + rosy cheeks merged cleanly with body for ultra-low draw calls!
-  const crownPetal = new T.Mesh(
-    new T.SphereGeometry(0.068, 10, 8),
-    new T.MeshStandardMaterial({ color: PALETTE.blossomMid, roughness: 0.45 })
-  );
-  crownPetal.scale.set(1.3, 0.24, 0.85);
-  crownPetal.position.set(0.06, 0.56, 0.03);
-  crownPetal.rotation.set(0.18, 0.4, -0.24);
-  ghost.add(crownPetal);
-
-  const eyeMat = new T.MeshStandardMaterial({ color: '#1d192b', roughness: 0.2 });
-  const blushMat = new T.MeshStandardMaterial({ color: '#f29bc0', roughness: 0.6 });
-  const ghostEyes = [];
-  for (const ex of [-0.1, 0.1]) {
-    const eye = new T.Mesh(new T.SphereGeometry(0.044, 10, 8), eyeMat);
-    eye.scale.set(0.85, 1.22, 0.68);
-    eye.position.set(ex, 0.28, 0.275);
-    ghost.add(eye);
-    ghostEyes.push(eye);
-
-    const cheek = new T.Mesh(new T.CircleGeometry(0.038, 10), blushMat);
-    cheek.position.set(ex * 1.56, 0.21, 0.27);
-    ghost.add(cheek);
-  }
-  batchStaticGroup(ghost, ghostEyes);
-  // Keep eyes batched too as 1 mesh (both blink together!)
-  batchStaticGroup(ghost, []);
-  ghostEyes.length = 0;
-
-  return { ghost, ghostEyes, spiritShadow: null, baseY, homeX: x, homeZ: z };
+  return { ghost, ghostEyes: [], spiritShadow: null, baseY, homeX: x, homeZ: z };
 }
 
 /**
@@ -2544,77 +2558,8 @@ export function buildBlossomShrine(scene, lib, x = 0, z = -30.0) {
   };
 }
 
-export function buildPlayerOrb(scene, lib) {
-  const { textures, materials } = lib;
-  const player = new T.Group();
-  player.position.set(0, getTerrainHeight(0, 21.5), 21.5);
-  scene.add(player);
-
-  // Sculpted pearlescent spirit droplet shell + luminous golden inner heart core
-  const bodyGroup = new T.Group();
-  bodyGroup.position.y = 0.56;
-  player.add(bodyGroup);
-
-  // 1. Sculpted pearlescent spirit droplet shell (1 draw call + 2 gossamer wings = 3 draws total!)
-  const dropletProfile = [
-    new T.Vector2(0.0, -0.2),
-    new T.Vector2(0.14, -0.17),
-    new T.Vector2(0.2, -0.05),
-    new T.Vector2(0.18, 0.11),
-    new T.Vector2(0.1, 0.22),
-    new T.Vector2(0.0, 0.27)
-  ];
-  const outerShell = new T.Mesh(
-    new T.LatheGeometry(dropletProfile, 20),
-    new T.MeshPhysicalMaterial({
-      color: '#fff6ee',
-      emissive: '#f5d2a8',
-      emissiveIntensity: 0.45,
-      roughness: 0.18,
-      metalness: 0.05,
-      clearcoat: 0.8
-    })
-  );
-  bodyGroup.add(outerShell);
-
-  const starRing = null;
-
-  // 4 layered iridescent gossamer fairy wings (2 larger upper + 2 smaller lower!)
-  const upperWingShape = new T.Shape();
-  upperWingShape.moveTo(0, 0);
-  upperWingShape.bezierCurveTo(0.18, 0.2, 0.44, 0.18, 0.42, -0.02);
-  upperWingShape.bezierCurveTo(0.38, -0.16, 0.14, -0.18, 0, -0.05);
-  const upperWingGeo = new T.ShapeGeometry(upperWingShape, 14);
-  upperWingGeo.rotateX(-Math.PI / 2);
-
-  const lowerWingShape = new T.Shape();
-  lowerWingShape.moveTo(0, 0);
-  lowerWingShape.bezierCurveTo(0.12, 0.08, 0.26, 0.02, 0.24, -0.1);
-  lowerWingShape.bezierCurveTo(0.2, -0.2, 0.08, -0.16, 0, -0.04);
-  const lowerWingGeo = new T.ShapeGeometry(lowerWingShape, 12);
-  lowerWingGeo.rotateX(-Math.PI / 2);
-
-  // Pair of gossamer wings merged into 1 single BufferGeometry (saves 1 draw call across all presets!)
-  const rightWing = upperWingGeo.clone();
-  rightWing.translate(0.11, 0.08, -0.04);
-  const leftWing = upperWingGeo.clone();
-  leftWing.scale(-1, 1, 1);
-  leftWing.translate(-0.11, 0.08, -0.04);
-  // Flip leftWing triangle winding after negative X scale
-  if (leftWing.index) {
-    const idxArr = leftWing.index.array;
-    for (let i = 0; i < idxArr.length; i += 3) {
-      const tmp = idxArr[i + 1];
-      idxArr[i + 1] = idxArr[i + 2];
-      idxArr[i + 2] = tmp;
-    }
-  }
-  const combinedWingsGeo = mergeGeometries([leftWing, rightWing], false);
-  leftWing.dispose();
-  rightWing.dispose();
-  const wingsMesh = new T.Mesh(combinedWingsGeo, materials.gossamerWingMat);
-  bodyGroup.add(wingsMesh);
-  const wings = [wingsMesh];
-
-  return { player, body: bodyGroup, wings, aura: null, starRing };
+export function buildPlayerOrb(scene) {
+  const avatar = buildDetailedGirlAvatar(scene);
+  avatar.player.position.set(0, getTerrainHeight(0, 21.5), 21.5);
+  return avatar;
 }

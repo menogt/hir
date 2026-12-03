@@ -254,12 +254,13 @@ dynamicSkipList.forEach((o) => {
 
 setEntryProgress(68, 'Lighting lanterns & garden pond…');
 
-const { player, body, wings, aura, starRing } = buildPlayerOrb(scene, lib);
+const { player, body, wings, aura, starRing, updateAvatar } = buildPlayerOrb(scene, lib);
 player.position.set(
   HERO_SITES.spawn.x,
   getWalkableHeight(HERO_SITES.spawn.x, HERO_SITES.spawn.z),
   HERO_SITES.spawn.z
 );
+player.rotation.y = HERO_SITES.spawn.yaw + Math.PI;
 const { ghost, ghostEyes, spiritShadow, baseY: ghostBaseY } = buildShySpirit(
   scene,
   lib,
@@ -551,10 +552,12 @@ const burstMesh = new T.InstancedMesh(
   burstCount
 );
 burstMesh.count = 0;
+burstMesh.visible = false;
 scene.add(burstMesh);
 // Put non-reflected micro-markers & sprites on Layer 1 so Reflector focuses on hero architecture & foliage
 terrainRes.stepInst.layers.set(1);
 terrainRes.gravelMesh.layers.set(1);
+shrinePetalInst.layers.set(1);
 shrineCore.layers.set(1);
 glowPoints.layers.set(1);
 guideOrb.layers.set(1);
@@ -571,6 +574,7 @@ function triggerDiscoveryBurst(x, y, z) {
   burstOrigin.set(x, y + 0.6, z);
   burstTimer = 1.5;
   burstMesh.count = burstCount;
+  burstMesh.visible = true;
 }
 
 // ============================================================================
@@ -2142,7 +2146,9 @@ function frame(now) {
         if (speed > 0.65) movedWhileWalking = true;
       }
       if (speed > 0.18) {
-        player.rotation.y = Math.atan2(velocity.x, velocity.z);
+        const targetRot = Math.atan2(velocity.x, velocity.z);
+        const rotDiff = Math.atan2(Math.sin(targetRot - player.rotation.y), Math.cos(targetRot - player.rotation.y));
+        player.rotation.y += rotDiff * Math.min(1, dt * 12);
       }
     }
   }
@@ -2271,8 +2277,8 @@ function frame(now) {
     look.lerp(dLook, reduced ? 1 : 1 - Math.exp(-dt * 6.5));
     camera.lookAt(look);
   } else {
-    const camDist = 4.4;
-    const camH = 1.92;
+    const camDist = 4.6;
+    const camH = 2.15;
     camTarget.set(
       player.position.x + Math.sin(yaw) * camDist,
       player.position.y + camH,
@@ -2281,21 +2287,18 @@ function frame(now) {
     camera.position.lerp(camTarget, reduced ? 1 : 1 - Math.exp(-dt * 5.2));
     look.set(
       player.position.x - Math.sin(yaw) * 3.8,
-      player.position.y + 1.38,
+      player.position.y + 1.42,
       player.position.z - Math.cos(yaw) * 3.8
     );
     camera.lookAt(look);
   }
 
-  // Upgraded Player Firefly Spirit (unified gossamer wings)
-  body.position.y = 0.56 + (reduced ? 0 : Math.sin(t * 3.0) * 0.055);
-  if (aura) aura.position.y = body.position.y;
-  if (starRing && !reduced) {
-    starRing.rotation.z = t * 1.1;
-    starRing.rotation.y = Math.sin(t * 0.7) * 0.35;
-  }
-  if (wings[0] && !reduced) {
-    wings[0].rotation.x = Math.sin(t * 15) * 0.16;
+  // Detailed Rigged Girl Character animation (natural stride, arms, breathing, hair & scarf sway)
+  const avatarSpeed = movedWhileWalking ? Math.max(2.2, Math.hypot(velocity.x, velocity.z)) : 0;
+  if (updateAvatar) {
+    updateAvatar(dt, t, avatarSpeed, reduced);
+  } else {
+    body.position.y = 0.56 + (reduced ? 0 : Math.sin(t * 3.0) * 0.055);
   }
 
   // Shy Spirit animation + Companion Follow Mode once discovered!
@@ -2537,7 +2540,10 @@ function frame(now) {
       burstMesh.setMatrixAt(i, dummy.matrix);
     }
     burstMesh.instanceMatrix.needsUpdate = true;
-    if (burstTimer === 0) burstMesh.count = 0;
+    if (burstTimer === 0) {
+      burstMesh.count = 0;
+      burstMesh.visible = false;
+    }
   }
 
   // Hero Multi-Layered Blooming Flower progressive unfurling (1 InstancedMesh draw call!)
