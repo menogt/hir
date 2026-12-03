@@ -230,9 +230,97 @@ function createHairLockGeo(points, rStart, rEnd, flatZ = 0.52, tubSegs = 9, radS
   return geo;
 }
 
+export const WARDROBE_OUTFITS = [
+  {
+    id: 'blush-winter',
+    name: 'Blush Winter Coat',
+    swatch: '#eab6c6',
+    coatTop: '#f3c4d3',
+    coatBot: '#d998ae',
+    coatShadow: '#c7839b',
+    furTop: '#fdf7ee',
+    furBot: '#e3d6c4',
+    scarfTop: '#fcf5e9',
+    scarfBot: '#dfd1be',
+    skirtTop: '#4c415e',
+    skirtBot: '#342c44',
+    belt: '#734555',
+    bootTop: '#5e3c30',
+    bootBot: '#3d241d'
+  },
+  {
+    id: 'snowy-sage',
+    name: 'Snowy Cream & Sage',
+    swatch: '#dce8dc',
+    coatTop: '#f6f2e8',
+    coatBot: '#dfd7c6',
+    coatShadow: '#c7bea9',
+    furTop: '#ffffff',
+    furBot: '#e5e2db',
+    scarfTop: '#a4c2a2',
+    scarfBot: '#7c9c7c',
+    skirtTop: '#4c6654',
+    skirtBot: '#354b3d',
+    belt: '#5d4a3c',
+    bootTop: '#523b2f',
+    bootBot: '#36261e'
+  },
+  {
+    id: 'pastel-hanbok',
+    name: 'Sakura Hanbok Palette',
+    swatch: '#f7d6e0',
+    coatTop: '#fff7ee',
+    coatBot: '#f1e4d4',
+    coatShadow: '#e0cfc0',
+    furTop: '#f9d8e4',
+    furBot: '#e8b3c7',
+    scarfTop: '#f4b5cb',
+    scarfBot: '#d88ea8',
+    skirtTop: '#ec9db9',
+    skirtBot: '#cf7c9b',
+    belt: '#d96f8f',
+    bootTop: '#efe4d6',
+    bootBot: '#d4c4b0'
+  },
+  {
+    id: 'lavender-dusk',
+    name: 'Lavender Cardigan',
+    swatch: '#c4b8e2',
+    coatTop: '#cdc2e8',
+    coatBot: '#a99bc9',
+    coatShadow: '#8e80b2',
+    furTop: '#f9efe6',
+    furBot: '#e4d5c8',
+    scarfTop: '#f7d8c6',
+    scarfBot: '#ddb7a4',
+    skirtTop: '#3e3954',
+    skirtBot: '#29253b',
+    belt: '#5e4c78',
+    bootTop: '#403445',
+    bootBot: '#2a222f'
+  }
+];
+
+export const WARDROBE_HEADBANDS = [
+  { id: 'sakura-pink', name: 'Sakura Pink', swatch: '#e47fa0', bandTop: '#f3a4be', bandBot: '#e47fa0', bowTop: '#fff0f6', bowBot: '#fbe0ea' },
+  { id: 'cream-pearl', name: 'Warm Cream', swatch: '#f5ebd8', bandTop: '#fffbf2', bandBot: '#e8dbc3', bowTop: '#ffffff', bowBot: '#f2e6d0' },
+  { id: 'mint-sage', name: 'Garden Sage', swatch: '#8ab896', bandTop: '#a8d1b2', bandBot: '#7ba688', bowTop: '#eaf7ec', bowBot: '#cde6d2' },
+  { id: 'golden-star', name: 'Golden Ribbon', swatch: '#ebc476', bandTop: '#f7db98', bandBot: '#dfa954', bowTop: '#fff7de', bowBot: '#f2d99d' }
+];
+
+const WARDROBE_KEY = 'hir_garden_wardrobe_v1';
+
+export function loadSavedWardrobe() {
+  try {
+    const raw = localStorage.getItem(WARDROBE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch {}
+  return { outfitId: 'blush-winter', headbandId: 'sakura-pink' };
+}
+
 /**
  * Builds a highly detailed, expressive, articulated Albion-style cozy winter-spring Girl
- * playable character using a real 11-bone THREE.SkinnedMesh + 512×512 hand-painted face mesh
+ * playable character using a real 11-bone THREE.SkinnedMesh + 1024×512 hand-painted face mesh
  * so all 100+ sculpted geometric details render in JUST 2 DRAW CALLS TOTAL!
  */
 export function buildDetailedGirlAvatar(scene) {
@@ -300,9 +388,11 @@ export function buildDetailedGirlAvatar(scene) {
   ];
 
   // ============================================================================
-  // 2. GEOMETRY PART BUILDER (vertex-colored + smoothly weighted to bones!)
+  // 2. GEOMETRY PART BUILDER (vertex-colored + smoothly weighted to bones + wardrobe slots!)
   // ============================================================================
   const parts = [];
+  const partColorSlots = []; // stores { start, count, slot, tYArr, shadeArr } for instant zero-draw-call wardrobe swaps!
+  let vertexCursor = 0;
   const tmpCol = new T.Color();
   const cTopTmp = new T.Color();
   const cBotTmp = new T.Color();
@@ -311,7 +401,10 @@ export function buildDetailedGirlAvatar(scene) {
    * Adds a BufferGeometry part into the unified SkinnedMesh with Albion vertical AO gradient
    * and flexible bone skinning (either rigid single-bone or smooth per-vertex blend!).
    */
-  function addPart(rawGeo, { color, colorTop = null, colorBot = null, bone = 2, weightFn = null, aoStrength = 0.16 }) {
+  function addPart(
+    rawGeo,
+    { color, colorTop = null, colorBot = null, bone = 2, weightFn = null, aoStrength = 0.16, slot = null }
+  ) {
     const g = rawGeo.index ? rawGeo.toNonIndexed() : rawGeo.clone();
     rawGeo.dispose();
     for (const k of Object.keys(g.attributes)) {
@@ -325,6 +418,8 @@ export function buildDetailedGirlAvatar(scene) {
     const colors = new Float32Array(count * 3);
     const skinIndices = new Uint16Array(count * 4);
     const skinWeights = new Float32Array(count * 4);
+    const tYArr = slot ? new Float32Array(count) : null;
+    const shadeArr = slot ? new Float32Array(count) : null;
 
     // Find vertical bounds for subtle painterly top-to-bottom shading
     let minY = Infinity;
@@ -356,6 +451,10 @@ export function buildDetailedGirlAvatar(scene) {
       colors[i * 3] = T.MathUtils.clamp(tmpCol.r * lightShade, 0, 1);
       colors[i * 3 + 1] = T.MathUtils.clamp(tmpCol.g * lightShade, 0, 1);
       colors[i * 3 + 2] = T.MathUtils.clamp(tmpCol.b * lightShade, 0, 1);
+      if (slot) {
+        tYArr[i] = tY;
+        shadeArr[i] = lightShade;
+      }
 
       if (weightFn) {
         const w = weightFn(px, py, pz);
@@ -372,6 +471,11 @@ export function buildDetailedGirlAvatar(scene) {
         skinWeights[i * 4] = 1.0;
       }
     }
+
+    if (slot) {
+      partColorSlots.push({ start: vertexCursor, count, slot, tYArr, shadeArr });
+    }
+    vertexCursor += count;
 
     g.setAttribute('color', new T.BufferAttribute(colors, 3));
     g.setAttribute('skinIndex', new T.Uint16BufferAttribute(skinIndices, 4));
@@ -428,19 +532,19 @@ export function buildDetailedGirlAvatar(scene) {
     // Sculpted dark leather winter boot shaft (y = 0.05 .. 0.31)
     const bootShaft = new T.CylinderGeometry(0.056, 0.048, 0.25, 12);
     bootShaft.translate(lx, 0.175, 0.005);
-    addPart(bootShaft, { colorTop: COL.bootTop, colorBot: COL.bootBot, bone: legBone });
+    addPart(bootShaft, { colorTop: COL.bootTop, colorBot: COL.bootBot, bone: legBone, slot: 'boot' });
 
     // Plush cream faux-fur boot cuff collar (y = 0.295)
     const bootCuff = new T.TorusGeometry(0.054, 0.020, 8, 14);
     bootCuff.rotateX(Math.PI / 2);
     bootCuff.translate(lx, 0.298, 0.005);
-    addPart(bootCuff, { colorTop: COL.furTop, colorBot: COL.furBot, bone: legBone });
+    addPart(bootCuff, { colorTop: COL.furTop, colorBot: COL.furBot, bone: legBone, slot: 'fur' });
 
     // Rounded boot vamp / toe box extending forward (+Z)
     const toeBox = new T.SphereGeometry(0.054, 12, 8);
     toeBox.scale(0.95, 0.72, 1.55);
     toeBox.translate(lx, 0.058, 0.052);
-    addPart(toeBox, { colorTop: COL.bootTop, colorBot: COL.bootBot, bone: legBone });
+    addPart(toeBox, { colorTop: COL.bootTop, colorBot: COL.bootBot, bone: legBone, slot: 'boot' });
 
     // Chunky Albion boot sole & heel seated cleanly at y = 0.00!
     const soleGeo = new T.BoxGeometry(0.098, 0.032, 0.185);
@@ -477,6 +581,7 @@ export function buildDetailedGirlAvatar(scene) {
   addPart(skirtGeo, {
     colorTop: COL.skirtTop,
     colorBot: COL.skirtBot,
+    slot: 'skirt',
     weightFn: (_, py) => {
       const f = T.MathUtils.smoothstep(py, 0.56, 0.76);
       return { b0: 10, w0: 1 - f * 0.6, b1: 1, w1: f * 0.6 };
@@ -508,6 +613,7 @@ export function buildDetailedGirlAvatar(scene) {
   addPart(coatGeo, {
     colorTop: COL.coatTop,
     colorBot: COL.coatBot,
+    slot: 'coat',
     weightFn: (_, py) => {
       if (py >= 0.90) {
         const up = T.MathUtils.smoothstep(py, 0.90, 1.02);
@@ -523,25 +629,25 @@ export function buildDetailedGirlAvatar(scene) {
   hemFur.rotateX(Math.PI / 2);
   hemFur.scale(1.04, 1.0, 0.84);
   hemFur.translate(0, 0.668, 0);
-  addPart(hemFur, { colorTop: COL.furTop, colorBot: COL.furBot, bone: 10 });
+  addPart(hemFur, { colorTop: COL.furTop, colorBot: COL.furBot, bone: 10, slot: 'fur' });
 
   // Vertical cream fur center coat placket contoured cleanly over chest & skirt (zero clipping!)
   const placketUpper = new T.BoxGeometry(0.056, 0.27, 0.026);
   placketUpper.rotateX(-0.08);
   placketUpper.translate(0, 1.03, 0.168);
-  addPart(placketUpper, { colorTop: COL.furTop, colorBot: COL.furBot, bone: 2 });
+  addPart(placketUpper, { colorTop: COL.furTop, colorBot: COL.furBot, bone: 2, slot: 'fur' });
 
   const placketLower = new T.BoxGeometry(0.058, 0.24, 0.026);
   placketLower.rotateX(-0.24);
   placketLower.translate(0, 0.785, 0.172);
-  addPart(placketLower, { colorTop: COL.furTop, colorBot: COL.furBot, bone: 10 });
+  addPart(placketLower, { colorTop: COL.furTop, colorBot: COL.furBot, bone: 10, slot: 'fur' });
 
   // Tailored rose-leather waist belt + gold buckle (y = 0.895)
   const belt = new T.TorusGeometry(0.152, 0.021, 8, 20);
   belt.rotateX(Math.PI / 2);
   belt.scale(1.04, 1.15, 0.90);
   belt.translate(0, 0.895, 0);
-  addPart(belt, { color: COL.belt, bone: 1 });
+  addPart(belt, { color: COL.belt, bone: 1, slot: 'belt' });
 
   const buckle = new T.BoxGeometry(0.054, 0.044, 0.026);
   buckle.translate(0, 0.895, 0.155);
@@ -567,12 +673,12 @@ export function buildDetailedGirlAvatar(scene) {
     const pocket = new T.BoxGeometry(0.072, 0.068, 0.028);
     pocket.rotateY(side * 0.45);
     pocket.translate(side * 0.148, 0.77, 0.112);
-    addPart(pocket, { color: COL.coatShadow, bone: 10 });
+    addPart(pocket, { color: COL.coatShadow, bone: 10, slot: 'coatShadow' });
 
     const flap = new T.BoxGeometry(0.078, 0.022, 0.032);
     flap.rotateY(side * 0.45);
     flap.translate(side * 0.150, 0.806, 0.116);
-    addPart(flap, { colorTop: COL.furTop, colorBot: COL.furBot, bone: 10 });
+    addPart(flap, { colorTop: COL.furTop, colorBot: COL.furBot, bone: 10, slot: 'fur' });
   }
 
   // ============================================================================
@@ -582,19 +688,19 @@ export function buildDetailedGirlAvatar(scene) {
   scarfWrap1.rotateX(Math.PI / 2);
   scarfWrap1.scale(1.06, 0.92, 0.98);
   scarfWrap1.translate(0, 1.168, 0.005);
-  addPart(scarfWrap1, { colorTop: COL.scarfTop, colorBot: COL.scarfBot, bone: 2 });
+  addPart(scarfWrap1, { colorTop: COL.scarfTop, colorBot: COL.scarfBot, bone: 2, slot: 'scarf' });
 
   const scarfWrap2 = new T.TorusGeometry(0.106, 0.036, 10, 20);
   scarfWrap2.rotateX(Math.PI / 2 + 0.08);
   scarfWrap2.scale(1.04, 0.90, 0.96);
   scarfWrap2.translate(0, 1.202, 0.008);
-  addPart(scarfWrap2, { colorTop: COL.scarfTop, colorBot: COL.scarfBot, bone: 2 });
+  addPart(scarfWrap2, { colorTop: COL.scarfTop, colorBot: COL.scarfBot, bone: 2, slot: 'scarf' });
 
   // Soft front scarf knot tucked over left collarbone
   const scarfKnot = new T.SphereGeometry(0.042, 10, 8);
   scarfKnot.scale(1.15, 0.88, 0.95);
   scarfKnot.translate(0.062, 1.155, 0.135);
-  addPart(scarfKnot, { colorTop: COL.scarfTop, colorBot: COL.scarfBot, bone: 2 });
+  addPart(scarfKnot, { colorTop: COL.scarfTop, colorBot: COL.scarfBot, bone: 2, slot: 'scarf' });
 
   // Short front scarf end resting cleanly proud over chest
   const scarfFrontEnd = createHairLockGeo(
@@ -609,7 +715,7 @@ export function buildDetailedGirlAvatar(scene) {
     6,
     6
   );
-  addPart(scarfFrontEnd, { colorTop: COL.scarfTop, colorBot: COL.scarfBot, bone: 2 });
+  addPart(scarfFrontEnd, { colorTop: COL.scarfTop, colorBot: COL.scarfBot, bone: 2, slot: 'scarf' });
 
   // Flowing back scarf tail swaying dynamically on scarfTailBone (bone 5!)
   const scarfBackTail = createHairLockGeo(
@@ -628,6 +734,7 @@ export function buildDetailedGirlAvatar(scene) {
   addPart(scarfBackTail, {
     colorTop: COL.scarfTop,
     colorBot: COL.scarfBot,
+    slot: 'scarf',
     weightFn: (_, py) => {
       const sway = T.MathUtils.smoothstep(1.15 - py, 0.02, 0.28);
       return { b0: 5, w0: sway, b1: 2, w1: 1 - sway };
@@ -645,20 +752,20 @@ export function buildDetailedGirlAvatar(scene) {
     // Rounded coat shoulder cap
     const shoulder = new T.SphereGeometry(0.056, 10, 8);
     shoulder.translate(sx, 1.125, 0);
-    addPart(shoulder, { colorTop: COL.coatTop, colorBot: COL.coatBot, bone: armBone });
+    addPart(shoulder, { colorTop: COL.coatTop, colorBot: COL.coatBot, bone: armBone, slot: 'coat' });
 
     // Slightly flared pastel-blush winter coat sleeve
     const sleeve = new T.CylinderGeometry(0.046, 0.056, 0.34, 10);
     sleeve.rotateZ(armTilt);
     sleeve.translate(sx + side * 0.026, 0.955, 0.008);
-    addPart(sleeve, { colorTop: COL.coatTop, colorBot: COL.coatBot, bone: armBone });
+    addPart(sleeve, { colorTop: COL.coatTop, colorBot: COL.coatBot, bone: armBone, slot: 'coat' });
 
     // Plush cream faux-fur wrist cuff
     const cuff = new T.TorusGeometry(0.054, 0.019, 8, 12);
     cuff.rotateX(Math.PI / 2);
     cuff.rotateZ(armTilt);
     cuff.translate(sx + side * 0.048, 0.785, 0.014);
-    addPart(cuff, { colorTop: COL.furTop, colorBot: COL.furBot, bone: armBone });
+    addPart(cuff, { colorTop: COL.furTop, colorBot: COL.furBot, bone: armBone, slot: 'fur' });
 
     // Warm peach sculpted hand + thumb
     const hand = new T.SphereGeometry(0.036, 10, 8);
@@ -817,7 +924,7 @@ export function buildDetailedGirlAvatar(scene) {
   headband.rotateZ(-Math.PI * 0.07);
   headband.rotateX(0.18);
   headband.translate(0, 1.366, 0.025);
-  addPart(headband, { colorTop: '#f3a4be', colorBot: COL.headband, bone: 3, aoStrength: 0.08 });
+  addPart(headband, { colorTop: '#f3a4be', colorBot: COL.headband, bone: 3, aoStrength: 0.08, slot: 'headband' });
 
   // Cute ribbon bow perched on the upper-left side of her headband
   for (const bSide of [-1, 1]) {
@@ -826,7 +933,7 @@ export function buildDetailedGirlAvatar(scene) {
     loop.rotateZ(bSide * (Math.PI / 2) - 0.55);
     loop.rotateX(0.18);
     loop.translate(0.112 + bSide * 0.024, 1.476 - bSide * 0.014, 0.052);
-    addPart(loop, { colorTop: '#fff0f6', colorBot: COL.bowCream, bone: 3, aoStrength: 0.06 });
+    addPart(loop, { colorTop: '#fff0f6', colorBot: COL.bowCream, bone: 3, aoStrength: 0.06, slot: 'bow' });
   }
   const bowPearl = new T.SphereGeometry(0.016, 8, 6);
   bowPearl.translate(0.112, 1.476, 0.060);
@@ -959,12 +1066,61 @@ export function buildDetailedGirlAvatar(scene) {
     skirtBone.rotation.z = -s * 0.04 * smoothSpeed;
   }
 
+  // Instant zero-draw-call live wardrobe switcher (updates SkinnedMesh vertex colors in <0.5ms!)
+  let currentWardrobe = loadSavedWardrobe();
+  function applyWardrobe(outfitId = currentWardrobe.outfitId, headbandId = currentWardrobe.headbandId, persist = true) {
+    const outfit = WARDROBE_OUTFITS.find((o) => o.id === outfitId) || WARDROBE_OUTFITS[0];
+    const hb = WARDROBE_HEADBANDS.find((h) => h.id === headbandId) || WARDROBE_HEADBANDS[0];
+    currentWardrobe = { outfitId: outfit.id, headbandId: hb.id };
+    if (persist) {
+      try {
+        localStorage.setItem(WARDROBE_KEY, JSON.stringify(currentWardrobe));
+      } catch {}
+    }
+
+    const colorAttr = mergedBodyGeo.attributes.color;
+    const slotPalettes = {
+      coat: [outfit.coatBot, outfit.coatTop],
+      coatShadow: [outfit.coatShadow, outfit.coatShadow],
+      fur: [outfit.furBot, outfit.furTop],
+      scarf: [outfit.scarfBot, outfit.scarfTop],
+      skirt: [outfit.skirtBot, outfit.skirtTop],
+      belt: [outfit.belt, outfit.belt],
+      boot: [outfit.bootBot, outfit.bootTop],
+      headband: [hb.bandBot, hb.bandTop],
+      bow: [hb.bowBot, hb.bowTop]
+    };
+
+    for (let s = 0; s < partColorSlots.length; s++) {
+      const seg = partColorSlots[s];
+      const pal = slotPalettes[seg.slot];
+      if (!pal) continue;
+      cBotTmp.set(pal[0]);
+      cTopTmp.set(pal[1]);
+      for (let i = 0; i < seg.count; i++) {
+        tmpCol.lerpColors(cBotTmp, cTopTmp, seg.tYArr[i]);
+        const sh = seg.shadeArr[i];
+        colorAttr.setXYZ(
+          seg.start + i,
+          T.MathUtils.clamp(tmpCol.r * sh, 0, 1),
+          T.MathUtils.clamp(tmpCol.g * sh, 0, 1),
+          T.MathUtils.clamp(tmpCol.b * sh, 0, 1)
+        );
+      }
+    }
+    colorAttr.needsUpdate = true;
+    return currentWardrobe;
+  }
+  applyWardrobe(currentWardrobe.outfitId, currentWardrobe.headbandId, false);
+
   return {
     player,
     body: skinnedMesh,
     wings: [],
     aura: null,
     starRing: null,
-    updateAvatar
+    updateAvatar,
+    applyWardrobe,
+    getWardrobe: () => ({ ...currentWardrobe })
   };
 }

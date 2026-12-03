@@ -106,6 +106,74 @@
     <button id="resetProgress" type="button" class="text-link-btn">Reset visited trail progress</button>
   </aside>
 
+  <!-- Living Daily Garden Drawer (Today's Letter & Stamps · Mood Jar · Style Wardrobe) -->
+  <aside id="todayDrawer" hidden aria-label="Today in the Garden">
+    <div class="panel-head">
+      <div>
+        <p class="eyebrow" id="todayDateEyebrow">✦ TODAY IN THE GARDEN</p>
+        <h2>Daily Keepsakes</h2>
+      </div>
+      <button id="closeToday" type="button" class="icon-btn" aria-label="Close Today panel">×</button>
+    </div>
+
+    <div class="today-tabs" role="tablist" aria-label="Daily garden sections">
+      <button type="button" class="today-tab active" data-tab="daily" role="tab" aria-selected="true">✉ Letter</button>
+      <button type="button" class="today-tab" data-tab="mood" role="tab" aria-selected="false">🌙 Mood Jar</button>
+      <button type="button" class="today-tab" data-tab="style" role="tab" aria-selected="false">🎀 Style</button>
+    </div>
+
+    <!-- Tab 1: Daily Hidden Envelope, Visitor & Botanical Stamp Book -->
+    <div id="todayTabDaily" class="today-pane">
+      <div id="dailyLetterCard" class="daily-card">
+        <p class="daily-card-kicker" id="dailyLetterStatus">✦ TODAY’S HIDDEN ENVELOPE</p>
+        <h3 id="dailyLetterTitle">A little note is tucked in the garden</h3>
+        <p id="dailyLetterBody" class="daily-card-body"></p>
+        <div class="daily-card-actions">
+          <button id="walkToLetterBtn" type="button" class="small-btn">Walk to today’s letter →</button>
+        </div>
+      </div>
+
+      <div class="daily-card visitor-card">
+        <p class="daily-card-kicker">✦ TODAY’S GARDEN VISITOR</p>
+        <h3 id="dailyVisitorName"></h3>
+        <p id="dailyVisitorNote" class="daily-card-body"></p>
+        <div class="daily-card-actions">
+          <button id="walkToVisitorBtn" type="button" class="small-btn">Visit today’s guest →</button>
+          <button id="feedKoiQuickBtn" type="button" class="small-btn">Feed bridge koi 🐟</button>
+        </div>
+      </div>
+
+      <div class="stamp-section">
+        <div class="stamp-head">
+          <h3>Keepsake Stamp Book</h3>
+          <span id="stampCountBadge" class="stamp-count">0 stamps</span>
+        </div>
+        <div id="stampGrid" class="stamp-grid"></div>
+      </div>
+    </div>
+
+    <!-- Tab 2: Tea House Mood Jar ("How Was Today?") -->
+    <div id="todayTabMood" class="today-pane" hidden>
+      <p class="panel-sub">How did today feel? Pick a mood and the garden will gently respond with light and music.</p>
+      <div id="moodGrid" class="mood-grid"></div>
+      <div class="mood-note-wrap">
+        <input id="moodNoteInput" type="text" maxlength="160" placeholder="Optional quiet line for yourself today…" />
+        <button id="saveMoodBtn" type="button" class="small-btn">Save to Mood Jar</button>
+      </div>
+      <p id="moodResponseBox" class="mood-response" hidden></p>
+      <div id="moodHistoryList" class="mood-history"></div>
+    </div>
+
+    <!-- Tab 3: Cozy 3D Girl Wardrobe Switcher -->
+    <div id="todayTabStyle" class="today-pane" hidden>
+      <p class="panel-sub">Change her cozy outfit or headband anytime while strolling through the garden.</p>
+      <h3 class="style-subhead">Coat &amp; Outfit</h3>
+      <div id="outfitGrid" class="wardrobe-grid"></div>
+      <h3 class="style-subhead">Headband &amp; Ribbon</h3>
+      <div id="headbandGrid" class="wardrobe-grid"></div>
+    </div>
+  </aside>
+
   <!-- Memory Codex / Journal Drawer -->
   <aside id="journal" hidden aria-label="Compact Memory Journal">
     <div class="panel-head">
@@ -190,7 +258,13 @@
     <div id="organKeyboardWrap" class="organ-keyboard-wrap" hidden>
       <div class="organ-kb-head">
         <span class="focus-label">Play the choir organ (click keys or press A–K):</span>
+        <div class="organ-songs" id="organSongBar">
+          <button type="button" class="small-btn organ-song-btn" data-song="twinkle">✦ Twinkle</button>
+          <button type="button" class="small-btn organ-song-btn" data-song="lullaby">☾ Lullaby</button>
+          <button type="button" class="small-btn organ-song-btn" data-song="breeze">✿ Breeze</button>
+        </div>
       </div>
+      <p id="organSongStatus" class="organ-song-status" hidden></p>
       <div id="organKeyboard" class="organ-keyboard" role="group" aria-label="Interactive choir organ keyboard"></div>
     </div>
 
@@ -218,6 +292,9 @@
 
   <!-- MMORPG Bottom Action Hotbar -->
   <nav id="hotbar" class="rpg-hotbar" aria-label="Garden Actions">
+    <button id="todayButton" type="button" class="hot-slot" aria-expanded="false" title="Today's Letter, Mood Jar & Wardrobe (G)">
+      <kbd>G</kbd><span class="slot-label">Today</span><span id="todayDot" class="new-dot" aria-hidden="true"></span>
+    </button>
     <button id="mapButton" type="button" class="hot-slot" aria-expanded="false" title="Open Garden Map (M)">
       <kbd>M</kbd><span class="slot-label">Map</span>
     </button>
@@ -247,7 +324,7 @@
     </button>
   </nav>
 
-  <p id="hint">WASD / Arrows to walk · Drag to look · E interact · L release wish lantern</p>
+  <p id="hint">WASD / Arrows to walk · Drag to look · E interact · G today &amp; style · F feed koi · L wish lantern</p>
 
   <div id="joystick" aria-label="Movement thumbstick"><i></i></div>
 

@@ -1167,6 +1167,7 @@ body.capturing-postcard #interact,
 body.capturing-postcard #message,
 body.capturing-postcard #map,
 body.capturing-postcard #journal,
+body.capturing-postcard #todayDrawer,
 body.capturing-postcard #joystick,
 body.capturing-postcard #rpgBanner,
 body.capturing-postcard #status {
@@ -1845,8 +1846,274 @@ body:not(.playing) #joystick {
   .env-flap,
   .env-letter,
   .env-seal,
-  .special-reveal-quote {
+  .special-reveal-quote,
+  .new-dot {
     transition: none !important;
     animation: none !important;
   }
+}
+
+/* ============================================================================
+   LIVING DAILY GARDEN: TODAY DRAWER · STAMP BOOK · MOOD JAR · WARDROBE · ORGAN SONGS
+   ============================================================================ */
+#todayDrawer {
+  position: fixed;
+  top: 76px;
+  right: 18px;
+  width: min(375px, calc(100vw - 36px));
+  max-height: calc(100vh - 154px);
+  overflow-y: auto;
+  padding: 20px 20px 22px;
+  border-radius: 18px;
+  border: 1px solid rgba(242, 229, 201, 0.24);
+  background: rgba(24, 28, 36, 0.82);
+  backdrop-filter: blur(18px);
+  color: #f6efe4;
+  box-shadow: 0 22px 55px rgba(10, 14, 22, 0.48);
+  z-index: 12;
+}
+
+.today-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin: 12px 0 14px;
+}
+
+.today-tab {
+  min-height: 34px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(246, 239, 228, 0.78);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.today-tab.active,
+.today-tab:hover {
+  background: rgba(241, 179, 200, 0.18);
+  border-color: rgba(241, 179, 200, 0.45);
+  color: #fff6ee;
+}
+
+.daily-card {
+  padding: 13px 14px;
+  border-radius: 13px;
+  border: 1px solid rgba(242, 229, 201, 0.18);
+  background: rgba(255, 248, 240, 0.06);
+  margin-bottom: 11px;
+}
+
+.daily-card-kicker {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: #f3c4d4;
+  margin: 0 0 4px;
+}
+
+.daily-card h3 {
+  font-size: 16px;
+  margin: 0 0 6px;
+  color: #fff8ef;
+}
+
+.daily-card-body {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: rgba(246, 239, 228, 0.86);
+  margin: 0;
+}
+
+.daily-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.stamp-section {
+  margin-top: 12px;
+}
+
+.stamp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.stamp-head h3,
+.style-subhead {
+  font-size: 12.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(245, 226, 200, 0.76);
+  margin: 10px 0 8px;
+}
+
+.stamp-count {
+  font-size: 11px;
+  color: #f5d292;
+}
+
+.stamp-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+}
+
+.stamp-chip {
+  padding: 8px 6px;
+  border-radius: 10px;
+  border: 1px dashed rgba(245, 210, 146, 0.34);
+  background: rgba(255, 246, 235, 0.05);
+  text-align: center;
+  font-size: 10.5px;
+  color: rgba(246, 239, 228, 0.86);
+}
+
+.stamp-chip strong {
+  display: block;
+  font-size: 18px;
+  margin-bottom: 2px;
+}
+
+.mood-grid,
+.wardrobe-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.mood-btn,
+.wardrobe-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: #f8f1e6;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.2s ease, background 0.2s ease;
+}
+
+.mood-btn:hover,
+.wardrobe-btn:hover,
+.mood-btn.selected,
+.wardrobe-btn.selected {
+  border-color: rgba(241, 179, 200, 0.65);
+  background: rgba(241, 179, 200, 0.18);
+  transform: translateY(-1px);
+}
+
+.wardrobe-swatch {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.72);
+  flex-shrink: 0;
+}
+
+.mood-note-wrap {
+  display: flex;
+  gap: 7px;
+  margin-bottom: 10px;
+}
+
+.mood-note-wrap input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(14, 18, 26, 0.62);
+  color: #fff8ef;
+  font-size: 12px;
+}
+
+.mood-response {
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: rgba(245, 210, 146, 0.12);
+  border: 1px solid rgba(245, 210, 146, 0.34);
+  font-size: 12px;
+  line-height: 1.5;
+  color: #fff3de;
+  margin: 0 0 10px;
+}
+
+.mood-history {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mood-history-item {
+  font-size: 11.5px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(246, 239, 228, 0.8);
+}
+
+.new-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(241, 179, 200, 0.28);
+  border: 1px solid rgba(241, 179, 200, 0.6);
+  color: #ffe8f0;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  vertical-align: middle;
+}
+
+.new-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f59bb9;
+  box-shadow: 0 0 8px rgba(245, 155, 185, 0.85);
+  margin-left: 3px;
+  animation: dotPulse 1.8s ease-in-out infinite;
+}
+
+@keyframes dotPulse {
+  0%, 100% { transform: scale(1); opacity: 0.95; }
+  50% { transform: scale(1.25); opacity: 0.55; }
+}
+
+.organ-songs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.organ-song-btn.active {
+  border-color: #f5d292;
+  background: rgba(245, 210, 146, 0.22);
+  color: #fff6df;
+}
+
+.organ-song-status {
+  margin: 6px 0 8px;
+  font-size: 11.5px;
+  color: #f8deaa;
+}
+
+.organ-key.target-hint {
+  background: linear-gradient(180deg, #fff5d6, #f5c97a) !important;
+  box-shadow: 0 0 14px rgba(245, 210, 146, 0.85) !important;
+  color: #3a2318 !important;
 }

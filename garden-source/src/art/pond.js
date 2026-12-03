@@ -208,6 +208,65 @@ export function buildReflectivePond(scene, lib) {
   }));
   rippleInst.layers.set(1);
   pondGroup.add(rippleInst);
+
+  // 4. Stylized Albion Swimming Pond Koi (6 fish in ONE InstancedMesh on Layer 1 — hidden on LOW!)
+  const koiCount = 6;
+  const koiBody = new T.SphereGeometry(0.11, 8, 6);
+  koiBody.scale(0.65, 0.55, 2.25);
+  const koiTail = new T.ConeGeometry(0.08, 0.18, 4);
+  koiTail.rotateX(-Math.PI / 2);
+  koiTail.scale(0.32, 1.0, 1.0);
+  koiTail.translate(0, 0, -0.26);
+  // Combine body + tail cleanly into 1 BufferGeometry
+  const kbNon = koiBody.toNonIndexed();
+  const ktNon = koiTail.toNonIndexed();
+  koiBody.dispose();
+  koiTail.dispose();
+  for (const g of [kbNon, ktNon]) {
+    for (const k of Object.keys(g.attributes)) {
+      if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+    }
+  }
+  const koiPos = new Float32Array(
+    kbNon.attributes.position.array.length + ktNon.attributes.position.array.length
+  );
+  koiPos.set(kbNon.attributes.position.array, 0);
+  koiPos.set(ktNon.attributes.position.array, kbNon.attributes.position.array.length);
+  const koiNorm = new Float32Array(
+    kbNon.attributes.normal.array.length + ktNon.attributes.normal.array.length
+  );
+  koiNorm.set(kbNon.attributes.normal.array, 0);
+  koiNorm.set(ktNon.attributes.normal.array, kbNon.attributes.normal.array.length);
+  kbNon.dispose();
+  ktNon.dispose();
+  const koiGeo = new T.BufferGeometry();
+  koiGeo.setAttribute('position', new T.BufferAttribute(koiPos, 3));
+  koiGeo.setAttribute('normal', new T.BufferAttribute(koiNorm, 3));
+
+  const koiMat = new T.MeshStandardMaterial({ roughness: 0.36, metalness: 0.08 });
+  const koiInst = new T.InstancedMesh(koiGeo, koiMat, koiCount);
+  const koiPalette = ['#f27a44', '#fff2df', '#eb5e48', '#f5b858', '#f48c64', '#ffe7cc'];
+  const koiFish = Array.from({ length: koiCount }, (_, i) => {
+    koiInst.setColorAt(i, new T.Color(koiPalette[i % koiPalette.length]));
+    const lobe = i % 2 === 0 ? -4.2 : 4.2;
+    return {
+      x: (i - 2.5) * 0.7,
+      z: lobe + (rng() - 0.5) * 2.2,
+      homeZ: lobe,
+      ang: rng() * Math.PI * 2,
+      speed: 0.65 + rng() * 0.35,
+      orbitRx: 1.4 + rng() * 1.1,
+      orbitRz: 1.8 + rng() * 1.2,
+      phase: i * 1.15,
+      scale: 0.85 + rng() * 0.32
+    };
+  });
+  if (koiInst.instanceColor) koiInst.instanceColor.needsUpdate = true;
+  koiInst.layers.set(1);
+  pondGroup.add(koiInst);
+
+  let feedTimer = 0;
+  const feedTarget = new T.Vector2(0, 2.2);
   let nextRippleIdx = 0;
   let curTime = 0;
 
@@ -225,6 +284,7 @@ export function buildReflectivePond(scene, lib) {
       padInst.visible = !isLow;
       floatPetals.visible = !isLow;
       rippleInst.visible = !isLow;
+      koiInst.visible = !isLow;
     },
     setReflectiveEnabled(enabled) {
       this.setWaterMode(enabled ? 'high' : 'medium');
@@ -242,10 +302,22 @@ export function buildReflectivePond(scene, lib) {
       rp.z = rz;
       rp.phase = (-(curTime * rp.speed) % 1 + 1) % 1;
     },
+    feedKoi(fx = 0, fz = 2.4) {
+      // Clamp feed spot cleanly inside pond water so koi gather visibly right beside the bridge/bank
+      const clampedX = T.MathUtils.clamp(fx, -2.6, 2.6);
+      const clampedZ = Math.abs(fz) < 1.2 ? (fz >= 0 ? 1.8 : -1.8) : T.MathUtils.clamp(fz, -6.5, 6.5);
+      feedTarget.set(clampedX, clampedZ);
+      feedTimer = 9.0;
+      for (let k = 0; k < 4; k++) {
+        this.spawnRipple(clampedX + (k - 1.5) * 0.35, clampedZ + ((k % 2) - 0.5) * 0.45);
+      }
+    },
     update(dt, t) {
       curTime = t;
       rippleOverlayMat.uniforms.uTime.value = t;
       fallbackMat.uniforms.uTime.value = t;
+      if (feedTimer > 0) feedTimer = Math.max(0, feedTimer - dt);
+
       for (let i = 0; i < rippleCount; i++) {
         const rp = ripples[i];
         const life = (t * rp.speed + rp.phase) % 1;
@@ -257,6 +329,41 @@ export function buildReflectivePond(scene, lib) {
         rippleInst.setMatrixAt(i, dummy.matrix);
       }
       rippleInst.instanceMatrix.needsUpdate = true;
+
+      if (koiInst.visible) {
+        for (let i = 0; i < koiCount; i++) {
+          const k = koiFish[i];
+          let tx, tz;
+          if (feedTimer > 0) {
+            const swirlA = t * 1.9 + k.phase;
+            tx = feedTarget.x + Math.cos(swirlA) * (0.45 + (i % 3) * 0.28);
+            tz = feedTarget.y + Math.sin(swirlA) * (0.45 + (i % 3) * 0.28);
+          } else {
+            const a = t * 0.38 * k.speed + k.phase;
+            tx = Math.sin(a) * k.orbitRx;
+            tz = k.homeZ + Math.cos(a * 0.8) * k.orbitRz;
+          }
+          const dx = tx - k.x;
+          const dz = tz - k.z;
+          const stepRate = feedTimer > 0 ? 2.4 : 0.9;
+          k.x += dx * Math.min(1, dt * stepRate);
+          k.z += dz * Math.min(1, dt * stepRate);
+          if (Math.hypot(dx, dz) > 0.02) {
+            const targetAng = Math.atan2(dx, dz);
+            const diff = Math.atan2(Math.sin(targetAng - k.ang), Math.cos(targetAng - k.ang));
+            k.ang += diff * Math.min(1, dt * 4.5);
+          }
+          const swimWiggle = Math.sin(t * (feedTimer > 0 ? 11 : 6.5) + k.phase) * 0.16;
+          // Skim just above opaque mirror plane so colorful koi backs & tails read vividly over water reflections!
+          const bobY = feedTimer > 0 ? Math.sin(t * 7.5 + k.phase) * 0.012 : 0;
+          dummy.position.set(k.x, WATER_LEVEL + 0.026 + bobY, k.z);
+          dummy.rotation.set(0, k.ang + swimWiggle, 0);
+          dummy.scale.set(k.scale * 1.25, k.scale * 0.65, k.scale * 1.25);
+          dummy.updateMatrix();
+          koiInst.setMatrixAt(i, dummy.matrix);
+        }
+        koiInst.instanceMatrix.needsUpdate = true;
+      }
     }
   };
 }

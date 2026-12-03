@@ -35,6 +35,22 @@ import {
   buildPlayerOrb
 } from './src/art/landmarks.js';
 import { getEntryGreeting } from './src/art/dailyGreetings.js';
+import {
+  NEW_FEATURE_MEMORY_IDS,
+  MOOD_OPTIONS,
+  getRealTimeMoodIndex,
+  getDailySurpriseData,
+  loadDailyStamps,
+  collectTodayStamp,
+  isTodayEnvelopeCollected,
+  loadMoodHistory,
+  saveMoodEntry,
+  loadSeenNewIds,
+  markNewIdSeen,
+  buildDailyEnvelopeMesh,
+  buildDailyVisitorMesh
+} from './src/art/dailyLiving.js';
+import { WARDROBE_OUTFITS, WARDROBE_HEADBANDS } from './src/art/characterGirl.js';
 import './style.css';
 
 const $ = (id) => document.getElementById(id);
@@ -102,6 +118,7 @@ const moon = new T.Mesh(
 );
 moon.position.set(22, 26, -68);
 moon.visible = false;
+moon.layers.set(1);
 scene.add(moon);
 const moonHalo = new T.Sprite(
   new T.SpriteMaterial({
@@ -116,6 +133,7 @@ const moonHalo = new T.Sprite(
 moonHalo.position.copy(moon.position);
 moonHalo.scale.set(12, 12, 12);
 moonHalo.visible = false;
+moonHalo.layers.set(1);
 scene.add(moonHalo);
 
 const starRng = createRng(9911);
@@ -141,6 +159,7 @@ const starMat = new T.PointsMaterial({
 });
 const starField = new T.Points(starGeo, starMat);
 starField.visible = false;
+starField.layers.set(1);
 scene.add(starField);
 
 // Crisp, clear Albion-style warm-sun / cool-azure daylight lighting (zero blinding haze!)
@@ -254,13 +273,20 @@ dynamicSkipList.forEach((o) => {
 
 setEntryProgress(68, 'Lighting lanterns & garden pond…');
 
-const { player, body, wings, aura, starRing, updateAvatar } = buildPlayerOrb(scene, lib);
+const { player, body, wings, aura, starRing, updateAvatar, applyWardrobe, getWardrobe } = buildPlayerOrb(scene, lib);
 player.position.set(
   HERO_SITES.spawn.x,
   getWalkableHeight(HERO_SITES.spawn.x, HERO_SITES.spawn.z),
   HERO_SITES.spawn.z
 );
 player.rotation.y = HERO_SITES.spawn.yaw + Math.PI;
+
+// Living Daily Garden: today's hidden glowing envelope & rotating 3D garden visitor (Layer 1!)
+const dailyData = getDailySurpriseData();
+const dailyEnvelope = buildDailyEnvelopeMesh(scene, dailyData);
+const dailyVisitor = buildDailyVisitorMesh(scene, dailyData);
+let moodLightBoost = 1.0;
+let seenNewIds = loadSeenNewIds();
 const { ghost, ghostEyes, spiritShadow, baseY: ghostBaseY } = buildShySpirit(
   scene,
   lib,
@@ -554,7 +580,8 @@ const burstMesh = new T.InstancedMesh(
 burstMesh.count = 0;
 burstMesh.visible = false;
 scene.add(burstMesh);
-// Put non-reflected micro-markers & sprites on Layer 1 so Reflector focuses on hero architecture & foliage
+// Put non-reflected micro-markers & distant mountain on Layer 1 so Reflector stays strictly <= 65 draw calls
+terrainRes.mountainRidge.layers.set(1);
 terrainRes.stepInst.layers.set(1);
 terrainRes.gravelMesh.layers.set(1);
 shrinePetalInst.layers.set(1);
@@ -900,8 +927,8 @@ if ($('entryStatusTrail')) $('entryStatusTrail').textContent = entryGreeting.tra
 if ($('entryStatusSky')) $('entryStatusSky').textContent = entryGreeting.skyPill;
 if ($('entryStatusExtra')) $('entryStatusExtra').textContent = entryGreeting.extraPill;
 
-// Start in crisp soft-overcast Korean Spring Daylight matching the garden blueprint
-moodIndex = 0;
+// Start in sky mood matching her real local time of day (Clear Blue Day · Golden Afternoon · Starry Twilight)
+moodIndex = getRealTimeMoodIndex();
 {
   const initMood = MOOD_PRESETS[moodIndex];
   scene.background.copy(initMood.bg);
@@ -1168,10 +1195,11 @@ function renderMapAndJournal() {
   memContainer.innerHTML = '';
   publicMemories.forEach((m, idx) => {
     const nodeIdx = ORIGINAL_DISCOVERIES.length + idx;
+    const isNew = NEW_FEATURE_MEMORY_IDS.includes(m.id) && !foundMemories.has(m.id) && !seenNewIds.has(m.id);
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'map-item' + (foundMemories.has(m.id) ? ' visited' : '');
-    btn.innerHTML = `<span>${String(idx + 1).padStart(2, '0')} · ${m.title}</span><span class="status-dot">${foundMemories.has(m.id) ? '✿' : '○'}</span>`;
+    btn.innerHTML = `<span>${String(idx + 1).padStart(2, '0')} · ${m.title}${isNew ? '<em class="new-badge">✦ NEW</em>' : ''}</span><span class="status-dot">${foundMemories.has(m.id) ? '✿' : '○'}</span>`;
     btn.onclick = () => teleportToNode(nodeIdx);
     memContainer.appendChild(btn);
   });
@@ -1180,10 +1208,11 @@ function renderMapAndJournal() {
   jList.innerHTML = '';
   publicMemories.forEach((m, idx) => {
     const visited = foundMemories.has(m.id);
+    const isNew = NEW_FEATURE_MEMORY_IDS.includes(m.id) && !visited && !seenNewIds.has(m.id);
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'journal-item' + (visited ? ' visited' : '');
-    btn.innerHTML = `<span><strong>${m.code}</strong> · ${m.title}<br><small style="margin:2px 0 0;opacity:.7">${m.date}</small></span><span class="status-dot">${visited ? 'View →' : 'Walk to'}</span>`;
+    btn.innerHTML = `<span><strong>${m.code}</strong> · ${m.title}${isNew ? '<em class="new-badge">✦ NEW</em>' : ''}<br><small style="margin:2px 0 0;opacity:.7">${m.date}</small></span><span class="status-dot">${visited ? 'View →' : 'Walk to'}</span>`;
     btn.onclick = () => {
       $('journal').hidden = true;
       $('journalButton').setAttribute('aria-expanded', 'false');
@@ -1270,6 +1299,45 @@ const ORGAN_KEYS = [
 ];
 const organKeyButtons = new Map();
 
+// Playable Choir Organ Song Challenges (Memory 07)
+const ORGAN_SONGS = {
+  twinkle: {
+    name: 'Twinkle Starlight',
+    seq: ['KeyA', 'KeyA', 'KeyG', 'KeyG', 'KeyH', 'KeyH', 'KeyG', 'KeyF', 'KeyF', 'KeyD', 'KeyD', 'KeyS', 'KeyS', 'KeyA']
+  },
+  lullaby: {
+    name: 'Gentle Lullaby',
+    seq: ['KeyD', 'KeyD', 'KeyG', 'KeyD', 'KeyD', 'KeyG', 'KeyD', 'KeyG', 'KeyK', 'KeyJ', 'KeyH', 'KeyH', 'KeyG']
+  },
+  breeze: {
+    name: 'Spring Breeze',
+    seq: ['KeyA', 'KeyD', 'KeyG', 'KeyH', 'KeyG', 'KeyD', 'KeyF', 'KeyD', 'KeyS', 'KeyA']
+  }
+};
+let activeSongKey = null;
+let activeSongIdx = 0;
+
+function updateOrganSongHint() {
+  organKeyButtons.forEach((b) => b.classList.remove('target-hint'));
+  const statusEl = $('organSongStatus');
+  if (!activeSongKey || !ORGAN_SONGS[activeSongKey]) {
+    if (statusEl) statusEl.hidden = true;
+    return;
+  }
+  const song = ORGAN_SONGS[activeSongKey];
+  const nextCode = song.seq[activeSongIdx];
+  const nextSpec = ORGAN_KEYS.find((k) => k.key === nextCode);
+  if (nextCode && organKeyButtons.has(nextCode)) {
+    organKeyButtons.get(nextCode).classList.add('target-hint');
+  }
+  if (statusEl) {
+    statusEl.hidden = false;
+    statusEl.textContent = nextSpec
+      ? `♪ ${song.name} (${activeSongIdx}/${song.seq.length}) — tap glowing key [${nextSpec.label}]`
+      : `✿ You played ${song.name}!`;
+  }
+}
+
 function triggerOrganKey(spec) {
   playOrganNote(spec.freq, 1.25);
   const btn = organKeyButtons.get(spec.key);
@@ -1277,7 +1345,42 @@ function triggerOrganKey(spec) {
     btn.classList.add('pressed');
     setTimeout(() => btn.classList.remove('pressed'), 220);
   }
+  if (activeSongKey && ORGAN_SONGS[activeSongKey]) {
+    const song = ORGAN_SONGS[activeSongKey];
+    if (spec.key === song.seq[activeSongIdx]) {
+      activeSongIdx++;
+      if (activeSongIdx >= song.seq.length) {
+        triggerDiscoveryBurst(player.position.x, player.position.y + 0.8, player.position.z);
+        showStatusToast(`✿ Beautiful! You played "${song.name}" on the choir organ`, 3800);
+        updateOrganSongHint();
+        setTimeout(() => {
+          activeSongKey = null;
+          activeSongIdx = 0;
+          document.querySelectorAll('.organ-song-btn').forEach((b) => b.classList.remove('active'));
+          updateOrganSongHint();
+        }, 1600);
+      } else {
+        updateOrganSongHint();
+      }
+    }
+  }
 }
+
+document.querySelectorAll('.organ-song-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const id = btn.dataset.song;
+    if (activeSongKey === id) {
+      activeSongKey = null;
+      activeSongIdx = 0;
+      btn.classList.remove('active');
+    } else {
+      activeSongKey = id;
+      activeSongIdx = 0;
+      document.querySelectorAll('.organ-song-btn').forEach((b) => b.classList.toggle('active', b === btn));
+    }
+    updateOrganSongHint();
+  });
+});
 
 (function buildOrganKeyboardUI() {
   const kb = $('organKeyboard');
@@ -1579,6 +1682,9 @@ function openNodePanel(node, nodeIdx) {
     }
   }
 
+  if (NEW_FEATURE_MEMORY_IDS.includes(node.id)) {
+    seenNewIds = markNewIdSeen(node.id);
+  }
   setRingColor(nodeIdx, '#f5d292');
   triggerDiscoveryBurst(node.location.x, getTerrainHeight(node.location.x, node.location.z), node.location.z);
   saveProgress();
@@ -1594,9 +1700,251 @@ function openNodePanel(node, nodeIdx) {
   keys.clear();
 }
 
+// ============================================================================
+// LIVING DAILY GARDEN UI CONTROLLER (Today's Letter · Stamps · Mood Jar · Style · Koi)
+// ============================================================================
+let nearLivingAction = null; // 'envelope' | 'visitor' | 'koi' | null
+let selectedMoodOption = MOOD_OPTIONS[0];
+
+function openTodayDrawer(tabName = 'daily') {
+  $('todayDrawer').hidden = false;
+  $('map').hidden = true;
+  $('journal').hidden = true;
+  $('todayButton')?.setAttribute('aria-expanded', 'true');
+  $('mapButton')?.setAttribute('aria-expanded', 'false');
+  $('journalButton')?.setAttribute('aria-expanded', 'false');
+  switchTodayTab(tabName);
+  renderTodayDrawer();
+}
+
+function closeTodayDrawer() {
+  if ($('todayDrawer')) $('todayDrawer').hidden = true;
+  $('todayButton')?.setAttribute('aria-expanded', 'false');
+}
+
+function switchTodayTab(tabName) {
+  document.querySelectorAll('.today-tab').forEach((btn) => {
+    const active = btn.dataset.tab === tabName;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-selected', String(active));
+  });
+  if ($('todayTabDaily')) $('todayTabDaily').hidden = tabName !== 'daily';
+  if ($('todayTabMood')) $('todayTabMood').hidden = tabName !== 'mood';
+  if ($('todayTabStyle')) $('todayTabStyle').hidden = tabName !== 'style';
+}
+
+document.querySelectorAll('.today-tab').forEach((btn) => {
+  btn.addEventListener('click', () => switchTodayTab(btn.dataset.tab));
+});
+
+function renderTodayDrawer() {
+  if ($('todayDateEyebrow')) $('todayDateEyebrow').textContent = `✦ ${dailyData.dateNice.toUpperCase()}`;
+  const collected = isTodayEnvelopeCollected(dailyData.dateKey);
+  dailyEnvelope.collected = collected;
+  if ($('todayDot')) $('todayDot').hidden = collected;
+
+  if ($('dailyLetterStatus')) {
+    $('dailyLetterStatus').textContent = collected
+      ? `✦ TODAY’S LETTER COLLECTED · ${dailyData.stamp.icon} ${dailyData.stamp.name}`
+      : '✦ TODAY’S HIDDEN ENVELOPE';
+  }
+  if ($('dailyLetterTitle')) {
+    $('dailyLetterTitle').textContent = collected
+      ? dailyData.letter.title
+      : 'A glowing letter is waiting in the garden';
+  }
+  if ($('dailyLetterBody')) {
+    $('dailyLetterBody').textContent = collected
+      ? dailyData.letter.body
+      : `Clue: look ${dailyData.spot.label} to collect today’s note and botanical stamp.`;
+  }
+  if ($('walkToLetterBtn')) {
+    $('walkToLetterBtn').textContent = collected ? 'Revisit today’s spot →' : 'Walk to today’s letter →';
+  }
+
+  if ($('dailyVisitorName')) $('dailyVisitorName').textContent = dailyData.visitor.name;
+  if ($('dailyVisitorNote')) $('dailyVisitorNote').textContent = dailyData.visitor.note;
+
+  // Render Keepsake Stamp Book
+  const stamps = loadDailyStamps();
+  if ($('stampCountBadge')) {
+    $('stampCountBadge').textContent = `${stamps.length} ${stamps.length === 1 ? 'stamp' : 'stamps'}`;
+  }
+  const sGrid = $('stampGrid');
+  if (sGrid) {
+    sGrid.innerHTML = '';
+    if (!stamps.length) {
+      sGrid.innerHTML = '<p class="panel-sub" style="grid-column:1/-1;margin:2px 0">Find today’s glowing envelope to press your first botanical stamp.</p>';
+    } else {
+      stamps.slice(0, 12).forEach((st) => {
+        const chip = document.createElement('div');
+        chip.className = 'stamp-chip';
+        chip.title = `${st.title} (${st.dateNice})`;
+        chip.innerHTML = `<strong>${st.icon}</strong><span>${st.dateKey.slice(5)}</span>`;
+        sGrid.appendChild(chip);
+      });
+    }
+  }
+
+  // Render Mood Jar options & history
+  const mGrid = $('moodGrid');
+  if (mGrid) {
+    mGrid.innerHTML = '';
+    MOOD_OPTIONS.forEach((opt) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'mood-btn' + (selectedMoodOption.id === opt.id ? ' selected' : '');
+      b.innerHTML = `<span>${opt.icon}</span><span>${opt.label}</span>`;
+      b.onclick = () => {
+        selectedMoodOption = opt;
+        applyMoodReaction(opt, false);
+        renderTodayDrawer();
+      };
+      mGrid.appendChild(b);
+    });
+  }
+  const mHist = $('moodHistoryList');
+  if (mHist) {
+    const entries = loadMoodHistory();
+    mHist.innerHTML = entries.length
+      ? entries
+          .slice(0, 5)
+          .map((e) => `<div class="mood-history-item"><strong>${e.icon} ${e.dateNice}</strong> · ${e.label}${e.note ? `<br><span style="opacity:.82">“${e.note}”</span>` : ''}</div>`)
+          .join('')
+      : '';
+  }
+
+  // Render Cozy Girl Wardrobe Swatches
+  const curW = getWardrobe ? getWardrobe() : { outfitId: 'blush-winter', headbandId: 'sakura-pink' };
+  const oGrid = $('outfitGrid');
+  if (oGrid) {
+    oGrid.innerHTML = '';
+    WARDROBE_OUTFITS.forEach((o) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'wardrobe-btn' + (curW.outfitId === o.id ? ' selected' : '');
+      b.innerHTML = `<span class="wardrobe-swatch" style="background:${o.swatch}"></span><span>${o.name}</span>`;
+      b.onclick = () => {
+        applyWardrobe?.(o.id, curW.headbandId, true);
+        chime([440, 554.37, 659.25]);
+        showStatusToast(`🎀 Outfit changed: ${o.name}`, 2400);
+        renderTodayDrawer();
+      };
+      oGrid.appendChild(b);
+    });
+  }
+  const hGrid = $('headbandGrid');
+  if (hGrid) {
+    hGrid.innerHTML = '';
+    WARDROBE_HEADBANDS.forEach((h) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'wardrobe-btn' + (curW.headbandId === h.id ? ' selected' : '');
+      b.innerHTML = `<span class="wardrobe-swatch" style="background:${h.swatch}"></span><span>${h.name}</span>`;
+      b.onclick = () => {
+        applyWardrobe?.(curW.outfitId, h.id, true);
+        chime([523.25, 659.25]);
+        showStatusToast(`🎀 Headband changed: ${h.name}`, 2400);
+        renderTodayDrawer();
+      };
+      hGrid.appendChild(b);
+    });
+  }
+}
+
+function applyMoodReaction(opt, withToast = true) {
+  moodLightBoost = opt.lightBoost;
+  if ($('moodResponseBox')) {
+    $('moodResponseBox').textContent = `${opt.icon} ${opt.response}`;
+    $('moodResponseBox').hidden = false;
+  }
+  chime(opt.chime);
+  if (opt.id === 'happy') {
+    triggerDiscoveryBurst(player.position.x, player.position.y + 0.9, player.position.z);
+    pond.feedKoi(0, 2.2);
+  }
+  if (withToast) {
+    showStatusToast(`${opt.icon} Saved to Mood Jar — the garden softened for you`, 3400);
+  }
+}
+
+function collectDailyEnvelopeNow() {
+  const { isNew } = collectTodayStamp(dailyData);
+  dailyEnvelope.collected = true;
+  triggerDiscoveryBurst(dailyEnvelope.x, dailyEnvelope.baseY, dailyEnvelope.z);
+  chime([523.25, 659.25, 783.99, 1046.5]);
+  if (isNew) {
+    showRpgBanner(`DAILY STAMP · ${dailyData.stamp.icon} ${dailyData.stamp.name.toUpperCase()}`, dailyData.letter.title);
+  }
+  openTodayDrawer('daily');
+}
+
+function triggerFeedKoi() {
+  pond.feedKoi(player.position.x, player.position.z);
+  chime([392.0, 523.25, 659.25]);
+  showStatusToast('🐟 The pond koi gather beneath the ripples…', 3200);
+}
+
+$('todayButton')?.addEventListener('click', () => {
+  if ($('todayDrawer')?.hidden) openTodayDrawer('daily');
+  else closeTodayDrawer();
+});
+$('closeToday')?.addEventListener('click', closeTodayDrawer);
+
+$('walkToLetterBtn')?.addEventListener('click', () => {
+  closeTodayDrawer();
+  const tx = dailyEnvelope.x;
+  const tz = dailyEnvelope.z + 1.35;
+  player.position.set(tx, getWalkableHeight(tx, tz), tz);
+  yaw = 0;
+  showStatusToast(`✉ Today’s letter is right in front of you — press E to open`, 3600);
+});
+
+$('walkToVisitorBtn')?.addEventListener('click', () => {
+  closeTodayDrawer();
+  const tx = dailyVisitor.x;
+  const tz = dailyVisitor.z + 1.45;
+  player.position.set(tx, getWalkableHeight(tx, tz), tz);
+  yaw = 0;
+  showStatusToast(`✿ ${dailyVisitor.visitor.name} is resting right ahead`, 3400);
+});
+
+$('feedKoiQuickBtn')?.addEventListener('click', () => {
+  closeTodayDrawer();
+  player.position.set(0, getWalkableHeight(0, 0), 0);
+  yaw = Math.PI;
+  triggerFeedKoi();
+});
+
+$('saveMoodBtn')?.addEventListener('click', () => {
+  const noteText = $('moodNoteInput')?.value || '';
+  saveMoodEntry(selectedMoodOption, noteText);
+  if ($('moodNoteInput')) $('moodNoteInput').value = '';
+  applyMoodReaction(selectedMoodOption, true);
+  renderTodayDrawer();
+});
+
+renderTodayDrawer();
+
 function interact() {
-  if (nearest < 0 || !$('message').hidden || $('note').open) return;
-  openNodePanel(allInteractiveNodes[nearest], nearest);
+  if (!$('message').hidden || $('note').open) return;
+  if (nearLivingAction === 'envelope') {
+    collectDailyEnvelopeNow();
+    return;
+  }
+  if (nearLivingAction === 'visitor') {
+    triggerDiscoveryBurst(dailyVisitor.x, getTerrainHeight(dailyVisitor.x, dailyVisitor.z) + 0.5, dailyVisitor.z);
+    chime([523.25, 659.25, 783.99]);
+    showStatusToast(`✿ ${dailyVisitor.visitor.name}: ${dailyVisitor.visitor.note}`, 4600);
+    return;
+  }
+  if (nearest >= 0) {
+    openNodePanel(allInteractiveNodes[nearest], nearest);
+    return;
+  }
+  if (nearLivingAction === 'koi') {
+    triggerFeedKoi();
+  }
 }
 
 $('photoInput').onchange = (e) => {
@@ -1753,6 +2101,10 @@ let drag = null;
 let last = performance.now();
 
 addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
+    if (e.code === 'Escape') closeTodayDrawer();
+    return;
+  }
   if (e.target.tagName === 'BUTTON' && [' ', 'Enter'].includes(e.key)) return;
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
 
@@ -1778,9 +2130,12 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Escape') {
     stopTour();
     closeMessage();
+    closeTodayDrawer();
     $('map').hidden = true;
     $('journal').hidden = true;
   }
+  if (e.code === 'KeyG' && !e.repeat && started) $('todayButton')?.click();
+  if (e.code === 'KeyF' && !e.repeat && started) triggerFeedKoi();
   if (e.code === 'KeyM' && !e.repeat) $('mapButton').click();
   if (e.code === 'KeyJ' && !e.repeat) $('journalButton').click();
   if (e.code === 'KeyT' && !e.repeat && started) toggleTour();
@@ -1797,10 +2152,11 @@ const raycaster = new T.Raycaster();
 const tapNdc = new T.Vector2();
 
 renderer.domElement.addEventListener('pointerdown', (e) => {
-  // Click/tap outside open Map or Journal drawer dismisses it
-  if (!$('map').hidden || !$('journal').hidden) {
+  // Click/tap outside open Map, Journal, or Today drawer dismisses it
+  if (!$('map').hidden || !$('journal').hidden || !$('todayDrawer')?.hidden) {
     $('map').hidden = true;
     $('journal').hidden = true;
+    closeTodayDrawer();
     $('mapButton').setAttribute('aria-expanded', 'false');
     $('journalButton').setAttribute('aria-expanded', 'false');
     return;
@@ -2078,6 +2434,8 @@ function frame(now) {
   windUniforms.uTime.value = t;
   windUniforms.uWindAmp.value = reduced ? 0 : 1.0;
   snowfall.update(t);
+  dailyEnvelope.update(t, reduced);
+  dailyVisitor.update(t, reduced);
   glowPointsMat.uniforms.uTime.value = t;
 
   let movedWhileWalking = false;
@@ -2192,15 +2550,16 @@ function frame(now) {
   hemi.groundColor.lerp(targetMood.hemiGround, moodLerp);
   hemi.intensity = T.MathUtils.lerp(hemi.intensity, targetMood.hemiInt, moodLerp);
   starMat.opacity = T.MathUtils.lerp(starMat.opacity, targetMood.starOp, moodLerp);
-  starField.visible = starMat.opacity > 0.02;
+  starField.visible = QUALITY_LEVELS[qualityIndex] !== 'low' && starMat.opacity > 0.02;
   moon.material.opacity = T.MathUtils.lerp(moon.material.opacity, targetMood.moonOp, moodLerp);
   moon.visible = moon.material.opacity > 0.02;
   moonHalo.material.opacity = T.MathUtils.lerp(moonHalo.material.opacity, targetMood.moonOp, moodLerp);
-  moonHalo.visible = moonHalo.material.opacity > 0.02;
-  curMoodLightScale = T.MathUtils.lerp(curMoodLightScale, targetMood.lightScale, moodLerp);
+  moonHalo.visible = QUALITY_LEVELS[qualityIndex] !== 'low' && moonHalo.material.opacity > 0.02;
+  curMoodLightScale = T.MathUtils.lerp(curMoodLightScale, targetMood.lightScale * moodLightBoost, moodLerp);
 
-  // Nearest interactive station
+  // Nearest interactive station + Living Daily Envelope / Visitor / Bridge Koi feeding
   nearest = -1;
+  nearLivingAction = null;
   let minDist = 3.6;
   allInteractiveNodes.forEach((node, idx) => {
     const radius = node.interactionRadius || 3.2;
@@ -2211,11 +2570,27 @@ function frame(now) {
     }
   });
 
-  $('interact').hidden = !started || nearest < 0 || !$('message').hidden || $('note').open;
-  if (nearest >= 0) {
+  const dEnv = Math.hypot(dailyEnvelope.x - player.position.x, dailyEnvelope.z - player.position.z);
+  const dVis = Math.hypot(dailyVisitor.x - player.position.x, dailyVisitor.z - player.position.z);
+  const dPondKoi = pondSignedDistance(player.position.x, player.position.z);
+  if (dEnv < 2.25) nearLivingAction = 'envelope';
+  else if (dVis < 2.15) nearLivingAction = 'visitor';
+  else if (nearest < 0 && dPondKoi < 2.1) nearLivingAction = 'koi';
+
+  const hasPrompt = nearest >= 0 || nearLivingAction !== null;
+  $('interact').hidden = !started || !hasPrompt || !$('message').hidden || $('note').open;
+  if (nearLivingAction === 'envelope') {
+    $('interact').textContent = `Open today’s letter${mobile ? '' : ' · E'}`;
+    $('place').textContent = 'DAILY SECRET ENVELOPE';
+  } else if (nearLivingAction === 'visitor') {
+    $('interact').textContent = `Say hi to ${dailyVisitor.visitor.name}${mobile ? '' : ' · E'}`;
+    $('place').textContent = dailyVisitor.visitor.name.toUpperCase();
+  } else if (nearest >= 0) {
     const node = allInteractiveNodes[nearest];
     $('interact').textContent = `${node.interactLabel}${mobile ? '' : ' · E'}`;
     $('place').textContent = node.type === 'memory' ? `${node.code} · ${node.title.toUpperCase()}` : node.name;
+  } else if (nearLivingAction === 'koi') {
+    $('interact').textContent = `Feed the pond koi${mobile ? '' : ' · E'}`;
   }
 
   // Guiding firefly hovering over the next unvisited memory + gentle ground ring pulse
