@@ -6,6 +6,7 @@ import {
   PATH_CURVES,
   PATH_HALF_WIDTH,
   FOREGROUND_STEPPING_STONES,
+  HERO_SITES,
   KEEP_OUT_ZONES,
   pondSignedDistance,
   pathCorridorSignedDistance,
@@ -122,80 +123,139 @@ function createSteppingStoneGeometry(rng) {
 }
 
 /**
- * Organic weathered Korean granite boulder geometry with flattened base & mossy shelf.
+ * Chiseled, faceted Albion Online style weathered granite boulder geometry
+ * with crisp planar bevel cuts, flat face normals, and baked vertical AO/sunlit vertex colors.
  */
-function createMossyBoulderGeometry(rng, detail = 2) {
-  const geo = new T.IcosahedronGeometry(1, detail);
-  const pos = geo.attributes.position;
+function createMossyBoulderGeometry(rng) {
+  const baseGeo = new T.IcosahedronGeometry(1, 1);
+  const pos = baseGeo.attributes.position;
   const v = new T.Vector3();
   const off1 = rng() * 10;
   const off2 = rng() * 10;
+
+  // 4 angular rock-cleave planes for hand-chiseled stylized granite facets
+  const cleavePlanes = [
+    { n: new T.Vector3(0.45, 0.85, 0.25).normalize(), d: 0.62 },
+    { n: new T.Vector3(-0.62, 0.68, -0.38).normalize(), d: 0.66 },
+    { n: new T.Vector3(0.32, 0.42, -0.84).normalize(), d: 0.78 },
+    { n: new T.Vector3(-0.75, 0.25, 0.60).normalize(), d: 0.80 }
+  ];
+
   for (let i = 0; i < pos.count; i++) {
     v.fromBufferAttribute(pos, i);
-    const n =
-      Math.sin(v.x * 2.4 + off1) * Math.cos(v.y * 2.2 + off2) * 0.16 +
-      Math.sin(v.z * 3.5 - off1) * 0.09;
-    v.multiplyScalar(1 + n);
-    if (v.y < -0.22) v.y = -0.22 + (v.y + 0.22) * 0.35;
-    if (v.y > 0.52) v.y = 0.52 + (v.y - 0.52) * 0.52;
+    const angular =
+      Math.sin(v.x * 2.1 + off1) * Math.cos(v.y * 1.9 + off2) * 0.14 +
+      Math.sin(v.z * 2.8 - off1) * 0.08;
+    v.multiplyScalar(1.0 + angular);
+
+    // Flatten underside solidly into the bank
+    if (v.y < -0.22) v.y = -0.22 + (v.y + 0.22) * 0.22;
+
+    // Apply crisp planar chisel bevels
+    for (let p = 0; p < cleavePlanes.length; p++) {
+      const cp = cleavePlanes[p];
+      const proj = v.dot(cp.n);
+      if (proj > cp.d) {
+        v.addScaledVector(cp.n, -(proj - cp.d) * 0.82);
+      }
+    }
     pos.setXYZ(i, v.x, v.y, v.z);
   }
+
+  // Non-indexed flat faces so both flatShading & custom shader world-normals read crisp facets
+  const geo = baseGeo.toNonIndexed();
+  baseGeo.dispose();
   geo.computeVertexNormals();
+
+  const gPos = geo.attributes.position;
+  const gNorm = geo.attributes.normal;
+  const cols = new Float32Array(gPos.count * 3);
+  const cBaseAO = new T.Color('#3c4657');   // deep cool alpine-slate crevice AO at base
+  const cMidStone = new T.Color('#6a7382'); // rich hand-painted Albion highland granite midtone
+  const cSunTop = new T.Color('#9ea6b4');   // crisp sunlit chiseled top ridge highlight
+  const cMossTint = new T.Color('#4f6a4b'); // subtle spring moss kiss on lower ledges
+  const tmp = new T.Color();
+
+  for (let i = 0; i < gPos.count; i++) {
+    const py = gPos.getY(i);
+    const ny = gNorm.getY(i);
+    const hNorm = T.MathUtils.clamp((py + 0.25) / 0.92, 0, 1);
+    const upFacet = T.MathUtils.clamp(ny * 0.5 + 0.5, 0, 1);
+    const shadeT = T.MathUtils.clamp(hNorm * 0.62 + upFacet * 0.38, 0, 1);
+
+    if (shadeT < 0.52) tmp.lerpColors(cBaseAO, cMidStone, shadeT / 0.52);
+    else tmp.lerpColors(cMidStone, cSunTop, (shadeT - 0.52) / 0.48);
+
+    // Subtle mossy shelf blend on upward-facing lower-mid ledges
+    if (ny > 0.45 && hNorm > 0.18 && hNorm < 0.62) {
+      tmp.lerp(cMossTint, 0.22);
+    }
+    cols[i * 3] = tmp.r;
+    cols[i * 3 + 1] = tmp.g;
+    cols[i * 3 + 2] = tmp.b;
+  }
+  geo.setAttribute('color', new T.BufferAttribute(cols, 3));
   return geo;
 }
 
 /**
- * Sculpted dark-green clipped rounded shrub cushion (matching the Korean/Japanese
- * garden azalea/boxwood cushions hugging the pond banks in the reference photo).
+ * Chunky stylized Albion Online faceted layered shrub cushion
+ * (sculpted low-poly multi-lobe foliage puffs with crisp flat planes and painted AO gradient).
  */
 function createShrubCushionGeometry(rng) {
   const parts = [];
   const lobeSpecs = [
-    { x: 0.0, y: 0.36, z: 0.0, rx: 0.96, ry: 0.56, rz: 0.86 },
-    { x: 0.44, y: 0.28, z: 0.18, rx: 0.62, ry: 0.44, rz: 0.58 },
-    { x: -0.42, y: 0.30, z: -0.14, rx: 0.66, ry: 0.46, rz: 0.60 },
-    { x: 0.12, y: 0.26, z: -0.42, rx: 0.58, ry: 0.40, rz: 0.54 },
-    { x: -0.18, y: 0.24, z: 0.40, rx: 0.55, ry: 0.38, rz: 0.52 }
+    { x: 0.0, y: 0.38, z: 0.0, rx: 0.96, ry: 0.58, rz: 0.88 },
+    { x: 0.46, y: 0.28, z: 0.20, rx: 0.62, ry: 0.44, rz: 0.58 },
+    { x: -0.44, y: 0.30, z: -0.15, rx: 0.66, ry: 0.46, rz: 0.60 },
+    { x: 0.12, y: 0.26, z: -0.44, rx: 0.58, ry: 0.40, rz: 0.54 },
+    { x: -0.20, y: 0.24, z: 0.42, rx: 0.56, ry: 0.38, rz: 0.52 }
   ];
 
-  const cBase = new T.Color('#1c2e1b');
-  const cMid = new T.Color('#2c4526');
-  const cTop = new T.Color('#425e35');
+  const cBase = new T.Color('#193428'); // deep cool spruce-teal ground AO
+  const cMid = new T.Color('#3a653b');  // rich Albion spring meadow-sage
+  const cTop = new T.Color('#6b9855');  // warm sunlit crown facet highlight
   const tmp = new T.Color();
 
   for (let l = 0; l < lobeSpecs.length; l++) {
     const s = lobeSpecs[l];
-    const g = new T.IcosahedronGeometry(1, 3);
+    // Detail 1 gives bold, hand-sculpted Albion faceted foliage silhouettes!
+    const g = new T.IcosahedronGeometry(1, 1);
     const nonIdx = g.toNonIndexed();
     g.dispose();
     const pos = nonIdx.attributes.position;
-    const cols = new Float32Array(pos.count * 3);
     const seed = l * 3.7 + rng() * 6;
     for (let i = 0; i < pos.count; i++) {
       let x = pos.getX(i);
       let y = pos.getY(i);
       let z = pos.getZ(i);
-      // Fine organic clipped-leaf cluster micro-undulation
       const bump =
         1 +
-        Math.sin(x * 11.5 + seed) * Math.cos(z * 10.8 - seed) * 0.065 +
-        Math.sin((x + z) * 18.0 + y * 14.0) * 0.032;
+        Math.sin(x * 5.2 + seed) * Math.cos(z * 4.8 - seed) * 0.085 +
+        Math.cos((x - z) * 6.5 + y * 5.0) * 0.04;
       x *= s.rx * bump;
-      y = (y < -0.15 ? -0.15 + (y + 0.15) * 0.25 : y) * s.ry * bump;
+      y = (y < -0.15 ? -0.15 + (y + 0.15) * 0.22 : y) * s.ry * bump;
       z *= s.rz * bump;
       const wy = Math.max(0.02, y + s.y);
       pos.setXYZ(i, x + s.x, wy, z + s.z);
+    }
+    nonIdx.computeVertexNormals();
 
-      const hNorm = T.MathUtils.clamp(wy / 0.88, 0, 1);
-      if (hNorm < 0.48) tmp.lerpColors(cBase, cMid, hNorm / 0.48);
-      else tmp.lerpColors(cMid, cTop, (hNorm - 0.48) / 0.52);
-      const dapple = 0.86 + ((Math.sin(x * 16 + z * 14 + y * 12) * 0.5 + 0.5) * 0.24);
-      cols[i * 3] = tmp.r * dapple;
-      cols[i * 3 + 1] = tmp.g * dapple;
-      cols[i * 3 + 2] = tmp.b * dapple;
+    const norm = nonIdx.attributes.normal;
+    const cols = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const wy = pos.getY(i);
+      const ny = norm.getY(i);
+      const hNorm = T.MathUtils.clamp(wy / 0.90, 0, 1);
+      const facetSun = T.MathUtils.clamp(ny * 0.5 + 0.5, 0, 1);
+      const t = T.MathUtils.clamp(hNorm * 0.65 + facetSun * 0.35, 0, 1);
+      if (t < 0.48) tmp.lerpColors(cBase, cMid, t / 0.48);
+      else tmp.lerpColors(cMid, cTop, (t - 0.48) / 0.52);
+      cols[i * 3] = tmp.r;
+      cols[i * 3 + 1] = tmp.g;
+      cols[i * 3 + 2] = tmp.b;
     }
     nonIdx.setAttribute('color', new T.BufferAttribute(cols, 3));
-    nonIdx.computeVertexNormals();
     parts.push(nonIdx);
   }
 
@@ -325,6 +385,22 @@ export function buildTerrainAndFoliage(scene, lib) {
       tmp.lerp(cPondBed, T.MathUtils.clamp(1 - (dPond + 0.5) / 1.25, 0, 1));
     }
 
+    // Albion painted ground contact AO underneath hero architecture & bridge abutments
+    const dTea = Math.hypot(x - HERO_SITES.teaHouse.x, z - HERO_SITES.teaHouse.z);
+    if (dTea < 4.4) {
+      tmp.multiplyScalar(1 - (1 - dTea / 4.4) * 0.34);
+    }
+    const dJeo = Math.hypot(x - HERO_SITES.jeongja.x, z - HERO_SITES.jeongja.z);
+    if (dJeo < 3.4) {
+      tmp.multiplyScalar(1 - (1 - dJeo / 3.4) * 0.32);
+    }
+    const dAbutW = Math.hypot(x + 3.85, z);
+    const dAbutE = Math.hypot(x - 3.85, z);
+    const dAbut = Math.min(dAbutW, dAbutE);
+    if (dAbut < 2.0) {
+      tmp.multiplyScalar(1 - (1 - dAbut / 2.0) * 0.26);
+    }
+
     col[i * 3] = tmp.r;
     col[i * 3 + 1] = tmp.g;
     col[i * 3 + 2] = tmp.b;
@@ -377,9 +453,9 @@ export function buildTerrainAndFoliage(scene, lib) {
   });
   scene.add(stepInst);
 
-  // 4. Low wooden post-and-rope pond edge borders (batched into 2 draw calls: timber posts + hemp rope)
+  // 4. Chunky wooden post-and-rope pond edge borders (batched into 2 draw calls: timber posts + hemp rope)
   const ropeGroup = new T.Group();
-  const postGeo = new T.CylinderGeometry(0.052, 0.062, 0.62, 7);
+  const postGeo = new T.CylinderGeometry(0.062, 0.078, 0.64, 6);
   const ropeMat = materials.ropeMat || materials.woodMat;
   getRopeFenceRuns().forEach((run) => {
     for (let i = 0; i < run.length; i++) {
@@ -470,8 +546,9 @@ export function buildTerrainAndFoliage(scene, lib) {
     }
   }
 
-  const boulderGeo = createMossyBoulderGeometry(rng, 2);
-  const boulderInst = new T.InstancedMesh(boulderGeo, materials.stoneMat, Math.max(1, boulderData.length));
+  const boulderGeo = createMossyBoulderGeometry(rng);
+  const boulderMat = materials.boulderMat || materials.stoneMat;
+  const boulderInst = new T.InstancedMesh(boulderGeo, boulderMat, Math.max(1, boulderData.length));
   boulderInst.castShadow = false;
   boulderInst.receiveShadow = true;
   boulderData.forEach((b, i) => {
@@ -480,8 +557,9 @@ export function buildTerrainAndFoliage(scene, lib) {
     dummy.scale.set(b.sx, b.sy, b.sz);
     dummy.updateMatrix();
     boulderInst.setMatrixAt(i, dummy.matrix);
-    const shade = 0.44 + rng() * 0.22;
-    boulderInst.setColorAt(i, new T.Color(shade * 0.94, shade * 1.02, shade * 0.92));
+    // Keep neutral-bright variation so baked Albion rock facet colors & sunlit bevels pop cleanly
+    const shade = 0.80 + rng() * 0.22;
+    boulderInst.setColorAt(i, new T.Color(shade * 0.96, shade * 0.99, shade * 1.02));
   });
   boulderInst.count = boulderData.length;
   scene.add(boulderInst);

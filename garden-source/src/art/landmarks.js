@@ -2012,15 +2012,26 @@ export function buildMemoryLandmark(scene, lib, memory) {
       // Softly glowing golden pathway lantern (gradually illuminates when Memory 12 is opened!)
       const lx = -0.48;
       const lz = -0.10;
-      const lBase = new T.Mesh(new T.CylinderGeometry(0.24, 0.30, 0.14, 8), duskSlateMat);
-      lBase.position.set(lx, 0.10, lz);
+      const lBase = new T.Mesh(new T.CylinderGeometry(0.26, 0.36, 0.18, 8), duskSlateMat);
+      lBase.position.set(lx, 0.11, lz);
+      lBase.castShadow = lBase.receiveShadow = true;
       g.add(lBase);
-      const lPost = new T.Mesh(new T.BoxGeometry(0.11, 0.68, 0.11), materials.woodDarkMat);
+      const lPost = new T.Mesh(new T.BoxGeometry(0.14, 0.68, 0.14), materials.woodDarkMat);
       lPost.position.set(lx, 0.50, lz);
       lPost.castShadow = true;
       g.add(lPost);
-      const lShelf = new T.Mesh(new T.BoxGeometry(0.36, 0.05, 0.36), materials.woodMat);
-      lShelf.position.set(lx, 0.86, lz);
+      // 4 Albion-style 45° diagonal timber knee-braces supporting the lantern shelf
+      for (let b = 0; b < 4; b++) {
+        const ang = (b / 4) * Math.PI * 2;
+        const br = new T.Mesh(new T.BoxGeometry(0.055, 0.22, 0.055), materials.woodDarkMat);
+        br.position.set(lx + Math.cos(ang) * 0.11, 0.77, lz + Math.sin(ang) * 0.11);
+        br.rotation.z = -Math.cos(ang) * 0.72;
+        br.rotation.x = Math.sin(ang) * 0.72;
+        g.add(br);
+      }
+      const lShelf = new T.Mesh(new T.BoxGeometry(0.42, 0.065, 0.42), materials.woodMat);
+      lShelf.position.set(lx, 0.87, lz);
+      lShelf.castShadow = true;
       g.add(lShelf);
 
       // Dynamic golden lantern core (kept unbatched so opening Memory 12 gradually brightens it!)
@@ -2030,21 +2041,25 @@ export function buildMemoryLandmark(scene, lib, memory) {
         emissiveIntensity: 0.48,
         roughness: 0.42
       });
-      const duskCore = new T.Mesh(new T.BoxGeometry(0.24, 0.32, 0.24), duskCoreMat);
-      duskCore.position.set(lx, 1.05, lz);
+      const duskCore = new T.Mesh(new T.BoxGeometry(0.25, 0.34, 0.25), duskCoreMat);
+      duskCore.position.set(lx, 1.07, lz);
       g.add(duskCore);
 
-      for (const sx of [-0.13, 0.13]) {
-        for (const sz of [-0.13, 0.13]) {
-          const bar = new T.Mesh(new T.BoxGeometry(0.025, 0.34, 0.025), materials.woodDarkMat);
-          bar.position.set(lx + sx, 1.05, lz + sz);
+      for (const sx of [-0.14, 0.14]) {
+        for (const sz of [-0.14, 0.14]) {
+          const bar = new T.Mesh(new T.BoxGeometry(0.036, 0.36, 0.036), materials.woodDarkMat);
+          bar.position.set(lx + sx, 1.07, lz + sz);
           g.add(bar);
         }
       }
-      const lCap = new T.Mesh(new T.ConeGeometry(0.32, 0.18, 4), materials.roofTileMat);
-      lCap.position.set(lx, 1.30, lz);
+      const lCap = new T.Mesh(new T.ConeGeometry(0.39, 0.22, 4), materials.roofTileMat);
+      lCap.position.set(lx, 1.34, lz);
       lCap.rotation.y = Math.PI / 4;
+      lCap.castShadow = true;
       g.add(lCap);
+      const lFinial = new T.Mesh(new T.OctahedronGeometry(0.05, 0), materials.brassMat);
+      lFinial.position.set(lx, 1.47, lz);
+      g.add(lFinial);
 
       // Muted lavender accent petals beside the base
       for (let i = 0; i < 6; i++) {
@@ -2079,53 +2094,112 @@ export function buildMemoryLandmark(scene, lib, memory) {
       const envPinkMat = new T.MeshStandardMaterial({ color: '#f5b8cc', roughness: 0.52 });
       const sealMat = new T.MeshStandardMaterial({ color: '#d87696', roughness: 0.45 });
 
-      // Little Storybook Cottage (rear-left of clearing)
+      // Little Albion-Style Half-Timbered Storybook Cottage (rear-left of clearing)
       const cx = -0.22;
       const cz = -0.28;
-      const walls = new T.Mesh(new T.BoxGeometry(1.12, 0.78, 0.88), creamWallMat);
-      walls.position.set(cx, 0.44, cz);
+
+      // Chunky battered cut-stone foundation base & sill beneath the cream plaster walls
+      const stoneBase = new T.Mesh(new T.BoxGeometry(1.24, 0.18, 1.00), materials.stoneDarkMat);
+      stoneBase.position.set(cx, 0.12, cz);
+      stoneBase.castShadow = stoneBase.receiveShadow = true;
+      g.add(stoneBase);
+
+      const walls = new T.Mesh(new T.BoxGeometry(1.12, 0.72, 0.88), creamWallMat);
+      walls.position.set(cx, 0.54, cz);
       walls.castShadow = walls.receiveShadow = true;
       g.add(walls);
 
-      // Sage-green cottage door & warm glowing cottage window
-      const door = new T.Mesh(new T.BoxGeometry(0.24, 0.46, 0.04), sageMat);
-      door.position.set(cx - 0.16, 0.28, cz + 0.445);
-      g.add(door);
-      const winFrame = new T.Mesh(new T.BoxGeometry(0.28, 0.24, 0.04), peachTrimMat);
-      winFrame.position.set(cx + 0.24, 0.48, cz + 0.445);
-      g.add(winFrame);
-      const winGlass = new T.Mesh(new T.BoxGeometry(0.22, 0.18, 0.045), materials.shojiMat);
-      winGlass.position.set(cx + 0.24, 0.48, cz + 0.448);
-      g.add(winGlass);
+      // Bold Albion half-timbering: 4 corner posts, eaves tie-plate, waist belt, and diagonal corner braces
+      for (const sx of [-0.55, 0.55]) {
+        for (const sz of [-0.43, 0.43]) {
+          const post = new T.Mesh(new T.BoxGeometry(0.085, 0.76, 0.085), materials.woodDarkMat);
+          post.position.set(cx + sx, 0.54, cz + sz);
+          post.castShadow = true;
+          g.add(post);
+        }
+      }
+      const topPlate = new T.Mesh(new T.BoxGeometry(1.22, 0.085, 0.98), materials.woodDarkMat);
+      topPlate.position.set(cx, 0.90, cz);
+      g.add(topPlate);
+      const midBelt = new T.Mesh(new T.BoxGeometry(1.16, 0.055, 0.92), materials.woodDarkMat);
+      midBelt.position.set(cx, 0.54, cz);
+      g.add(midBelt);
+      // Front diagonal half-timber struts
+      for (const sx of [-0.44, 0.44]) {
+        const strut = new T.Mesh(new T.BoxGeometry(0.048, 0.34, 0.048), materials.woodDarkMat);
+        strut.position.set(cx + sx, 0.72, cz + 0.44);
+        strut.rotation.z = sx > 0 ? 0.55 : -0.55;
+        g.add(strut);
+      }
 
-      // Snow-dusted sloped cottage roof (uses roofTileMat so applySnowDusting softly frosts it!)
-      const roof = new T.Mesh(new T.ConeGeometry(0.96, 0.58, 4), materials.roofTileMat);
-      roof.position.set(cx, 1.10, cz);
+      // Framed sage-green cottage door with tiny door hood & warm glowing shuttered window
+      const doorFrame = new T.Mesh(new T.BoxGeometry(0.32, 0.52, 0.065), materials.woodDarkMat);
+      doorFrame.position.set(cx - 0.16, 0.39, cz + 0.442);
+      g.add(doorFrame);
+      const door = new T.Mesh(new T.BoxGeometry(0.24, 0.46, 0.072), sageMat);
+      door.position.set(cx - 0.16, 0.38, cz + 0.446);
+      g.add(door);
+      const doorKnob = new T.Mesh(new T.SphereGeometry(0.018, 6, 5), materials.brassMat);
+      doorKnob.position.set(cx - 0.08, 0.38, cz + 0.49);
+      g.add(doorKnob);
+
+      const winFrame = new T.Mesh(new T.BoxGeometry(0.32, 0.27, 0.065), materials.woodDarkMat);
+      winFrame.position.set(cx + 0.24, 0.56, cz + 0.442);
+      g.add(winFrame);
+      const winGlass = new T.Mesh(new T.BoxGeometry(0.23, 0.19, 0.072), materials.shojiMat);
+      winGlass.position.set(cx + 0.24, 0.56, cz + 0.448);
+      g.add(winGlass);
+      // Cute timber flowerbox sill beneath cottage window
+      const winBox = new T.Mesh(new T.BoxGeometry(0.34, 0.065, 0.09), peachTrimMat);
+      winBox.position.set(cx + 0.24, 0.41, cz + 0.475);
+      g.add(winBox);
+
+      // Chunky overhanging snow-dusted sloped cottage roof (roofTileMat applies soft frost + rim!)
+      const eavesFascia = new T.Mesh(new T.BoxGeometry(1.32, 0.06, 1.08), materials.woodDarkMat);
+      eavesFascia.position.set(cx, 0.94, cz);
+      g.add(eavesFascia);
+
+      const roof = new T.Mesh(new T.ConeGeometry(0.96, 0.62, 4), materials.roofTileMat);
+      roof.position.set(cx, 1.22, cz);
       roof.rotation.y = Math.PI / 4;
-      roof.scale.set(1.12, 1.0, 0.92);
+      roof.scale.set(1.06, 1.0, 0.90);
       roof.castShadow = roof.receiveShadow = true;
       g.add(roof);
 
-      // Tiny stone chimney with snow-dusted cap
-      const chimney = new T.Mesh(new T.BoxGeometry(0.16, 0.36, 0.16), materials.stoneDarkMat);
-      chimney.position.set(cx + 0.32, 1.18, cz - 0.16);
+      // Chunky stepped stone chimney with overhanging crown cap
+      const chimney = new T.Mesh(new T.BoxGeometry(0.20, 0.42, 0.20), materials.stoneDarkMat);
+      chimney.position.set(cx + 0.30, 1.26, cz - 0.15);
+      chimney.castShadow = true;
       g.add(chimney);
+      const chimCap = new T.Mesh(new T.BoxGeometry(0.26, 0.06, 0.26), materials.stoneMat);
+      chimCap.position.set(cx + 0.30, 1.48, cz - 0.15);
+      g.add(chimCap);
 
-      // Delicate arched garden gate opening into a new tiny curved pathway (right-front)
-      const gx = 0.62;
+      // Chunky arched sage garden gate with timber caps & inward knee-braces opening onto a new curved pathway (right-front)
+      const gx = 0.74;
       const gz = 0.34;
-      for (const sx of [-0.24, 0.24]) {
-        const post = new T.Mesh(new T.BoxGeometry(0.055, 0.64, 0.055), sageMat);
-        post.position.set(gx + sx, 0.36, gz);
+      for (const sx of [-0.25, 0.25]) {
+        const postBase = new T.Mesh(new T.BoxGeometry(0.11, 0.10, 0.11), materials.stoneDarkMat);
+        postBase.position.set(gx + sx, 0.08, gz);
+        g.add(postBase);
+        const post = new T.Mesh(new T.BoxGeometry(0.08, 0.68, 0.08), sageMat);
+        post.position.set(gx + sx, 0.40, gz);
         post.castShadow = true;
         g.add(post);
+        const cap = new T.Mesh(new T.BoxGeometry(0.115, 0.05, 0.115), materials.woodDarkMat);
+        cap.position.set(gx + sx, 0.74, gz);
+        g.add(cap);
+        const brace = new T.Mesh(new T.BoxGeometry(0.036, 0.14, 0.036), materials.woodDarkMat);
+        brace.position.set(gx + sx * 0.78, 0.66, gz);
+        brace.rotation.z = sx > 0 ? -0.72 : 0.72;
+        g.add(brace);
       }
-      const gateArch = new T.Mesh(new T.TorusGeometry(0.24, 0.028, 8, 16, Math.PI), sageMat);
-      gateArch.position.set(gx, 0.68, gz);
+      const gateArch = new T.Mesh(new T.TorusGeometry(0.25, 0.036, 8, 16, Math.PI), sageMat);
+      gateArch.position.set(gx, 0.74, gz);
       g.add(gateArch);
       // Slightly ajar wooden garden gate leaf inviting into the new pathway
-      const gateLeaf = new T.Mesh(new T.BoxGeometry(0.28, 0.44, 0.025), peachTrimMat);
-      gateLeaf.position.set(gx - 0.10, 0.28, gz + 0.12);
+      const gateLeaf = new T.Mesh(new T.BoxGeometry(0.28, 0.46, 0.035), peachTrimMat);
+      gateLeaf.position.set(gx - 0.10, 0.30, gz + 0.13);
       gateLeaf.rotation.y = 0.52;
       g.add(gateLeaf);
 
@@ -2319,16 +2393,26 @@ export function buildBlossomShrine(scene, lib, x = 0, z = -30.0) {
   shrine.position.set(x, y, z);
   scene.add(shrine);
 
-  // 1. Grand two-tier carved octagonal stone sanctuary dais + reflective amethyst water basin
-  const lowerDais = new T.Mesh(new T.CylinderGeometry(2.05, 2.28, 0.2, 8), materials.stoneDarkMat);
-  lowerDais.position.y = 0.1;
+  // 1. Grand two-tier carved octagonal Albion stone sanctuary dais + corner coping blocks + reflective amethyst basin
+  const lowerDais = new T.Mesh(new T.CylinderGeometry(2.08, 2.38, 0.24, 8), materials.stoneDarkMat);
+  lowerDais.position.y = 0.11;
   lowerDais.castShadow = lowerDais.receiveShadow = true;
   shrine.add(lowerDais);
 
-  const upperDais = new T.Mesh(new T.CylinderGeometry(1.52, 1.68, 0.24, 16), materials.stoneMat);
-  upperDais.position.y = 0.3;
+  const upperDais = new T.Mesh(new T.CylinderGeometry(1.56, 1.76, 0.26, 8), materials.stoneMat);
+  upperDais.position.y = 0.32;
   upperDais.castShadow = upperDais.receiveShadow = true;
   shrine.add(upperDais);
+
+  // 8 chunky beveled corner stone curb blocks framing the octagonal sanctuary dais
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    const block = new T.Mesh(new T.BoxGeometry(0.32, 0.18, 0.26), materials.stoneMat);
+    block.position.set(Math.cos(a) * 1.98, 0.22, Math.sin(a) * 1.98);
+    block.rotation.y = -a;
+    block.castShadow = block.receiveShadow = true;
+    shrine.add(block);
+  }
 
   // Carved stone water basin rim + luminous sacred amethyst-tinted mirror water inside
   const rimRing = new T.Mesh(new T.TorusGeometry(1.24, 0.12, 12, 32), materials.stoneMat);

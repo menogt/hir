@@ -171,11 +171,12 @@ export function buildSakuraTrees(scene, lib) {
   const colliders = [];
 
   const dummy = new T.Object3D();
-  const cPale = new T.Color('#F6D6DD');
+  const cPale = new T.Color('#FCE0E7');
   const cMid = new T.Color('#F1B3C8');
-  const cDeep = new T.Color('#D98DA9');
-  const cEverDark = new T.Color('#253924');
-  const cEverMid = new T.Color('#354f31');
+  const cDeep = new T.Color('#C97E9E');
+  const cEverDark = new T.Color('#1a332a');
+  const cEverMid = new T.Color('#30563b');
+  const cEverTip = new T.Color('#4d784c');
   const tmpColor = new T.Color();
 
   function addSakuraTree(x, z, scale = 1.0, leanX = 0, leanZ = 0) {
@@ -184,25 +185,25 @@ export function buildSakuraTrees(scene, lib) {
 
     const y = getGroundHeight(x, z) - 0.05;
     const h = (3.45 + rng() * 1.15) * scale;
-    const rBase = 0.32 * scale;
-    const rTop = 0.14 * scale;
+    const rBase = 0.38 * scale;
+    const rTop = 0.16 * scale;
 
-    // 1. Gnarled main trunk with natural leaning arch toward the pond
+    // 1. Chunky gnarled Albion stylized trunk with bold natural arch toward the pond
     const p0 = new T.Vector3(x, y, z);
     const p1 = new T.Vector3(x + leanX * 0.28 + (rng() - 0.5) * 0.22, y + h * 0.36, z + leanZ * 0.28 + (rng() - 0.5) * 0.22);
     const p2 = new T.Vector3(x + leanX * 0.68 + (rng() - 0.5) * 0.3, y + h * 0.72, z + leanZ * 0.68 + (rng() - 0.5) * 0.3);
     const p3 = new T.Vector3(x + leanX * 1.0, y + h, z + leanZ * 1.0);
-    barkGeos.push(createTaperedSplineTube([p0, p1, p2, p3], 10, 8, rBase, rTop, 0.06));
+    barkGeos.push(createTaperedSplineTube([p0, p1, p2, p3], 10, 8, rBase, rTop, 0.07));
 
-    // Flared surface roots
-    for (let r = 0; r < 3; r++) {
-      const ra = (r / 3) * Math.PI * 2 + rng() * 0.8;
+    // Bold flared Albion root buttresses gripping the earth
+    for (let r = 0; r < 4; r++) {
+      const ra = (r / 4) * Math.PI * 2 + rng() * 0.55;
       const rootPts = [
-        new T.Vector3(x + Math.cos(ra) * rBase * 0.35, y + 0.35 * scale, z + Math.sin(ra) * rBase * 0.35),
-        new T.Vector3(x + Math.cos(ra) * rBase * 1.55, y + 0.08 * scale, z + Math.sin(ra) * rBase * 1.55),
-        new T.Vector3(x + Math.cos(ra) * rBase * 2.3, y - 0.06, z + Math.sin(ra) * rBase * 2.3)
+        new T.Vector3(x + Math.cos(ra) * rBase * 0.32, y + 0.50 * scale, z + Math.sin(ra) * rBase * 0.32),
+        new T.Vector3(x + Math.cos(ra) * rBase * 1.48, y + 0.12 * scale, z + Math.sin(ra) * rBase * 1.48),
+        new T.Vector3(x + Math.cos(ra) * rBase * 2.25, y - 0.08, z + Math.sin(ra) * rBase * 2.25)
       ];
-      barkGeos.push(createTaperedSplineTube(rootPts, 4, 5, rBase * 0.42, rBase * 0.12, 0.03, p0));
+      barkGeos.push(createTaperedSplineTube(rootPts, 4, 5, rBase * 0.48, rBase * 0.14, 0.03, p0));
     }
 
     // 2. Primary spreading boughs & secondary twigs
@@ -231,13 +232,14 @@ export function buildSakuraTrees(scene, lib) {
       crownTips.push(twigEnd);
     }
 
-    // 3. Lush airy sakura blossom-cluster alpha cards crowning each bough tip
+    // 3. Lush airy sakura blossom-cluster alpha cards crowning each bough tip (first puff centered directly on tip!)
     crownTips.forEach((tip, tIdx) => {
       const puffs = tIdx === 0 ? 5 : 4;
       for (let k = 0; k < puffs; k++) {
-        const px = tip.x + (rng() - 0.5) * 1.65 * scale;
-        const py = tip.y + (rng() - 0.28) * 1.05 * scale;
-        const pz = tip.z + (rng() - 0.5) * 1.65 * scale;
+        const spread = k === 0 ? 0.18 : 1.55;
+        const px = tip.x + (rng() - 0.5) * spread * scale;
+        const py = tip.y + (k === 0 ? 0.12 : (rng() - 0.28) * 1.0) * scale;
+        const pz = tip.z + (rng() - 0.5) * spread * scale;
         const sc = (1.12 + rng() * 0.72) * scale;
         dummy.position.set(px, py, pz);
         dummy.rotation.set((rng() - 0.5) * 0.42, rng() * Math.PI * 2, (rng() - 0.5) * 0.42);
@@ -265,36 +267,53 @@ export function buildSakuraTrees(scene, lib) {
     if (!registerPlacement(x, z, rad + 0.35, 'evergreen')) return false;
 
     const y = getGroundHeight(x, z) - 0.06;
-    const h = (7.2 + rng() * 2.4) * scale;
-    const rBase = 0.25 * scale;
+    const h = (6.8 + rng() * 2.1) * scale;
+    const rBase = 0.30 * scale;
     const trunkPts = [
       new T.Vector3(x, y, z),
-      new T.Vector3(x + (rng() - 0.5) * 0.14, y + h * 0.48, z + (rng() - 0.5) * 0.14),
-      new T.Vector3(x + (rng() - 0.5) * 0.18, y + h * 0.94, z + (rng() - 0.5) * 0.18)
+      new T.Vector3(x + (rng() - 0.5) * 0.12, y + h * 0.48, z + (rng() - 0.5) * 0.12),
+      new T.Vector3(x + (rng() - 0.5) * 0.14, y + h * 0.90, z + (rng() - 0.5) * 0.14)
     ];
-    barkGeos.push(createTaperedSplineTube(trunkPts, 6, 6, rBase, rBase * 0.14, 0.03));
+    barkGeos.push(createTaperedSplineTube(trunkPts, 6, 6, rBase, rBase * 0.16, 0.04));
 
-    // Naturally tapered cypress / Korean pine spire (broad lower boughs tapering to crisp pointed crown)
-    const tiers = 9;
+    // Cohesive, overlapping Albion stylized conifer bough skirts (zero disconnected floating top dots!)
+    const tiers = 8;
     for (let t = 0; t < tiers; t++) {
       const frac = t / (tiers - 1);
-      const ty = y + h * (0.20 + frac * 0.80);
-      const taper = Math.pow(1 - frac, 1.15);
-      const tierRad = (1.85 * taper + 0.08) * scale;
-      const cards = Math.max(1, Math.round(5 * taper + 1));
+      const ty = y + h * (0.18 + frac * 0.72);
+      const taper = Math.pow(1 - frac, 0.95);
+      const tierRad = (1.68 * taper + 0.14) * scale;
+      const cards = Math.max(3, Math.round(5 * taper + 2));
       for (let c = 0; c < cards; c++) {
-        const a = (c / cards) * Math.PI * 2 + t * 1.15 + rng() * 0.4;
-        const rOff = tierRad * (0.28 + rng() * 0.38);
-        dummy.position.set(x + Math.cos(a) * rOff, ty + (rng() - 0.5) * 0.28, z + Math.sin(a) * rOff);
-        dummy.rotation.set((rng() - 0.5) * 0.22, rng() * Math.PI * 2, (rng() - 0.5) * 0.22);
-        const sc = (0.38 + taper * 1.25) * scale;
-        dummy.scale.set(sc * 1.18, sc * 0.85, sc * 1.18);
+        const a = (c / cards) * Math.PI * 2 + t * 1.15 + rng() * 0.32;
+        const rOff = tierRad * (0.20 + rng() * 0.32);
+        dummy.position.set(x + Math.cos(a) * rOff, ty + (rng() - 0.5) * 0.20, z + Math.sin(a) * rOff);
+        dummy.rotation.set((rng() - 0.5) * 0.18, rng() * Math.PI * 2, (rng() - 0.5) * 0.18);
+        const sc = (0.62 + taper * 1.18) * scale;
+        dummy.scale.set(sc * 1.24, sc * 0.94, sc * 1.24);
         dummy.updateMatrix();
         evergreenMatrices.push(dummy.matrix.clone());
 
-        tmpColor.lerpColors(cEverDark, cEverMid, 0.18 + frac * 0.62 + (rng() - 0.5) * 0.12);
+        if (frac < 0.55) tmpColor.lerpColors(cEverDark, cEverMid, frac / 0.55);
+        else tmpColor.lerpColors(cEverMid, cEverTip, (frac - 0.55) / 0.45);
+        if (frac > 0.65 && rng() < 0.25) {
+          tmpColor.lerp(new T.Color('#dce8f0'), 0.24); // subtle winter frost on upper pine boughs
+        }
         evergreenColors.push(tmpColor.clone());
       }
+    }
+
+    // Solid cohesive apex crown tuft seated directly atop the upper boughs
+    for (let k = 0; k < 2; k++) {
+      const ay = y + h * (0.91 + k * 0.065);
+      const sc = (0.86 - k * 0.26) * scale;
+      dummy.position.set(x, ay, z);
+      dummy.rotation.set(0, k * 1.2 + rng(), 0);
+      dummy.scale.set(sc * 0.96, sc * 1.12, sc * 0.96);
+      dummy.updateMatrix();
+      evergreenMatrices.push(dummy.matrix.clone());
+      tmpColor.copy(cEverTip).lerp(new T.Color('#dce8f0'), k === 1 ? 0.26 : 0.14);
+      evergreenColors.push(tmpColor.clone());
     }
 
     colliders.push({ x, z, r: rBase * 1.4 });

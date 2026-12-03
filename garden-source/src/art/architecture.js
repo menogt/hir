@@ -103,8 +103,30 @@ function createKoreanGiwaRoofGeometry(width, depth, height, overhang = 0.65, rid
 }
 
 /**
- * Slender gently arched weathered grey granite bridge resting on one central stone pier
- * at (0, 0) spanning the pond's narrow central waist (exact match to BRIDGE_CONFIG).
+ * Albion-style battered/flared tapered prism geometry (wider at base than top)
+ * for grounded cut-stone plinths, piers, and stylized timber pedestals.
+ */
+function createTaperedPrismGeometry(wTop, dTop, wBot, dBot, height) {
+  const geo = new T.BoxGeometry(1, height, 1);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const isTop = y > 0;
+    pos.setX(i, x * (isTop ? wTop : wBot));
+    pos.setZ(i, z * (isTop ? dTop : dBot));
+  }
+  const nonIdx = geo.toNonIndexed();
+  geo.dispose();
+  nonIdx.computeVertexNormals();
+  return nonIdx;
+}
+
+/**
+ * Slender gently arched weathered grey granite bridge resting on one central battered stone pier
+ * at (0, 0) spanning the pond's narrow central waist (exact match to BRIDGE_CONFIG),
+ * upgraded with chunky Albion-style carved arch voussoirs and 4 landing corner bollards.
  */
 export function buildArchedStoneBridge(scene, lib) {
   const { materials } = lib;
@@ -125,55 +147,108 @@ export function buildArchedStoneBridge(scene, lib) {
     const slope = Math.atan2(getBridgeDeckHeight(x + dx) - getBridgeDeckHeight(x - dx), dx * 2);
 
     // Main granite deck slab
-    const slab = new T.Mesh(new T.BoxGeometry(slabLen, 0.14, deckW), graniteMat);
-    slab.position.set(x, y - 0.07, BRIDGE_CONFIG.z);
+    const slab = new T.Mesh(new T.BoxGeometry(slabLen, 0.16, deckW), graniteMat);
+    slab.position.set(x, y - 0.08, BRIDGE_CONFIG.z);
     slab.rotation.z = slope;
     slab.castShadow = slab.receiveShadow = true;
     g.add(slab);
 
-    // Slender dark arched structural soffit rib underneath
-    const archRib = new T.Mesh(new T.BoxGeometry(slabLen * 1.02, 0.11, deckW * 0.88), graniteDarkMat);
-    archRib.position.set(x, y - 0.17, BRIDGE_CONFIG.z);
+    // Chunky dark arched structural soffit rib underneath
+    const archRib = new T.Mesh(new T.BoxGeometry(slabLen * 1.03, 0.14, deckW * 0.90), graniteDarkMat);
+    archRib.position.set(x, y - 0.19, BRIDGE_CONFIG.z);
     archRib.rotation.z = slope;
     archRib.castShadow = true;
     g.add(archRib);
 
-    // Low chamfered granite side curb rails (slender profile matching the photo!)
+    // Low chamfered granite side curb rails + chunky stylized cut-stone voussoir blocks along flanks
     for (const side of [-1, 1]) {
-      const curb = new T.Mesh(new T.BoxGeometry(slabLen * 1.02, 0.16, 0.11), graniteMat);
-      curb.position.set(x, y + 0.06, BRIDGE_CONFIG.z + side * (BRIDGE_CONFIG.deckHalfWidth - 0.055));
+      const curb = new T.Mesh(new T.BoxGeometry(slabLen * 1.02, 0.19, 0.14), graniteMat);
+      curb.position.set(x, y + 0.075, BRIDGE_CONFIG.z + side * (BRIDGE_CONFIG.deckHalfWidth - 0.065));
       curb.rotation.z = slope;
       curb.castShadow = curb.receiveShadow = true;
       g.add(curb);
+
+      // Alternating chunky keystone/voussoir ashlar blocks giving crisp Albion masonry silhouette
+      if (i % 2 === 0 && i > 0 && i < segs - 1) {
+        const isKeystone = i === Math.floor(segs / 2);
+        const voussoir = new T.Mesh(
+          new T.BoxGeometry(slabLen * (isKeystone ? 1.25 : 0.92), isKeystone ? 0.34 : 0.25, 0.09),
+          isKeystone ? graniteMat : graniteDarkMat
+        );
+        voussoir.position.set(
+          x,
+          y - (isKeystone ? 0.09 : 0.11),
+          BRIDGE_CONFIG.z + side * (BRIDGE_CONFIG.deckHalfWidth + 0.025)
+        );
+        voussoir.rotation.z = slope;
+        voussoir.castShadow = true;
+        g.add(voussoir);
+      }
     }
   }
 
-  // 2. Single central weathered granite stone pier resting cleanly underneath the arched soffit at (0, 0)
+  // 2. Single central battered weathered granite stone pier resting cleanly underneath the arched soffit at (0, 0)
   const crownY = getBridgeDeckHeight(0);
-  const pierTopY = crownY - 0.22;
-  const pierBotY = WATER_LEVEL - 0.65;
+  const pierTopY = crownY - 0.25;
+  const pierBotY = WATER_LEVEL - 0.68;
   const pierH = pierTopY - pierBotY;
   const pierMidY = (pierTopY + pierBotY) * 0.5;
-  const pierCol = new T.Mesh(new T.BoxGeometry(0.46, pierH, deckW * 0.80), graniteDarkMat);
+  const pierCol = new T.Mesh(
+    createTaperedPrismGeometry(0.52, deckW * 0.80, 0.80, deckW * 1.0, pierH),
+    graniteDarkMat
+  );
   pierCol.position.set(0, pierMidY, BRIDGE_CONFIG.z);
   pierCol.castShadow = pierCol.receiveShadow = true;
   g.add(pierCol);
 
-  // Pier granite capital block & submerged footing plinth (seated strictly under arch soffit)
-  const pierCap = new T.Mesh(new T.BoxGeometry(0.64, 0.12, deckW * 0.86), graniteDarkMat);
-  pierCap.position.set(0, pierTopY - 0.04, BRIDGE_CONFIG.z);
+  // Chunky beveled pier granite capital collar & submerged footing plinth (seated strictly under arch soffit)
+  const pierCap = new T.Mesh(
+    createTaperedPrismGeometry(0.76, deckW * 0.94, 0.58, deckW * 0.84, 0.15),
+    graniteMat
+  );
+  pierCap.position.set(0, pierTopY - 0.05, BRIDGE_CONFIG.z);
   g.add(pierCap);
 
-  const pierFoot = new T.Mesh(new T.BoxGeometry(0.72, 0.28, deckW * 0.96), graniteDarkMat);
-  pierFoot.position.set(0, WATER_LEVEL - 0.42, BRIDGE_CONFIG.z);
+  const pierFoot = new T.Mesh(
+    createTaperedPrismGeometry(0.86, deckW * 1.04, 1.02, deckW * 1.16, 0.30),
+    graniteDarkMat
+  );
+  pierFoot.position.set(0, WATER_LEVEL - 0.40, BRIDGE_CONFIG.z);
   g.add(pierFoot);
 
-  // 3. West & East stone abutment footings anchoring bridge cleanly into both banks
+  // 3. West & East battered stone abutment footings + 4 chunky carved granite landing corner bollards
   for (const sx of [-1, 1]) {
-    const abut = new T.Mesh(new T.BoxGeometry(0.76, 0.55, deckW + 0.24), graniteDarkMat);
-    abut.position.set(sx * BRIDGE_CONFIG.spanHalfX, BRIDGE_CONFIG.endHeight - 0.24, BRIDGE_CONFIG.z);
+    const abut = new T.Mesh(
+      createTaperedPrismGeometry(0.82, deckW + 0.30, 1.04, deckW + 0.52, 0.58),
+      graniteDarkMat
+    );
+    abut.position.set(sx * BRIDGE_CONFIG.spanHalfX, BRIDGE_CONFIG.endHeight - 0.26, BRIDGE_CONFIG.z);
     abut.receiveShadow = true;
     g.add(abut);
+
+    const bollardX = sx * (BRIDGE_CONFIG.spanHalfX - 0.16);
+    const bollardY = getBridgeDeckHeight(bollardX);
+    for (const side of [-1, 1]) {
+      const bz = BRIDGE_CONFIG.z + side * (BRIDGE_CONFIG.deckHalfWidth + 0.02);
+      const bBase = new T.Mesh(createTaperedPrismGeometry(0.28, 0.28, 0.36, 0.36, 0.14), graniteDarkMat);
+      bBase.position.set(bollardX, bollardY + 0.05, bz);
+      g.add(bBase);
+
+      const bShaft = new T.Mesh(createTaperedPrismGeometry(0.20, 0.20, 0.26, 0.26, 0.44), graniteMat);
+      bShaft.position.set(bollardX, bollardY + 0.32, bz);
+      bShaft.castShadow = bShaft.receiveShadow = true;
+      g.add(bShaft);
+
+      const bCap = new T.Mesh(createTaperedPrismGeometry(0.24, 0.24, 0.30, 0.30, 0.10), graniteDarkMat);
+      bCap.position.set(bollardX, bollardY + 0.58, bz);
+      bCap.castShadow = true;
+      g.add(bCap);
+
+      const bTip = new T.Mesh(new T.ConeGeometry(0.14, 0.10, 4), graniteMat);
+      bTip.rotation.y = Math.PI / 4;
+      bTip.position.set(bollardX, bollardY + 0.67, bz);
+      g.add(bTip);
+    }
   }
 
   batchStaticGroup(g);
@@ -183,8 +258,9 @@ export function buildArchedStoneBridge(scene, lib) {
 
 /**
  * Left Bank Hero: Traditional Lakeside Korean Tea House (Hanok Dawon).
- * Dark aged timber frame, warm ivory hanji sliding doors, raised wooden maru veranda,
- * weathered granite plinth, and curved overhanging fluted dark-grey giwa roof with muted dancheong trim.
+ * Upgraded with Albion Online chunky stylized silhouettes: battered flared stone stylobate
+ * with corner quoins, thicker tapered timber columns with 45° diagonal knee-braces,
+ * protruding eaves rafter tails, bold yongmaru ridge beam, and hanging wooden sign.
  */
 export function buildKoreanTeaHouse(scene, lib) {
   const { materials } = lib;
@@ -204,117 +280,208 @@ export function buildKoreanTeaHouse(scene, lib) {
   const sage = materials.dancheongSageMat || materials.roofTileMat;
   const vermilion = materials.dancheongVermilionMat || materials.woodMat;
 
-  // 1. Raised weathered Korean granite stylobate (gidan) hugging the lakeside slope
-  const plinth = new T.Mesh(new T.BoxGeometry(5.6, 0.68, 4.4), stoneDark);
-  plinth.position.y = 0.22;
+  // 1. Battered flared cut-stone stylobate (gidan) hugging the lakeside slope + chunky corner quoins
+  const plinth = new T.Mesh(createTaperedPrismGeometry(5.68, 4.48, 6.26, 5.06, 0.72), stoneDark);
+  plinth.position.y = 0.20;
   plinth.castShadow = plinth.receiveShadow = true;
   g.add(plinth);
 
-  const stepTrim = new T.Mesh(new T.BoxGeometry(5.85, 0.14, 4.65), stone);
-  stepTrim.position.y = 0.56;
+  const stepTrim = new T.Mesh(createTaperedPrismGeometry(5.86, 4.66, 6.02, 4.82, 0.16), stone);
+  stepTrim.position.y = 0.58;
   stepTrim.receiveShadow = true;
   g.add(stepTrim);
 
-  // Front lakeside stone steps descending toward pond edge
-  const frontStep = new T.Mesh(new T.BoxGeometry(1.65, 0.24, 0.55), stone);
-  frontStep.position.set(2.85, 0.28, 0);
-  g.add(frontStep);
+  // Carved cut-stone corner quoins framing all 4 corners of the plinth
+  for (const qx of [-2.82, 2.82]) {
+    for (const qz of [-2.22, 2.22]) {
+      const quoin = new T.Mesh(createTaperedPrismGeometry(0.46, 0.46, 0.58, 0.58, 0.62), stone);
+      quoin.position.set(qx, 0.26, qz);
+      quoin.castShadow = quoin.receiveShadow = true;
+      g.add(quoin);
+    }
+  }
 
-  // 2. Raised wooden maru veranda & balustrade rail overlooking the water
-  const veranda = new T.Mesh(new T.BoxGeometry(5.4, 0.12, 4.2), timberWarm);
-  veranda.position.y = 0.68;
+  // Two-tier carved lakeside granite steps descending toward pond edge
+  const frontStepTop = new T.Mesh(new T.BoxGeometry(1.75, 0.26, 0.62), stone);
+  frontStepTop.position.set(2.96, 0.34, 0);
+  frontStepTop.castShadow = frontStepTop.receiveShadow = true;
+  g.add(frontStepTop);
+  const frontStepBot = new T.Mesh(new T.BoxGeometry(1.96, 0.22, 0.56), stoneDark);
+  frontStepBot.position.set(3.26, 0.12, 0);
+  frontStepBot.receiveShadow = true;
+  g.add(frontStepBot);
+
+  // 2. Chunky raised wooden maru veranda + perimeter sill beams
+  const veranda = new T.Mesh(new T.BoxGeometry(5.52, 0.15, 4.32), timberWarm);
+  veranda.position.y = 0.71;
   veranda.receiveShadow = true;
   g.add(veranda);
 
-  // 3. Dark timber structural posts (corner & mid-bay columns)
+  // Low traditional wooden veranda edge rail along south & north porch flanks
+  for (const sz of [-1.96, 1.96]) {
+    const rail = new T.Mesh(new T.BoxGeometry(4.85, 0.08, 0.10), timberDark);
+    rail.position.set(0, 1.18, sz);
+    g.add(rail);
+  }
+
+  // 3. Chunky dark timber structural posts on beveled granite juchutdol pads + 45° diagonal knee-braces
   const postXs = [-2.35, -0.75, 0.85, 2.35];
   const postZs = [-1.85, 1.85];
-  const colGeo = new T.CylinderGeometry(0.105, 0.115, 2.45, 8);
-  postXs.forEach((px) => {
+  const colGeo = new T.CylinderGeometry(0.125, 0.145, 2.42, 8);
+  const padGeo = new T.CylinderGeometry(0.18, 0.23, 0.14, 8);
+  const braceGeo = new T.BoxGeometry(0.11, 0.56, 0.11);
+
+  postXs.forEach((px, idx) => {
     postZs.forEach((pz) => {
+      const fPad = new T.Mesh(padGeo, stone);
+      fPad.position.set(px, 0.83, pz);
+      g.add(fPad);
+
       const col = new T.Mesh(colGeo, timberDark);
-      col.position.set(px, 1.92, pz);
+      col.position.set(px, 1.96, pz);
       col.castShadow = col.receiveShadow = true;
       g.add(col);
+
+      // Angled 45° Albion knee-braces along X under the front/back eaves beam
+      if (idx === 0 || idx === postXs.length - 1) {
+        const dirX = idx === 0 ? 1 : -1;
+        const braceX = new T.Mesh(braceGeo, timberDark);
+        braceX.position.set(px + dirX * 0.24, 2.80, pz);
+        braceX.rotation.z = -dirX * 0.78;
+        g.add(braceX);
+
+        const dirZ = pz < 0 ? 1 : -1;
+        const braceZ = new T.Mesh(braceGeo, timberDark);
+        braceZ.position.set(px, 2.80, pz + dirZ * 0.24);
+        braceZ.rotation.x = dirZ * 0.78;
+        g.add(braceZ);
+      }
     });
   });
-  // Side center columns
+
+  // Side center columns + knee-braces
   for (const sx of [-2.35, 2.35]) {
+    const fPad = new T.Mesh(padGeo, stone);
+    fPad.position.set(sx, 0.83, 0);
+    g.add(fPad);
+
     const col = new T.Mesh(colGeo, timberDark);
-    col.position.set(sx, 1.92, 0);
+    col.position.set(sx, 1.96, 0);
     col.castShadow = true;
     g.add(col);
+
+    for (const dirZ of [-1, 1]) {
+      const brace = new T.Mesh(braceGeo, timberDark);
+      brace.position.set(sx, 2.80, dirZ * 0.24);
+      brace.rotation.x = dirZ * 0.78;
+      g.add(brace);
+    }
   }
+
+  // Asymmetric hanging wooden Tea House signboard suspended on the SE corner post (facing bridge/visitors!)
+  const signArm = new T.Mesh(new T.BoxGeometry(0.10, 0.10, 0.88), timberDark);
+  signArm.position.set(2.35, 2.58, 2.24);
+  g.add(signArm);
+  const signBracket = new T.Mesh(new T.BoxGeometry(0.08, 0.42, 0.08), timberDark);
+  signBracket.position.set(2.35, 2.40, 2.02);
+  signBracket.rotation.x = -0.78;
+  g.add(signBracket);
+  const signFrame = new T.Mesh(new T.BoxGeometry(0.07, 0.44, 0.56), timberDark);
+  signFrame.position.set(2.35, 2.26, 2.36);
+  signFrame.castShadow = true;
+  g.add(signFrame);
+  const signPlaque = new T.Mesh(new T.BoxGeometry(0.085, 0.34, 0.46), timberWarm);
+  signPlaque.position.set(2.35, 2.26, 2.36);
+  g.add(signPlaque);
 
   // 4. Warm ivory hanji sliding doors (changhoji) recessed behind the lakeside veranda
   const coreRoomW = 3.85;
   const coreRoomD = 3.1;
   const roomX = -0.35;
-  // Warm interior glow wall panels
   const frontHanji = new T.Mesh(new T.BoxGeometry(0.08, 2.05, coreRoomD - 0.12), hanji);
-  frontHanji.position.set(roomX + coreRoomW * 0.5, 1.78, 0);
+  frontHanji.position.set(roomX + coreRoomW * 0.5, 1.80, 0);
   g.add(frontHanji);
 
   const southHanji = new T.Mesh(new T.BoxGeometry(coreRoomW - 0.16, 2.05, 0.08), hanji);
-  southHanji.position.set(roomX, 1.78, coreRoomD * 0.5);
+  southHanji.position.set(roomX, 1.80, coreRoomD * 0.5);
   g.add(southHanji);
 
-  // Solid dark timber back & north walls (traditional plaster + dark timber)
-  const backWall = new T.Mesh(new T.BoxGeometry(0.14, 2.25, coreRoomD + 0.05), timberDark);
-  backWall.position.set(roomX - coreRoomW * 0.5, 1.86, 0);
+  // Solid dark timber back & north walls
+  const backWall = new T.Mesh(new T.BoxGeometry(0.16, 2.25, coreRoomD + 0.05), timberDark);
+  backWall.position.set(roomX - coreRoomW * 0.5, 1.88, 0);
   backWall.castShadow = true;
   g.add(backWall);
 
-  const northWall = new T.Mesh(new T.BoxGeometry(coreRoomW + 0.05, 2.25, 0.14), timberDark);
-  northWall.position.set(roomX, 1.86, -coreRoomD * 0.5);
+  const northWall = new T.Mesh(new T.BoxGeometry(coreRoomW + 0.05, 2.25, 0.16), timberDark);
+  northWall.position.set(roomX, 1.88, -coreRoomD * 0.5);
   northWall.castShadow = true;
   g.add(northWall);
 
-  // Sliding door timber stiles & transoms
+  // Chunkier sliding door timber stiles & horizontal transom bars
   for (let d = -1.1; d <= 1.15; d += 0.75) {
-    const stile = new T.Mesh(new T.BoxGeometry(0.11, 2.12, 0.07), timberDark);
-    stile.position.set(roomX + coreRoomW * 0.5 + 0.02, 1.78, d);
+    const stile = new T.Mesh(new T.BoxGeometry(0.13, 2.12, 0.09), timberDark);
+    stile.position.set(roomX + coreRoomW * 0.5 + 0.02, 1.80, d);
     g.add(stile);
   }
-  const topTrack = new T.Mesh(new T.BoxGeometry(0.14, 0.12, coreRoomD + 0.1), timberDark);
-  topTrack.position.set(roomX + coreRoomW * 0.5, 2.86, 0);
+  const topTrack = new T.Mesh(new T.BoxGeometry(0.16, 0.14, coreRoomD + 0.14), timberDark);
+  topTrack.position.set(roomX + coreRoomW * 0.5, 2.88, 0);
   g.add(topTrack);
 
-  // 5. Overhead timber tie beams & subtle muted dancheong eaves frieze (sage-jade + vermilion)
-  const eavesBeam = new T.Mesh(new T.BoxGeometry(5.15, 0.18, 4.05), timberDark);
+  // 5. Chunky overhead timber tie beams, exposed protruding rafter tails & subtle muted dancheong eaves frieze
+  const eavesBeam = new T.Mesh(new T.BoxGeometry(5.26, 0.22, 4.16), timberDark);
   eavesBeam.position.y = 3.08;
   g.add(eavesBeam);
 
-  const dancheongBand = new T.Mesh(new T.BoxGeometry(5.32, 0.11, 4.22), sage);
-  dancheongBand.position.y = 3.20;
+  const dancheongBand = new T.Mesh(new T.BoxGeometry(5.40, 0.12, 4.30), sage);
+  dancheongBand.position.y = 3.21;
   g.add(dancheongBand);
 
-  const vermilionTrim = new T.Mesh(new T.BoxGeometry(5.24, 0.06, 4.14), vermilion);
-  vermilionTrim.position.y = 3.01;
+  const vermilionTrim = new T.Mesh(new T.BoxGeometry(5.32, 0.07, 4.22), vermilion);
+  vermilionTrim.position.y = 3.00;
   g.add(vermilionTrim);
 
-  // 6. Steep cozy overhanging Korean paljak giwa tile roof + solid dark eaves soffit + seated ridge beam (yongmaru)
-  const roofBaseY = 3.16;
-  const roofH = 2.05;
-  const ridgeLen = 2.5;
-  const eavesSoffit = new T.Mesh(new T.BoxGeometry(6.85, 0.10, 5.55), timberDark);
+  // Protruding stylized timber rafter tails beneath the overhanging eaves (reads crisply from eye level!)
+  const rafterLongGeo = new T.BoxGeometry(0.95, 0.11, 0.12);
+  for (let rz = -2.35; rz <= 2.36; rz += 0.58) {
+    for (const sx of [-1, 1]) {
+      const r = new T.Mesh(rafterLongGeo, timberWarm);
+      r.position.set(sx * 2.95, 3.12, rz);
+      r.rotation.z = -sx * 0.16;
+      g.add(r);
+    }
+  }
+  const rafterSideGeo = new T.BoxGeometry(0.12, 0.11, 0.95);
+  for (let rx = -2.5; rx <= 2.51; rx += 0.62) {
+    for (const sz of [-1, 1]) {
+      const r = new T.Mesh(rafterSideGeo, timberWarm);
+      r.position.set(rx, 3.12, sz * 2.36);
+      r.rotation.x = sz * 0.16;
+      g.add(r);
+    }
+  }
+
+  // 6. Steep cozy overhanging Korean paljak giwa tile roof + solid dark eaves soffit + bold yongmaru ridge beam
+  const roofBaseY = 3.18;
+  const roofH = 2.12;
+  const ridgeLen = 2.56;
+  const eavesSoffit = new T.Mesh(new T.BoxGeometry(6.95, 0.12, 5.65), timberDark);
   eavesSoffit.position.y = roofBaseY - 0.02;
   eavesSoffit.castShadow = true;
   g.add(eavesSoffit);
 
-  const lowerEaveRoof = new T.Mesh(createKoreanGiwaRoofGeometry(5.5, 4.3, roofH, 0.88, ridgeLen), giwa);
+  const lowerEaveRoof = new T.Mesh(createKoreanGiwaRoofGeometry(5.55, 4.35, roofH, 0.92, ridgeLen), giwa);
   lowerEaveRoof.position.y = roofBaseY;
   lowerEaveRoof.castShadow = lowerEaveRoof.receiveShadow = true;
   g.add(lowerEaveRoof);
 
-  const upperRidge = new T.Mesh(new T.BoxGeometry(ridgeLen + 0.18, 0.24, 0.28), stoneDark);
-  upperRidge.position.y = roofBaseY + roofH + 0.04;
+  const upperRidge = new T.Mesh(createTaperedPrismGeometry(ridgeLen + 0.28, 0.34, ridgeLen + 0.16, 0.28, 0.30), stoneDark);
+  upperRidge.position.y = roofBaseY + roofH + 0.06;
   g.add(upperRidge);
 
-  // Subtle traditional Korean roof end-caps (chimi) seated flush on ridge ends
-  for (const sx of [-(ridgeLen * 0.5 + 0.04), ridgeLen * 0.5 + 0.04]) {
-    const cap = new T.Mesh(new T.BoxGeometry(0.18, 0.30, 0.30), giwa);
-    cap.position.set(sx, roofBaseY + roofH + 0.12, 0);
+  // Chunky flared Korean roof end-caps (chimi) seated flush on ridge ends
+  for (const sx of [-(ridgeLen * 0.5 + 0.08), ridgeLen * 0.5 + 0.08]) {
+    const cap = new T.Mesh(createTaperedPrismGeometry(0.28, 0.36, 0.20, 0.30, 0.40), giwa);
+    cap.position.set(sx, roofBaseY + roofH + 0.16, 0);
     g.add(cap);
   }
 
@@ -388,6 +555,8 @@ export function buildKoreanTeaHouse(scene, lib) {
 
 /**
  * Right Bank Hero: Open 4-Post Traditional Korean Rest Pavilion (Jeongja) overlooking the pond.
+ * Upgraded with battered granite stylobate, bold corner stone pedestals, chunky tapered columns
+ * with 45° diagonal timber knee-braces, exposed rafter tails, and carved wooden bench.
  */
 export function buildRightBankJeongja(scene, lib) {
   const { materials } = lib;
@@ -406,73 +575,121 @@ export function buildRightBankJeongja(scene, lib) {
   const sage = materials.dancheongSageMat || materials.roofTileMat;
   const vermilion = materials.dancheongVermilionMat || materials.woodMat;
 
-  // Stepped weathered granite plinth
-  const base = new T.Mesh(new T.BoxGeometry(3.8, 0.34, 3.8), stoneDark);
+  // Battered flared weathered granite plinth + beveled stone cap
+  const base = new T.Mesh(createTaperedPrismGeometry(3.92, 3.92, 4.44, 4.44, 0.42), stoneDark);
   base.position.y = 0.14;
   base.castShadow = base.receiveShadow = true;
   g.add(base);
 
-  const deck = new T.Mesh(new T.BoxGeometry(3.45, 0.12, 3.45), timberWarm);
-  deck.position.y = 0.37;
+  const baseCap = new T.Mesh(createTaperedPrismGeometry(3.84, 3.84, 3.98, 3.98, 0.10), stone);
+  baseCap.position.y = 0.36;
+  baseCap.receiveShadow = true;
+  g.add(baseCap);
+
+  const deck = new T.Mesh(new T.BoxGeometry(3.52, 0.14, 3.52), timberWarm);
+  deck.position.y = 0.45;
   deck.receiveShadow = true;
   g.add(deck);
 
-  // Open lakeside wooden resting bench along the east/north edges
-  const bench = new T.Mesh(new T.BoxGeometry(0.56, 0.34, 2.35), timberWarm);
-  bench.position.set(1.15, 0.58, 0);
-  bench.castShadow = true;
-  g.add(bench);
+  // Chunky lakeside wooden resting bench with carved armrests & dark timber legs
+  const benchSeat = new T.Mesh(new T.BoxGeometry(0.62, 0.10, 2.42), timberWarm);
+  benchSeat.position.set(1.12, 0.82, 0);
+  benchSeat.castShadow = benchSeat.receiveShadow = true;
+  g.add(benchSeat);
+  for (const bz of [-0.92, 0.92]) {
+    const leg = new T.Mesh(new T.BoxGeometry(0.52, 0.34, 0.16), timberDark);
+    leg.position.set(1.12, 0.62, bz);
+    leg.castShadow = true;
+    g.add(leg);
+    const arm = new T.Mesh(new T.BoxGeometry(0.58, 0.14, 0.12), timberDark);
+    arm.position.set(1.12, 0.94, bz * 1.22);
+    g.add(arm);
+  }
 
-  // 4 Open corner timber columns resting on granite foundation stones (juchutdol)
-  const colGeo = new T.CylinderGeometry(0.10, 0.115, 2.48, 8);
-  const footGeo = new T.CylinderGeometry(0.16, 0.21, 0.18, 8);
+  // 4 Chunky tapered corner timber columns on beveled granite foundation stones (juchutdol) + 8 diagonal knee-braces
+  const colGeo = new T.CylinderGeometry(0.122, 0.148, 2.46, 8);
+  const footGeo = new T.CylinderGeometry(0.20, 0.27, 0.20, 8);
+  const braceGeo = new T.BoxGeometry(0.11, 0.60, 0.11);
   const postOffset = 1.48;
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
       const foot = new T.Mesh(footGeo, stone);
-      foot.position.set(sx * postOffset, 0.48, sz * postOffset);
+      foot.position.set(sx * postOffset, 0.56, sz * postOffset);
+      foot.castShadow = true;
       g.add(foot);
 
       const col = new T.Mesh(colGeo, timberDark);
-      col.position.set(sx * postOffset, 1.72, sz * postOffset);
+      col.position.set(sx * postOffset, 1.78, sz * postOffset);
       col.castShadow = col.receiveShadow = true;
       g.add(col);
+
+      // Pair of crisp 45° Albion knee-braces supporting overhead eaves beams
+      const bX = new T.Mesh(braceGeo, timberDark);
+      bX.position.set(sx * (postOffset - 0.26), 2.70, sz * postOffset);
+      bX.rotation.z = sx * 0.78;
+      g.add(bX);
+
+      const bZ = new T.Mesh(braceGeo, timberDark);
+      bZ.position.set(sx * postOffset, 2.70, sz * (postOffset - 0.26));
+      bZ.rotation.x = -sz * 0.78;
+      g.add(bZ);
     }
   }
 
-  // Open timber eaves ring & muted dancheong trim
+  // Chunky timber eaves ring, exposed protruding rafter tails & muted dancheong trim
   for (const sz of [-postOffset, postOffset]) {
-    const beam = new T.Mesh(new T.BoxGeometry(postOffset * 2 + 0.35, 0.18, 0.18), timberDark);
-    beam.position.set(0, 2.94, sz);
+    const beam = new T.Mesh(new T.BoxGeometry(postOffset * 2 + 0.52, 0.22, 0.22), timberDark);
+    beam.position.set(0, 2.98, sz);
     g.add(beam);
   }
   for (const sx of [-postOffset, postOffset]) {
-    const beam = new T.Mesh(new T.BoxGeometry(0.18, 0.18, postOffset * 2 + 0.35), timberDark);
-    beam.position.set(sx, 2.94, 0);
+    const beam = new T.Mesh(new T.BoxGeometry(0.22, 0.22, postOffset * 2 + 0.52), timberDark);
+    beam.position.set(sx, 2.98, 0);
     g.add(beam);
   }
-  const sageBand = new T.Mesh(new T.BoxGeometry(3.38, 0.1, 3.38), sage);
-  sageBand.position.y = 3.07;
+  // Exposed protruding rafter tails around all 4 sides of the Jeongja eaves
+  const jRafterX = new T.BoxGeometry(0.88, 0.10, 0.11);
+  const jRafterZ = new T.BoxGeometry(0.11, 0.10, 0.88);
+  for (let u = -1.65; u <= 1.66; u += 0.55) {
+    for (const s of [-1, 1]) {
+      const rx = new T.Mesh(jRafterX, timberWarm);
+      rx.position.set(s * 2.02, 3.04, u);
+      rx.rotation.z = -s * 0.16;
+      g.add(rx);
+
+      const rz = new T.Mesh(jRafterZ, timberWarm);
+      rz.position.set(u, 3.04, s * 2.02);
+      rz.rotation.x = s * 0.16;
+      g.add(rz);
+    }
+  }
+
+  const sageBand = new T.Mesh(new T.BoxGeometry(3.46, 0.11, 3.46), sage);
+  sageBand.position.y = 3.12;
   g.add(sageBand);
-  const vermBand = new T.Mesh(new T.BoxGeometry(3.26, 0.05, 3.26), vermilion);
-  vermBand.position.y = 2.86;
+  const vermBand = new T.Mesh(new T.BoxGeometry(3.34, 0.06, 3.34), vermilion);
+  vermBand.position.y = 2.90;
   g.add(vermBand);
 
-  // Steep cozy hipped Korean giwa roof + dark timber soffit + granite lotus finial (jeolbyeongtong)
-  const jRoofY = 3.04;
-  const jRoofH = 1.48;
-  const jSoffit = new T.Mesh(new T.BoxGeometry(4.95, 0.09, 4.95), timberDark);
+  // Steep cozy hipped Korean giwa roof + dark timber soffit + stepped granite lotus finial (jeolbyeongtong)
+  const jRoofY = 3.08;
+  const jRoofH = 1.56;
+  const jSoffit = new T.Mesh(new T.BoxGeometry(5.04, 0.11, 5.04), timberDark);
   jSoffit.position.y = jRoofY - 0.02;
   jSoffit.castShadow = true;
   g.add(jSoffit);
 
-  const roof = new T.Mesh(createKoreanGiwaRoofGeometry(3.55, 3.55, jRoofH, 0.85, 0.12), giwa);
+  const roof = new T.Mesh(createKoreanGiwaRoofGeometry(3.62, 3.62, jRoofH, 0.88, 0.14), giwa);
   roof.position.y = jRoofY;
   roof.castShadow = roof.receiveShadow = true;
   g.add(roof);
 
-  const finial = new T.Mesh(new T.OctahedronGeometry(0.16, 1), stoneDark);
-  finial.position.y = jRoofY + jRoofH + 0.08;
+  const finialBase = new T.Mesh(new T.CylinderGeometry(0.24, 0.30, 0.14, 8), stoneDark);
+  finialBase.position.y = jRoofY + jRoofH + 0.04;
+  g.add(finialBase);
+  const finial = new T.Mesh(new T.OctahedronGeometry(0.18, 1), stone);
+  finial.scale.set(1, 1.3, 1);
+  finial.position.y = jRoofY + jRoofH + 0.22;
   g.add(finial);
 
   // Subtle warm fairy lights & delicate pearl/champagne ornaments beneath Jeongja eaves
@@ -491,7 +708,7 @@ export function buildRightBankJeongja(scene, lib) {
       const u = (k + 0.5) / 3;
       const span = -1.35 + u * 2.7;
       const sag = Math.sin(u * Math.PI) * 0.12;
-      const ly = 2.82 - sag;
+      const ly = 2.86 - sag;
       const lx = side === 0 ? -1.62 : side === 1 ? 1.62 : span;
       const lz = side === 2 ? -1.62 : side === 3 ? 1.62 : span;
       fairyLights.push({ ...jWorld(lx, ly, lz), size: 0.32, phase: side * 1.7 + k });
@@ -526,7 +743,7 @@ export function buildRightBankJeongja(scene, lib) {
 }
 
 /**
- * Adds a carved traditional Korean granite stone lantern (Seokdeung) to a shared static group
+ * Adds a chunky carved traditional Korean granite stone lantern (Seokdeung) to a shared static group
  * so ALL stone lanterns across the garden merge into just 2-3 draw calls total!
  */
 function appendGraniteStoneLantern(parentGroup, lib, x, z, scale = 1.0) {
@@ -540,50 +757,50 @@ function appendGraniteStoneLantern(parentGroup, lib, x, z, scale = 1.0) {
   const stoneDark = materials.stoneDarkMat;
   const hanjiGlow = materials.shojiMat;
 
-  // Octagonal stepped granite base (hadaeseok)
-  const base = new T.Mesh(new T.CylinderGeometry(0.32, 0.42, 0.18, 8), stoneDark);
-  base.position.y = 0.09;
+  // Chunky flared octagonal stepped granite base (hadaeseok)
+  const base = new T.Mesh(new T.CylinderGeometry(0.34, 0.46, 0.22, 8), stoneDark);
+  base.position.y = 0.10;
   base.castShadow = base.receiveShadow = true;
   g.add(base);
 
-  // Carved granite column shaft (ganju)
-  const shaft = new T.Mesh(new T.CylinderGeometry(0.11, 0.14, 0.56, 8), stone);
-  shaft.position.y = 0.46;
+  // Faceted hexagonal granite column shaft (ganju) for crisp Albion light planes
+  const shaft = new T.Mesh(new T.CylinderGeometry(0.135, 0.175, 0.56, 6), stone);
+  shaft.position.y = 0.48;
   shaft.castShadow = shaft.receiveShadow = true;
   g.add(shaft);
 
-  // Lotus petal fire platform (jungdaeseok)
-  const platform = new T.Mesh(new T.CylinderGeometry(0.34, 0.20, 0.14, 8), stone);
-  platform.position.y = 0.80;
+  // Broad chamfered lotus petal fire platform (jungdaeseok)
+  const platform = new T.Mesh(new T.CylinderGeometry(0.38, 0.23, 0.16, 8), stone);
+  platform.position.y = 0.82;
   platform.castShadow = true;
   g.add(platform);
 
   // Glowing warm hanji firebox core (hwasa-seok)
-  const firebox = new T.Mesh(new T.CylinderGeometry(0.20, 0.20, 0.34, 6), hanjiGlow);
-  firebox.position.y = 1.04;
+  const firebox = new T.Mesh(new T.CylinderGeometry(0.22, 0.22, 0.36, 6), hanjiGlow);
+  firebox.position.y = 1.07;
   g.add(firebox);
 
-  // 4 carved stone firebox mullions
+  // 4 bold carved stone firebox mullions
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-    const mullion = new T.Mesh(new T.BoxGeometry(0.055, 0.36, 0.055), stoneDark);
-    mullion.position.set(Math.cos(a) * 0.20, 1.04, Math.sin(a) * 0.20);
+    const mullion = new T.Mesh(new T.BoxGeometry(0.072, 0.38, 0.072), stoneDark);
+    mullion.position.set(Math.cos(a) * 0.215, 1.07, Math.sin(a) * 0.215);
     g.add(mullion);
   }
 
-  // Broad pitched hexagonal granite roof cap (okgaeseok) + lotus bud finial (boju)
-  const cap = new T.Mesh(createKoreanGiwaRoofGeometry(0.62, 0.62, 0.28, 0.14, 0.0), stoneDark);
-  cap.position.y = 1.21;
+  // Broad pitched granite roof cap (okgaeseok) + lotus bud finial (boju)
+  const cap = new T.Mesh(createKoreanGiwaRoofGeometry(0.68, 0.68, 0.32, 0.16, 0.0), stoneDark);
+  cap.position.y = 1.25;
   cap.castShadow = true;
   g.add(cap);
 
-  const boju = new T.Mesh(new T.SphereGeometry(0.075, 8, 6), stone);
-  boju.scale.set(1, 1.35, 1);
-  boju.position.y = 1.54;
+  const boju = new T.Mesh(new T.OctahedronGeometry(0.09, 1), stone);
+  boju.scale.set(1, 1.38, 1);
+  boju.position.y = 1.62;
   g.add(boju);
 
   parentGroup.add(g);
-  return { x, y: y + 1.05 * scale, z };
+  return { x, y: y + 1.08 * scale, z };
 }
 
 /**

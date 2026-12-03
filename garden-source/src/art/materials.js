@@ -41,67 +41,106 @@ export function createMaterialLibrary(renderer) {
   const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy() || 4);
   const proc = createProceduralPBRTextures(maxAniso);
 
-  function applySnowDusting(material, { strength = 0.35, minY = 0.58, noiseScale = 0.85 } = {}) {
-    material.customProgramCacheKey = () => `snow-${strength}-${minY}-${noiseScale}`;
+  /**
+   * Unified Albion Online Stylized Painterly Shader Compositor (onBeforeCompile).
+   * Combines without ever overwriting hooks:
+   *  1) Optional GPU wind sway (sakura & evergreen crowns)
+   *  2) Optional top-normal powdery winter snow dusting
+   *  3) Albion stylized soft-wrapped lighting: cool slate-lavender shadow lift + warm upward bounce + subtle Fresnel silhouette rim light
+   */
+  function applyStylizedShader(
+    material,
+    {
+      snow = null,
+      wind = null,
+      rimStrength = 0.16,
+      rimColor = [0.84, 0.91, 1.0],
+      coolShadowLift = 0.12
+    } = {}
+  ) {
+    const key = `albion-s${snow ? `${snow.strength}-${snow.minY}` : 0}-w${wind ? `${wind.amp}-${wind.speed}` : 0}-r${rimStrength}-c${coolShadowLift}`;
+    material.customProgramCacheKey = () => key;
     material.onBeforeCompile = (shader) => {
-      shader.vertexShader =
-        `varying vec3 vSnowWorldPos;\nvarying vec3 vSnowWorldNormal;\n` +
-        shader.vertexShader.replace(
-          '#include <worldpos_vertex>',
-          `#include <worldpos_vertex>
-          vec4 swp = vec4(transformed, 1.0);
-          #ifdef USE_INSTANCING
-            swp = instanceMatrix * swp;
-          #endif
-          swp = modelMatrix * swp;
-          vSnowWorldPos = swp.xyz;
-          vec3 swn = objectNormal;
-          #ifdef USE_INSTANCING
-            swn = mat3(instanceMatrix) * swn;
-          #endif
-          vSnowWorldNormal = normalize(mat3(modelMatrix) * swn);`
-        );
-      shader.fragmentShader =
-        `varying vec3 vSnowWorldPos;\nvarying vec3 vSnowWorldNormal;\n` +
-        shader.fragmentShader.replace(
-          '#include <color_fragment>',
-          `#include <color_fragment>
-          float upMask = smoothstep(${minY.toFixed(2)}, 0.96, vSnowWorldNormal.y);
-          float frostNoise = 0.55
-            + 0.28 * sin(vSnowWorldPos.x * ${noiseScale.toFixed(2)} + cos(vSnowWorldPos.z * ${(noiseScale * 1.15).toFixed(2)}))
-            + 0.17 * cos(vSnowWorldPos.z * ${(noiseScale * 1.9).toFixed(2)} - vSnowWorldPos.x * ${(noiseScale * 0.7).toFixed(2)});
-          float snowAmt = clamp(upMask * clamp(frostNoise, 0.25, 1.0) * ${strength.toFixed(2)}, 0.0, ${strength.toFixed(2)});
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.96, 0.99), snowAmt);`
-        );
-    };
-  }
+      if (wind) {
+        shader.uniforms.uTime = windUniforms.uTime;
+        shader.uniforms.uWindAmp = windUniforms.uWindAmp;
+      }
 
-  function applyWindSway(material, { heightStart = 0.0, amp = 0.06, speed = 1.6, usePosY = false } = {}) {
-    material.customProgramCacheKey = () => `wind-${heightStart}-${amp}-${speed}-${usePosY ? 1 : 0}`;
-    const wExpr = usePosY
-      ? `clamp(position.y, 0.0, 1.0)`
-      : `max(0.0, uv.y - ${heightStart.toFixed(2)})`;
-    material.onBeforeCompile = (shader) => {
-      shader.uniforms.uTime = windUniforms.uTime;
-      shader.uniforms.uWindAmp = windUniforms.uWindAmp;
-      shader.vertexShader =
-        `uniform float uTime;\nuniform float uWindAmp;\n` +
-        shader.vertexShader.replace(
+      const vDecls =
+        (wind ? `uniform float uTime;\nuniform float uWindAmp;\n` : '') +
+        `varying vec3 vAlbWorldPos;\nvarying vec3 vAlbWorldNormal;\n`;
+      shader.vertexShader = vDecls + shader.vertexShader;
+
+      if (wind) {
+        const wExpr = wind.usePosY
+          ? `clamp(position.y, 0.0, 1.0)`
+          : `max(0.0, uv.y - ${(wind.heightStart || 0).toFixed(2)})`;
+        shader.vertexShader = shader.vertexShader.replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
           float wFactor = ${wExpr};
-          vec4 wp = vec4(transformed, 1.0);
+          vec4 wvp = vec4(transformed, 1.0);
           #ifdef USE_INSTANCING
-            wp = instanceMatrix * wp;
+            wvp = instanceMatrix * wvp;
           #endif
-          float phase = wp.x * 0.45 + wp.z * 0.38;
-          transformed.x += sin(uTime * ${speed.toFixed(2)} + phase) * ${amp.toFixed(3)} * wFactor * uWindAmp;
-          transformed.z += cos(uTime * ${(speed * 0.83).toFixed(2)} + phase * 1.3) * ${(amp * 0.7).toFixed(3)} * wFactor * uWindAmp;`
+          float wPhase = wvp.x * 0.45 + wvp.z * 0.38;
+          transformed.x += sin(uTime * ${wind.speed.toFixed(2)} + wPhase) * ${wind.amp.toFixed(3)} * wFactor * uWindAmp;
+          transformed.z += cos(uTime * ${(wind.speed * 0.83).toFixed(2)} + wPhase * 1.3) * ${(wind.amp * 0.7).toFixed(3)} * wFactor * uWindAmp;`
         );
+      }
+
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+        vec4 albWp = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          albWp = instanceMatrix * albWp;
+        #endif
+        albWp = modelMatrix * albWp;
+        vAlbWorldPos = albWp.xyz;
+        vec3 albWn = objectNormal;
+        #ifdef USE_INSTANCING
+          albWn = mat3(instanceMatrix) * albWn;
+        #endif
+        vAlbWorldNormal = normalize(mat3(modelMatrix) * albWn);`
+      );
+
+      shader.fragmentShader =
+        `varying vec3 vAlbWorldPos;\nvarying vec3 vAlbWorldNormal;\n` + shader.fragmentShader;
+
+      if (snow) {
+        const ns = snow.noiseScale || 0.9;
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+          float upMask = smoothstep(${snow.minY.toFixed(2)}, 0.96, vAlbWorldNormal.y);
+          float frostNoise = 0.56
+            + 0.27 * sin(vAlbWorldPos.x * ${ns.toFixed(2)} + cos(vAlbWorldPos.z * ${(ns * 1.15).toFixed(2)}))
+            + 0.17 * cos(vAlbWorldPos.z * ${(ns * 1.9).toFixed(2)} - vAlbWorldPos.x * ${(ns * 0.7).toFixed(2)});
+          float snowAmt = clamp(upMask * clamp(frostNoise, 0.26, 1.0) * ${snow.strength.toFixed(2)}, 0.0, ${snow.strength.toFixed(2)});
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.94, 0.97, 1.0), snowAmt);`
+        );
+      }
+
+      // Albion painterly warm-key / cool-slate-lavender shadow lift + crisp Fresnel silhouette rim
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <dithering_fragment>',
+        `vec3 albN = normalize(vAlbWorldNormal);
+        vec3 albV = normalize(cameraPosition - vAlbWorldPos);
+        float albFres = pow(1.0 - clamp(dot(albN, albV), 0.0, 1.0), 3.0);
+        float albUp = clamp(albN.y * 0.5 + 0.5, 0.0, 1.0);
+        // Lift dark undersides subtly toward cool alpine lavender-blue (never muddy black)
+        vec3 coolTint = vec3(0.46, 0.53, 0.68);
+        float shadowFactor = (1.0 - albUp) * ${coolShadowLift.toFixed(3)};
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, max(gl_FragColor.rgb, coolTint * 0.48), shadowFactor);
+        // Subtle crisp sky-rim highlight along silhouettes
+        gl_FragColor.rgb += vec3(${rimColor[0].toFixed(2)}, ${rimColor[1].toFixed(2)}, ${rimColor[2].toFixed(2)}) * albFres * ${rimStrength.toFixed(3)} * (0.45 + 0.55 * albUp);
+        #include <dithering_fragment>`
+      );
     };
   }
 
-  // Procedural 512×512 PBR Textures (zero external image downloads)
+  // Procedural 512×512 Hand-Painted PBR Textures (zero external image downloads)
   const grassTex = proc.grassColor;
   const soilTex = proc.gravelColor;
   const terrainNormal = proc.grassBump;
@@ -114,40 +153,64 @@ export function createMaterialLibrary(renderer) {
   const barkMat = new T.MeshStandardMaterial({
     map: proc.barkColor,
     bumpMap: proc.barkBump,
-    bumpScale: 0.045,
+    bumpScale: 0.048,
     roughnessMap: proc.barkRough,
-    roughness: 0.88,
-    metalness: 0.02
+    roughness: 0.90,
+    metalness: 0.0
   });
+  applyStylizedShader(barkMat, { rimStrength: 0.16, coolShadowLift: 0.14 });
 
   const stoneMat = new T.MeshStandardMaterial({
     map: proc.graniteColor,
     bumpMap: proc.graniteBump,
-    bumpScale: 0.038,
+    bumpScale: 0.044,
     roughnessMap: proc.graniteRough,
-    roughness: 0.86,
-    metalness: 0.04
+    roughness: 0.88,
+    metalness: 0.02
   });
-  applySnowDusting(stoneMat, { strength: 0.26, minY: 0.68, noiseScale: 1.15 });
+  applyStylizedShader(stoneMat, {
+    snow: { strength: 0.25, minY: 0.68, noiseScale: 1.15 },
+    rimStrength: 0.18,
+    coolShadowLift: 0.14
+  });
+
+  // Crisp chiseled flat-shaded Albion rock material for faceted bank boulders (pure vertex-shaded facets, no brick lines!)
+  const boulderMat = new T.MeshStandardMaterial({
+    bumpMap: proc.grassBump,
+    bumpScale: 0.018,
+    roughness: 0.90,
+    metalness: 0.02,
+    flatShading: true,
+    vertexColors: true
+  });
+  applyStylizedShader(boulderMat, {
+    snow: { strength: 0.24, minY: 0.70, noiseScale: 1.25 },
+    rimStrength: 0.22,
+    coolShadowLift: 0.16
+  });
 
   const stoneDarkMat = new T.MeshStandardMaterial({
-    color: '#797d80',
+    color: '#7c828b',
     map: proc.graniteColor,
     bumpMap: proc.graniteBump,
-    bumpScale: 0.042,
+    bumpScale: 0.046,
     roughnessMap: proc.graniteRough,
-    roughness: 0.9,
-    metalness: 0.04
+    roughness: 0.90,
+    metalness: 0.02
   });
-  applySnowDusting(stoneDarkMat, { strength: 0.36, minY: 0.60, noiseScale: 1.2 });
+  applyStylizedShader(stoneDarkMat, {
+    snow: { strength: 0.34, minY: 0.60, noiseScale: 1.2 },
+    rimStrength: 0.18,
+    coolShadowLift: 0.16
+  });
 
   const gravelMat = new T.MeshStandardMaterial({
     map: proc.gravelColor,
     bumpMap: proc.gravelBump,
-    bumpScale: 0.032,
+    bumpScale: 0.028,
     roughnessMap: proc.gravelRough,
-    roughness: 0.92,
-    metalness: 0.02,
+    roughness: 0.94,
+    metalness: 0.0,
     polygonOffset: true,
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1
@@ -156,44 +219,55 @@ export function createMaterialLibrary(renderer) {
   const groundMat = new T.MeshStandardMaterial({
     map: proc.grassColor,
     bumpMap: proc.grassBump,
-    bumpScale: 0.026,
+    bumpScale: 0.022,
     roughnessMap: proc.grassRough,
-    roughness: 0.94,
+    roughness: 0.95,
     metalness: 0.0,
     vertexColors: true
   });
-  applySnowDusting(groundMat, { strength: 0.24, minY: 0.82, noiseScale: 0.42 });
-
-  const woodMat = new T.MeshStandardMaterial({
-    color: '#b89b87',
-    map: proc.timberColor,
-    bumpMap: proc.timberBump,
-    bumpScale: 0.032,
-    roughnessMap: proc.timberRough,
-    roughness: 0.72,
-    metalness: 0.04
+  applyStylizedShader(groundMat, {
+    snow: { strength: 0.22, minY: 0.82, noiseScale: 0.42 },
+    rimStrength: 0.04,
+    coolShadowLift: 0.08
   });
 
-  const woodDarkMat = new T.MeshStandardMaterial({
-    color: '#745952',
+  const woodMat = new T.MeshStandardMaterial({
+    color: '#c2a28c',
     map: proc.timberColor,
     bumpMap: proc.timberBump,
     bumpScale: 0.036,
     roughnessMap: proc.timberRough,
     roughness: 0.78,
-    metalness: 0.04
+    metalness: 0.02
   });
+  applyStylizedShader(woodMat, { rimStrength: 0.16, coolShadowLift: 0.12 });
+
+  const woodDarkMat = new T.MeshStandardMaterial({
+    color: '#785a50',
+    map: proc.timberColor,
+    bumpMap: proc.timberBump,
+    bumpScale: 0.04,
+    roughnessMap: proc.timberRough,
+    roughness: 0.82,
+    metalness: 0.02
+  });
+  applyStylizedShader(woodDarkMat, { rimStrength: 0.18, coolShadowLift: 0.15 });
 
   const roofTileMat = new T.MeshStandardMaterial({
+    color: '#98a0ad',
     map: proc.giwaColor,
     bumpMap: proc.giwaBump,
-    bumpScale: 0.055,
+    bumpScale: 0.065,
     roughnessMap: proc.giwaRough,
-    roughness: 0.68,
-    metalness: 0.12,
+    roughness: 0.72,
+    metalness: 0.08,
     side: T.DoubleSide
   });
-  applySnowDusting(roofTileMat, { strength: 0.54, minY: 0.46, noiseScale: 1.05 });
+  applyStylizedShader(roofTileMat, {
+    snow: { strength: 0.26, minY: 0.66, noiseScale: 1.05 },
+    rimStrength: 0.20,
+    coolShadowLift: 0.12
+  });
 
   // Warm ivory Korean hanji lattice sliding doors (for lakeside tea house)
   const hanjiMat = new T.MeshStandardMaterial({
@@ -202,8 +276,8 @@ export function createMaterialLibrary(renderer) {
     bumpScale: 0.025,
     emissiveMap: proc.hanjiEmissive,
     emissive: new T.Color('#ffd9a0'),
-    emissiveIntensity: 0.42,
-    roughness: 0.78,
+    emissiveIntensity: 0.48,
+    roughness: 0.80,
     metalness: 0.0
   });
 
@@ -211,32 +285,42 @@ export function createMaterialLibrary(renderer) {
   const shojiMat = new T.MeshStandardMaterial({
     color: '#fff2d8',
     emissive: new T.Color('#ffd9a0'),
-    emissiveIntensity: 1.55,
+    emissiveIntensity: 1.62,
     roughness: 0.52
   });
 
-  // Bleed-safe transparent sakura blossom-cluster alpha card (alphaTest: 0.45 + gentle GPU wind sway)
+  // Bleed-safe painterly sakura blossom-cluster alpha card (alphaTest: 0.45 + GPU wind + warm-pink rim)
   const sakuraCardMat = new T.MeshStandardMaterial({
     map: proc.sakuraCardTex,
     alphaTest: 0.45,
     side: T.DoubleSide,
-    roughness: 0.78,
+    roughness: 0.82,
     metalness: 0.0,
-    emissive: new T.Color('#8c5a6c'),
-    emissiveIntensity: 0.14
+    emissive: new T.Color('#9c5d78'),
+    emissiveIntensity: 0.16
   });
-  applyWindSway(sakuraCardMat, { heightStart: 0.12, amp: 0.055, speed: 1.35 });
+  applyStylizedShader(sakuraCardMat, {
+    wind: { heightStart: 0.12, amp: 0.055, speed: 1.35 },
+    rimStrength: 0.20,
+    rimColor: [1.0, 0.90, 0.95],
+    coolShadowLift: 0.12
+  });
   const blossomCardMat = sakuraCardMat;
 
-  // Dark evergreen cypress / Korean red pine alpha card (contrast behind tea house & jeongja)
+  // Stylized dark evergreen pine alpha card (Albion rich teal-pine shade + subtle sky rim)
   const evergreenMat = new T.MeshStandardMaterial({
     map: proc.evergreenCardTex,
     alphaTest: 0.45,
     side: T.DoubleSide,
-    roughness: 0.86,
+    roughness: 0.88,
     metalness: 0.0
   });
-  applyWindSway(evergreenMat, { heightStart: 0.15, amp: 0.032, speed: 1.1 });
+  applyStylizedShader(evergreenMat, {
+    wind: { heightStart: 0.15, amp: 0.032, speed: 1.1 },
+    rimStrength: 0.16,
+    rimColor: [0.76, 0.88, 0.95],
+    coolShadowLift: 0.14
+  });
 
   const grassCardMat = evergreenMat;
   const shrubCardMat = evergreenMat;
@@ -244,32 +328,38 @@ export function createMaterialLibrary(renderer) {
   const foliage3DMat = new T.MeshStandardMaterial({
     vertexColors: true,
     side: T.DoubleSide,
-    roughness: 0.82,
-    metalness: 0.02
+    roughness: 0.86,
+    metalness: 0.0
   });
   const shrubMat = new T.MeshStandardMaterial({
     vertexColors: true,
     bumpMap: proc.grassBump,
-    bumpScale: 0.03,
+    bumpScale: 0.028,
     roughness: 0.88,
-    metalness: 0.0
+    metalness: 0.0,
+    flatShading: true
   });
-  applySnowDusting(shrubMat, { strength: 0.34, minY: 0.64, noiseScale: 1.45 });
+  applyStylizedShader(shrubMat, {
+    snow: { strength: 0.30, minY: 0.65, noiseScale: 1.45 },
+    rimStrength: 0.20,
+    rimColor: [0.85, 0.96, 0.84],
+    coolShadowLift: 0.16
+  });
 
   const dancheongSageMat = new T.MeshStandardMaterial({
     color: PALETTE.dancheongSage,
-    roughness: 0.74,
-    metalness: 0.04
+    roughness: 0.78,
+    metalness: 0.02
   });
 
   const dancheongVermilionMat = new T.MeshStandardMaterial({
     color: PALETTE.dancheongVermilion,
-    roughness: 0.72,
-    metalness: 0.04
+    roughness: 0.76,
+    metalness: 0.02
   });
 
   const ropeMat = new T.MeshStandardMaterial({
-    color: '#9c8768',
+    color: '#a68f6c',
     roughness: 0.94,
     metalness: 0.0
   });
@@ -277,10 +367,14 @@ export function createMaterialLibrary(renderer) {
   // Unified vertex-colored material for globally batched solid-colored static props & landmarks
   const bakedPropsMat = new T.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.68,
-    metalness: 0.10
+    roughness: 0.76,
+    metalness: 0.06
   });
-  applySnowDusting(bakedPropsMat, { strength: 0.16, minY: 0.80, noiseScale: 1.6 });
+  applyStylizedShader(bakedPropsMat, {
+    snow: { strength: 0.16, minY: 0.80, noiseScale: 1.6 },
+    rimStrength: 0.16,
+    coolShadowLift: 0.14
+  });
 
   const lilyPadMat = new T.MeshStandardMaterial({
     map: lilyPadTex,
@@ -879,6 +973,7 @@ export function createMaterialLibrary(renderer) {
     materials: {
       barkMat,
       stoneMat,
+      boulderMat,
       stoneDarkMat,
       gravelMat,
       groundMat,
