@@ -24,3 +24,13 @@ npm install
 npm run dev      # local development server
 npm run build    # outputs production bundle to dist/ (copy to repository root if deploying from root)
 ```
+
+## Two-player mode (A Garden for Two)
+
+The game layer lives in `src/game/` (abilities, combat, collectibles, co-op puzzles, progression, HUD, networking).
+
+- **Controls:** WASD walk · Shift sprint · Space jump (press again mid-air to glide) · Q skill · R burst · click/X basic attack · E interact · B Adventure book.
+- **Rooms:** B → Together → *Create a room*, then send the 5-letter code (or the invite link) to your partner.
+- **Online play** uses Firebase Realtime Database + Anonymous Auth. Paste the web app config into
+  `src/game/firebaseConfig.js` and publish `database.rules.json` as the Realtime Database rules.
+  Without a config, rooms still work between two tabs of the same browser (handy for testing).

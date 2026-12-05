@@ -1,0 +1,42 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "rooms": {
+      "$code": {
+        ".validate": "$code.matches(/^[A-Z0-9]{5}$/)",
+        "meta": {
+          ".read": "auth != null",
+          ".write": "auth != null && (!data.exists() || data.child('host').val() === auth.uid)",
+          ".validate": "newData.hasChildren(['host', 'createdAt']) || !newData.exists()"
+        },
+        "players": {
+          ".read": "auth != null && root.child('rooms').child($code).child('meta').exists()",
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && root.child('rooms').child($code).child('meta').exists()",
+            ".validate": "!newData.exists() || (newData.child('role').isString() && newData.child('role').val().length <= 8)"
+          }
+        },
+        "events": {
+          ".read": "auth != null && root.child('rooms').child($code).child('players').child(auth.uid).exists()",
+          ".indexOn": ["t"],
+          "$eid": {
+            ".write": "auth != null && root.child('rooms').child($code).child('players').child(auth.uid).exists() && (!newData.exists() || newData.child('from').val() === auth.uid || root.child('rooms').child($code).child('meta/host').val() === auth.uid)"
+          }
+        },
+        "shared": {
+          ".read": "auth != null && root.child('rooms').child($code).child('players').child(auth.uid).exists()",
+          "$key": {
+            ".write": "auth != null && root.child('rooms').child($code).child('players').child(auth.uid).exists()",
+            ".validate": "!newData.exists() || newData.child('from').val() === auth.uid"
+          }
+        },
+        "world": {
+          ".read": "auth != null && root.child('rooms').child($code).child('players').child(auth.uid).exists()",
+          ".write": "auth != null && root.child('rooms').child($code).child('meta/host').val() === auth.uid"
+        },
+        ".write": "auth != null && root.child('rooms').child($code).child('meta/host').val() === auth.uid && !newData.exists()"
+      }
+    }
+  }
+}

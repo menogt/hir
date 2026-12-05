@@ -15,7 +15,9 @@ import {
   pondSignedDistance,
   getRopeFenceRuns,
   validateLayout,
-  buildLayoutDebugOverlay
+  buildLayoutDebugOverlay,
+  canPlace,
+  registerPlacement
 } from './layout.js';
 import {
   PALETTE,
@@ -51,7 +53,9 @@ import {
   buildDailyEnvelopeMesh,
   buildDailyVisitorMesh
 } from './src/art/dailyLiving.js';
-import { WARDROBE_OUTFITS, WARDROBE_HEADBANDS } from './src/art/characterGirl.js';
+import { WARDROBE_OUTFITS, WARDROBE_HEADBANDS, buildDetailedGirlAvatar } from './src/art/characterGirl.js';
+import { buildDetailedBoyAvatar, BOY_WARDROBE_OUTFITS } from './src/art/characterBoy.js';
+import { createGame } from './src/game/game.js';
 import './style.css';
 
 const $ = (id) => document.getElementById(id);
@@ -274,7 +278,30 @@ dynamicSkipList.forEach((o) => {
 
 setEntryProgress(68, 'Lighting lanterns & garden pond…');
 
-const { player, body, wings, aura, starRing, updateAvatar, applyWardrobe, getWardrobe } = buildPlayerOrb(scene, lib);
+const avatarApi = buildPlayerOrb(scene, lib);
+const { player, body, wings, aura, starRing } = avatarApi;
+let { updateAvatar, applyWardrobe, getWardrobe } = avatarApi;
+let localRole = 'girl';
+let avatarParts = [...player.children]; // the skinned mesh(es) that belong to the current character
+let game = null;
+
+/** Swap the local character (girl ⇄ boy) in place, keeping the same player group & everything attached to it. */
+function setLocalRole(role) {
+  if (role === localRole) return;
+  localRole = role;
+  const next = (role === 'boy' ? buildDetailedBoyAvatar : buildDetailedGirlAvatar)(scene);
+  avatarParts.forEach((c) => player.remove(c));
+  avatarParts = [...next.player.children];
+  avatarParts.forEach((c) => {
+    player.add(c);
+    c.traverse((o) => o.layers.set(1));
+  });
+  scene.remove(next.player);
+  updateAvatar = next.updateAvatar;
+  applyWardrobe = next.applyWardrobe;
+  getWardrobe = next.getWardrobe;
+  if (typeof renderTodayDrawer === 'function' && $('todayDrawer') && !$('todayDrawer').hidden) renderTodayDrawer();
+}
 player.position.set(
   HERO_SITES.spawn.x,
   getWalkableHeight(HERO_SITES.spawn.x, HERO_SITES.spawn.z),
@@ -1418,6 +1445,7 @@ function releaseWishLanternAtPlayer() {
   const ly = getTerrainHeight(lx, lz) + 1.15;
   spawnSkyLantern(lx, ly, lz);
   saveWishLantern(lx, lz);
+  game?.onWishLantern(lx, lz);
   triggerDiscoveryBurst(lx, ly, lz);
   chime([523.25, 659.25, 783.99]);
   showStatusToast('✦ A wish lantern floats into the twilight sky…', 3400);
@@ -1719,6 +1747,7 @@ let selectedMoodOption = MOOD_OPTIONS[0];
 
 function openTodayDrawer(tabName = 'daily') {
   $('todayDrawer').hidden = false;
+  game?.hud.closeAdventure();
   $('map').hidden = true;
   $('journal').hidden = true;
   $('todayButton')?.setAttribute('aria-expanded', 'true');
@@ -1827,16 +1856,23 @@ function renderTodayDrawer() {
 
   // Render Cozy Girl Wardrobe Swatches
   const curW = getWardrobe ? getWardrobe() : { outfitId: 'blush-winter', headbandId: 'sakura-pink' };
+  const outfitList = localRole === 'boy' ? BOY_WARDROBE_OUTFITS : WARDROBE_OUTFITS;
+  const hbGrid = $('headbandGrid');
+  if (hbGrid) {
+    hbGrid.hidden = localRole === 'boy';
+    if (hbGrid.previousElementSibling) hbGrid.previousElementSibling.hidden = localRole === 'boy';
+  }
   const oGrid = $('outfitGrid');
   if (oGrid) {
     oGrid.innerHTML = '';
-    WARDROBE_OUTFITS.forEach((o) => {
+    outfitList.forEach((o) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'wardrobe-btn' + (curW.outfitId === o.id ? ' selected' : '');
       b.innerHTML = `<span class="wardrobe-swatch" style="background:${o.swatch}"></span><span>${o.name}</span>`;
       b.onclick = () => {
         applyWardrobe?.(o.id, curW.headbandId, true);
+        game?.onWardrobeChanged();
         chime([440, 554.37, 659.25]);
         showStatusToast(`🎀 Outfit changed: ${o.name}`, 2400);
         renderTodayDrawer();
@@ -1854,6 +1890,7 @@ function renderTodayDrawer() {
       b.innerHTML = `<span class="wardrobe-swatch" style="background:${h.swatch}"></span><span>${h.name}</span>`;
       b.onclick = () => {
         applyWardrobe?.(curW.outfitId, h.id, true);
+        game?.onWardrobeChanged();
         chime([523.25, 659.25]);
         showStatusToast(`🎀 Headband changed: ${h.name}`, 2400);
         renderTodayDrawer();
@@ -1892,6 +1929,7 @@ function collectDailyEnvelopeNow() {
 
 function triggerFeedKoi() {
   pond.feedKoi(player.position.x, player.position.z);
+  game?.onFeedKoi();
   chime([392.0, 523.25, 659.25]);
   showStatusToast('🐟 The pond koi gather beneath the ripples…', 3200);
 }
@@ -1968,6 +2006,7 @@ renderTodayDrawer();
 
 function interact() {
   if (!$('message').hidden || $('note').open) return;
+  if (game?.interact()) return;
   if (nearLivingAction === 'envelope') {
     collectDailyEnvelopeNow();
     return;
@@ -2056,6 +2095,7 @@ $('begin').onclick = () => {
   setTimeout(() => ($('entry').hidden = true), 950);
   if (sound) ensureAudio();
   chime([392, 523.25, 659.25]);
+  setTimeout(() => game?.openTogetherIfInvited(), 1000);
 };
 
 $('sound').onclick = () => {
@@ -2080,6 +2120,7 @@ $('questToggle')?.addEventListener('click', () => {
 $('mapButton').onclick = () => {
   const open = $('map').hidden;
   closeTodayDrawer();
+  game?.hud.closeAdventure();
   $('map').hidden = !open;
   $('journal').hidden = true;
   $('mapButton').setAttribute('aria-expanded', String(open));
@@ -2093,6 +2134,7 @@ $('closeMap').onclick = () => {
 $('journalButton').onclick = () => {
   const open = $('journal').hidden;
   closeTodayDrawer();
+  game?.hud.closeAdventure();
   $('journal').hidden = !open;
   $('map').hidden = true;
   $('journalButton').setAttribute('aria-expanded', String(open));
@@ -2167,12 +2209,21 @@ addEventListener('keydown', (e) => {
   if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
     stopTour();
   }
+  // game layer: Space jump/glide · Q/R/X skills · B adventure book (Shift sprint is read from `keys`)
+  if (started && game && $('message').hidden) {
+    if (e.repeat && ['Space', 'KeyB'].includes(e.code)) return;
+    if (game.onKeyDown(e)) {
+      if (e.code === 'KeyB' && game.hud.adventureOpen) closeTodayDrawer();
+      return;
+    }
+  }
   keys.add(e.code);
   if (e.code === 'KeyE' && !e.repeat) interact();
   if (e.code === 'Escape') {
     stopTour();
     closeMessage();
     closeTodayDrawer();
+    game?.hud.closeAdventure();
     $('map').hidden = true;
     $('journal').hidden = true;
   }
@@ -2233,6 +2284,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
       }
     }
     if (nearest >= 0) interact();
+    else game?.tapAttack();
   }
 });
 renderer.domElement.addEventListener('pointercancel', () => (drag = null));
@@ -2528,8 +2580,9 @@ function frame(now) {
       inputX /= len;
       inputZ /= len;
 
-      const targetVx = (inputX * Math.cos(yaw) + inputZ * Math.sin(yaw)) * 3.8;
-      const targetVz = (-inputX * Math.sin(yaw) + inputZ * Math.cos(yaw)) * 3.8;
+      const moveSpeed = 3.8 * (game ? game.speedMul(Math.hypot(inputX, inputZ) > 0.1) : 1);
+      const targetVx = (inputX * Math.cos(yaw) + inputZ * Math.sin(yaw)) * moveSpeed;
+      const targetVz = (-inputX * Math.sin(yaw) + inputZ * Math.cos(yaw)) * moveSpeed;
       const accel = 1 - Math.exp(-dt * 10);
       velocity.x = T.MathUtils.lerp(velocity.x, targetVx, accel);
       velocity.z = T.MathUtils.lerp(velocity.z, targetVz, accel);
@@ -2542,9 +2595,12 @@ function frame(now) {
       if (!blocked) {
         player.position.x = nx;
         player.position.z = nz;
-        player.position.y = getWalkableHeight(nx, nz);
         if (speed > 0.65) movedWhileWalking = true;
       }
+      // jump / glide / updraft vertical motion (falls back to ground-snapping without the game layer)
+      const groundY = getWalkableHeight(player.position.x, player.position.z);
+      player.position.y = game ? game.updateVertical(dt, t, groundY) : groundY;
+      if (game?.abilities.airborne) movedWhileWalking = false;
       if (speed > 0.18) {
         const targetRot = Math.atan2(velocity.x, velocity.z);
         const rotDiff = Math.atan2(Math.sin(targetRot - player.rotation.y), Math.cos(targetRot - player.rotation.y));
@@ -2620,8 +2676,10 @@ function frame(now) {
   else if (nearest < 0 && dPondKoi < 2.1) nearLivingAction = 'koi';
   else if (nearest < 0 && dEnv < 2.25) nearLivingAction = 'envelope';
 
-  const hasPrompt = nearest >= 0 || nearLivingAction !== null;
+  const gamePrompt = nearest < 0 && nearLivingAction === null && game ? game.interactPrompt() : null;
+  const hasPrompt = nearest >= 0 || nearLivingAction !== null || !!gamePrompt;
   $('interact').hidden = !started || !hasPrompt || !$('message').hidden || $('note').open;
+  if (gamePrompt) $('interact').textContent = `${gamePrompt}${mobile ? '' : ' · E'}`;
   if (nearLivingAction === 'envelope') {
     $('interact').textContent = `${dailyEnvelope.collected ? 'Reread' : 'Open'} today’s letter${mobile ? '' : ' · E'}`;
     $('place').textContent = 'DAILY SECRET ENVELOPE';
@@ -2715,6 +2773,7 @@ function frame(now) {
   const avatarSpeed = movedWhileWalking ? Math.max(2.2, Math.hypot(velocity.x, velocity.z)) : 0;
   if (updateAvatar) {
     updateAvatar(dt, t, avatarSpeed, reduced);
+    if (game && started) game.update(dt, t, avatarSpeed);
   } else {
     body.position.y = 0.56 + (reduced ? 0 : Math.sin(t * 3.0) * 0.055);
   }
@@ -3024,6 +3083,57 @@ function frame(now) {
 }
 
 // ============================================================================
+// GAME LAYER (abilities, combat, collectibles, co-op puzzles, quests, two-player rooms)
+// ============================================================================
+function findFreeSpot(x, z, r = 1) {
+  for (let ring = 0; ring < 40; ring++) {
+    const steps = ring === 0 ? 1 : 8 + ring * 2;
+    for (let k = 0; k < steps; k++) {
+      const a = (k / steps) * Math.PI * 2;
+      const px = x + Math.cos(a) * ring * 0.6;
+      const pz = z + Math.sin(a) * ring * 0.6;
+      if (canPlace(px, pz, r) && !isPlayerBlocked(px, pz, colliders)) {
+        registerPlacement(px, pz, r, 'game');
+        return { x: px, z: pz };
+      }
+    }
+  }
+  return { x, z };
+}
+game = createGame({
+  scene,
+  camera,
+  player,
+  keys,
+  lib,
+  textures,
+  reduced,
+  mobile,
+  getGround: getTerrainHeight,
+  getWalkable: getWalkableHeight,
+  isFree: (x, z) => !isPlayerBlocked(x, z, colliders) && pondSignedDistance(x, z) > 0.8,
+  findFree: findFreeSpot,
+  heroSites: HERO_SITES,
+  getYaw: () => yaw,
+  avatarFactories: { girl: buildDetailedGirlAvatar, boy: buildDetailedBoyAvatar },
+  setLocalRole,
+  getWardrobe: () => (getWardrobe ? getWardrobe() : null),
+  onKnockback: (vx, vz) => {
+    velocity.x += vx;
+    velocity.z += vz;
+  },
+  spawnSkyLantern: (x, y, z) => spawnSkyLantern(x, y, z),
+  toast: (text, ms) => showStatusToast(text, ms),
+  banner: (sub, title) => showRpgBanner(sub, title),
+  chime: (f) => chime(f),
+  closeOtherPanels: () => {
+    closeTodayDrawer();
+    $('map').hidden = true;
+    $('journal').hidden = true;
+  }
+});
+
+// ============================================================================
 // SHADER PRE-WARM: compile every material up front (behind the entry screen) so the first
 // wish lantern, twilight sky, tour or burst doesn't freeze the game while a program links.
 // ============================================================================
@@ -3109,6 +3219,7 @@ window.setGardenView = (pos, lookAt) => {
 };
 
 window.setTopDownDebug = (enabled) => applyTopDownDebug(enabled);
+window.gardenGame = () => game;
 window.setQualityPreset = (level) => {
   const idx = QUALITY_LEVELS.indexOf(level);
   if (idx >= 0) {

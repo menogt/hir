@@ -15,7 +15,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
  * So centering the painted face at canvas x = 128 (u = 0.25), y = 256 (v = 0.50)
  * aligns it with mathematical precision onto +Z (forward)!
  */
-function buildGirlFaceTexture() {
+export function buildCharacterFaceTexture(style = 'girl') {
+  const boy = style === 'boy';
   const c = document.createElement('canvas');
   // 2:1 equirectangular canvas gives exact 1:1 isotropic pixels around the 3D head sphere
   c.width = 1024;
@@ -49,8 +50,8 @@ function buildGirlFaceTexture() {
     const bx = fx + side * 74;
     const by = fy + 28;
     const blush = ctx.createRadialGradient(bx, by, 4, bx, by, 38);
-    blush.addColorStop(0, 'rgba(235, 118, 138, 0.50)');
-    blush.addColorStop(0.55, 'rgba(240, 140, 156, 0.22)');
+    blush.addColorStop(0, boy ? 'rgba(232, 128, 128, 0.24)' : 'rgba(235, 118, 138, 0.50)');
+    blush.addColorStop(0.55, boy ? 'rgba(236, 146, 146, 0.1)' : 'rgba(240, 140, 156, 0.22)');
     blush.addColorStop(1, 'rgba(240, 140, 156, 0)');
     ctx.fillStyle = blush;
     ctx.beginPath();
@@ -58,10 +59,12 @@ function buildGirlFaceTexture() {
     ctx.fill();
 
     // Cute soft anime blush highlight sheen
-    ctx.fillStyle = 'rgba(255, 240, 238, 0.42)';
-    ctx.beginPath();
-    ctx.ellipse(bx + side * 6, by - 4, 8, 3.5, side * -0.25, 0, Math.PI * 2);
-    ctx.fill();
+    if (!boy) {
+      ctx.fillStyle = 'rgba(255, 240, 238, 0.42)';
+      ctx.beginPath();
+      ctx.ellipse(bx + side * 6, by - 4, 8, 3.5, side * -0.25, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   // Large, expressive Albion/anime stylized almond eyes (2.1x richer, luminous & readable!)
@@ -74,19 +77,19 @@ function buildGirlFaceTexture() {
     ctx.lineWidth = 3.2;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.arc(ex, ey - 3, 30, Math.PI * 1.16, Math.PI * 1.84);
+    ctx.arc(ex, boy ? ey + 2 : ey - 3, 30, Math.PI * 1.16, Math.PI * 1.84);
     ctx.stroke();
 
     // Sclera (bright warm ivory)
     ctx.fillStyle = '#fff9f5';
     ctx.beginPath();
-    ctx.ellipse(ex, ey, 27.5, 22.5, side * -0.05, 0, Math.PI * 2);
+    ctx.ellipse(ex, ey, 27.5, boy ? 17.5 : 22.5, side * -0.05, 0, Math.PI * 2);
     ctx.fill();
 
     // Soft lavender-slate top shadow across sclera
     ctx.fillStyle = 'rgba(116, 108, 148, 0.24)';
     ctx.beginPath();
-    ctx.ellipse(ex, ey - 12, 26, 10, 0, 0, Math.PI * 2);
+    ctx.ellipse(ex, boy ? ey - 9 : ey - 12, boy ? 24 : 26, boy ? 7 : 10, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // Rich deep-espresso to warm golden-chestnut iris
@@ -98,6 +101,13 @@ function buildGirlFaceTexture() {
     irisGrad.addColorStop(1.0, '#b87a59');
     ctx.fillStyle = irisGrad;
     ctx.beginPath();
+    if (boy) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(ex, ey, 27.5, 17.5, side * -0.05, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.beginPath();
+    }
     ctx.ellipse(ix, ey + 1.5, 19.0, 20.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
@@ -121,22 +131,25 @@ function buildGirlFaceTexture() {
     ctx.beginPath();
     ctx.arc(ix + 7.4, ey + 7.2, 3.1, 0, Math.PI * 2);
     ctx.fill();
+    if (boy) ctx.restore();
 
     // Bold expressive upper eyelash curve with cute outer wing
     ctx.strokeStyle = '#201314';
-    ctx.lineWidth = 7.8;
+    ctx.lineWidth = boy ? 5.6 : 7.8;
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(ex - side * 27.5, ey - 2.0);
-    ctx.quadraticCurveTo(ex, ey - 27.5, ex + side * 29.0, ey - 6.5);
+    ctx.quadraticCurveTo(ex, boy ? ey - 22.5 : ey - 27.5, ex + side * 29.0, ey - (boy ? 3.5 : 6.5));
     ctx.stroke();
 
     // Fluttering outer corner lashes
-    ctx.lineWidth = 4.6;
-    ctx.beginPath();
-    ctx.moveTo(ex + side * 24.0, ey - 9.5);
-    ctx.lineTo(ex + side * 34.0, ey - 15.0);
-    ctx.stroke();
+    if (!boy) {
+      ctx.lineWidth = 4.6;
+      ctx.beginPath();
+      ctx.moveTo(ex + side * 24.0, ey - 9.5);
+      ctx.lineTo(ex + side * 34.0, ey - 15.0);
+      ctx.stroke();
+    }
 
     // Soft lower lash line
     ctx.strokeStyle = 'rgba(66, 42, 40, 0.52)';
@@ -147,11 +160,17 @@ function buildGirlFaceTexture() {
     ctx.stroke();
 
     // Expressive gentle dark-brown eyebrows
-    ctx.strokeStyle = '#382320';
-    ctx.lineWidth = 5.4;
+    ctx.strokeStyle = boy ? '#2c1b18' : '#382320';
+    ctx.lineWidth = boy ? 8.6 : 5.4;
     ctx.beginPath();
-    ctx.moveTo(ex - side * 25.0, ey - 37.5);
-    ctx.quadraticCurveTo(ex + side * 2.0, ey - 46.5, ex + side * 27.5, ey - 35.0);
+    if (boy) {
+      // thicker, straighter brows set a little lower
+      ctx.moveTo(ex - side * 26.0, ey - 31.0);
+      ctx.quadraticCurveTo(ex + side * 2.0, ey - 36.0, ex + side * 29.0, ey - 32.5);
+    } else {
+      ctx.moveTo(ex - side * 25.0, ey - 37.5);
+      ctx.quadraticCurveTo(ex + side * 2.0, ey - 46.5, ex + side * 27.5, ey - 35.0);
+    }
     ctx.stroke();
   }
 
@@ -166,17 +185,25 @@ function buildGirlFaceTexture() {
   ctx.fill();
 
   // Sweet warm smile with soft rosy coral lip tint
-  ctx.fillStyle = 'rgba(226, 122, 136, 0.50)';
-  ctx.beginPath();
-  ctx.ellipse(fx, fy + 53.5, 16.5, 6.8, 0, 0, Math.PI * 2);
-  ctx.fill();
+  if (!boy) {
+    ctx.fillStyle = 'rgba(226, 122, 136, 0.50)';
+    ctx.beginPath();
+    ctx.ellipse(fx, fy + 53.5, 16.5, 6.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
-  ctx.strokeStyle = '#964e56';
-  ctx.lineWidth = 4.4;
+  ctx.strokeStyle = boy ? '#8a4e4e' : '#964e56';
+  ctx.lineWidth = boy ? 3.8 : 4.4;
   ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(fx - 22.0, fy + 45.0);
-  ctx.quadraticCurveTo(fx, fy + 58.0, fx + 22.0, fy + 45.0);
+  if (boy) {
+    // small relaxed half-smile
+    ctx.moveTo(fx - 15.0, fy + 48.0);
+    ctx.quadraticCurveTo(fx + 2.0, fy + 55.0, fx + 17.0, fy + 46.0);
+  } else {
+    ctx.moveTo(fx - 22.0, fy + 45.0);
+    ctx.quadraticCurveTo(fx, fy + 58.0, fx + 22.0, fy + 45.0);
+  }
   ctx.stroke();
 
   const tex = new T.CanvasTexture(c);
@@ -187,13 +214,13 @@ function buildGirlFaceTexture() {
 }
 
 // Surface types baked per vertex so one draw call can still shade hair, fur, knit, leather & metal differently
-const MAT = { fabric: 0, skin: 1, hair: 2, fur: 3, knit: 4, leather: 5, metal: 6, satin: 7 };
+export const MAT = { fabric: 0, skin: 1, hair: 2, fur: 3, knit: 4, leather: 5, metal: 6, satin: 7 };
 
 /**
  * Displace a geometry along its normals with layered position-based noise → plush, fluffy faux-fur
  * (position-keyed, so seams stay closed even after the geometry is de-indexed).
  */
-function fluffify(geo, amount, freq = 90) {
+export function fluffify(geo, amount, freq = 90) {
   if (!geo.attributes.normal) geo.computeVertexNormals();
   const pos = geo.attributes.position;
   const nrm = geo.attributes.normal;
@@ -215,7 +242,7 @@ function fluffify(geo, amount, freq = 90) {
 /**
  * Helper to create a curved, softly tapered sculpted hair lock along a 3D spline.
  */
-function createHairLockGeo(points, rStart, rEnd, flatZ = 0.52, tubSegs = 9, radSegs = 7) {
+export function createHairLockGeo(points, rStart, rEnd, flatZ = 0.52, tubSegs = 9, radSegs = 7) {
   const curve = new T.CatmullRomCurve3(points);
   const frames = curve.computeFrenetFrames(tubSegs, false);
   const positions = [];
@@ -353,7 +380,7 @@ export function loadSavedWardrobe() {
  *  leather / satin / metal → their own roughness & metalness (brass buttons actually glint)
  *  all   → soft warm rim light so she separates from the garden
  */
-function applyCharacterSurfaceShader(material) {
+export function applyCharacterSurfaceShader(material) {
   material.customProgramCacheKey = () => 'girl-surface-v1';
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
@@ -1181,7 +1208,7 @@ export function buildDetailedGirlAvatar(scene) {
     }
     headGeo.computeVertexNormals();
   }
-  const faceTex = buildGirlFaceTexture();
+  const faceTex = buildCharacterFaceTexture('girl');
   const faceMat = new T.MeshStandardMaterial({
     map: faceTex,
     emissiveMap: faceTex,

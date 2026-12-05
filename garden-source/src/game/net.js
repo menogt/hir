@@ -1,0 +1,294 @@
+// ============================================================================
+// TWO-PLAYER NETWORKING
+//  - FirebaseTransport: Realtime Database rooms (real online play, anonymous auth)
+//  - LocalTransport:    BroadcastChannel (two tabs in one browser — for testing / same PC)
+// Both expose the same tiny API so the game never cares which one is active.
+//
+// Room layout (Firebase):
+//   rooms/{CODE}/meta            { host, createdAt }
+//   rooms/{CODE}/players/{uid}   { role, t, s: [x, y, z, ry, speed, flags] }   (removed on disconnect)
+//   rooms/{CODE}/events/{push}   { from, type, p, t }                          (fire-and-forget game events)
+//   rooms/{CODE}/world           host-authored snapshot for late joiners
+// ============================================================================
+import { FIREBASE_CONFIG } from './firebaseConfig.js';
+
+const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O/1/I/L confusion
+
+export function makeRoomCode() {
+  let c = '';
+  for (let i = 0; i < 5; i++) c += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+  return c;
+}
+
+export function normalizeRoomCode(raw) {
+  return String(raw || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, 5);
+}
+
+export function onlineAvailable() {
+  return !!(FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.databaseURL);
+}
+
+function makeLocalId() {
+  return 'p' + Math.random().toString(36).slice(2, 10);
+}
+
+/**
+ * @param {object} handlers { onPeerJoin(peer), onPeerLeave(id), onPeerState(id, s), onEvent(type, p, from), onWorld(world), onStatus(text) }
+ */
+export function createNet(handlers) {
+  let transport = null;
+  let myId = null;
+  let roomCode = null;
+  let isHost = false;
+  let lastStateSent = 0;
+  const peers = new Map(); // id -> { role, lastSeen }
+
+  const h = {
+    onPeerJoin: () => {},
+    onPeerLeave: () => {},
+    onPeerState: () => {},
+    onEvent: () => {},
+    onWorld: () => {},
+    onShared: () => {},
+    onStatus: () => {},
+    ...handlers
+  };
+
+  // ------------------------------------------------------------------ local (BroadcastChannel)
+  function localTransport(code, me) {
+    const ch = new BroadcastChannel('garden-room-' + code);
+    const id = makeLocalId();
+    const post = (msg) => ch.postMessage({ ...msg, from: id });
+    let helloTimer = null;
+    ch.onmessage = (ev) => {
+      const m = ev.data;
+      if (!m || m.from === id) return;
+      if (m.kind === 'hello' || m.kind === 'state') {
+        if (!peers.has(m.from)) {
+          peers.set(m.from, { role: m.role, lastSeen: performance.now() });
+          h.onPeerJoin({ id: m.from, role: m.role });
+          if (m.kind === 'hello') post({ kind: 'hello', role: me.role });
+        }
+        peers.get(m.from).lastSeen = performance.now();
+        if (m.kind === 'state') h.onPeerState(m.from, m.s);
+      } else if (m.kind === 'bye') {
+        if (peers.delete(m.from)) h.onPeerLeave(m.from);
+      } else if (m.kind === 'event') {
+        h.onEvent(m.type, m.p, m.from);
+      } else if (m.kind === 'world') {
+        h.onWorld(m.w);
+      } else if (m.kind === 'shared') {
+        h.onShared(m.key, m.v, m.from);
+      }
+    };
+    post({ kind: 'hello', role: me.role });
+    // tabs can't detect a closed peer instantly — time out silent peers
+    helloTimer = setInterval(() => {
+      const now = performance.now();
+      for (const [pid, p] of peers) {
+        if (now - p.lastSeen > 6000) {
+          peers.delete(pid);
+          h.onPeerLeave(pid);
+        }
+      }
+    }, 2000);
+    const bye = () => post({ kind: 'bye' });
+    addEventListener('pagehide', bye);
+    return {
+      id,
+      kind: 'local',
+      sendState: (s) => post({ kind: 'state', role: me.role, s }),
+      sendEvent: (type, p) => post({ kind: 'event', type, p }),
+      sendWorld: (w) => post({ kind: 'world', w }),
+      sendShared: (key, v) => post({ kind: 'shared', key, v }),
+      close: () => {
+        bye();
+        clearInterval(helloTimer);
+        removeEventListener('pagehide', bye);
+        ch.close();
+      }
+    };
+  }
+
+  // ------------------------------------------------------------------ Firebase Realtime Database
+  async function firebaseTransport(code, me, create) {
+    const [{ initializeApp, getApps }, authMod, db] = await Promise.all([
+      import('firebase/app'),
+      import('firebase/auth'),
+      import('firebase/database')
+    ]);
+    const app = getApps()[0] || initializeApp(FIREBASE_CONFIG);
+    const auth = authMod.getAuth(app);
+    if (!auth.currentUser) await authMod.signInAnonymously(auth);
+    const uid = auth.currentUser.uid;
+    const database = db.getDatabase(app);
+    const roomRef = db.ref(database, `rooms/${code}`);
+
+    const metaSnap = await db.get(db.child(roomRef, 'meta'));
+    if (create) {
+      if (metaSnap.exists()) throw new Error('That room code is taken — try again');
+      await db.set(db.child(roomRef, 'meta'), { host: uid, createdAt: db.serverTimestamp() });
+    } else if (!metaSnap.exists()) {
+      throw new Error('No room with that code');
+    }
+    const host = metaSnap.exists() ? metaSnap.val().host : uid;
+
+    const playersRef = db.child(roomRef, 'players');
+    const meRef = db.child(playersRef, uid);
+    const playersSnap = await db.get(playersRef);
+    const others = playersSnap.exists() ? Object.keys(playersSnap.val()).filter((k) => k !== uid) : [];
+    if (!create) {
+      // two visitors max (stale slots from a crashed tab don't count)
+      const fresh = others.filter((k) => Date.now() - (playersSnap.val()[k].t || 0) < 15000);
+      if (fresh.length >= 2) throw new Error('This garden already has two visitors');
+    }
+    await db.onDisconnect(meRef).remove();
+    await db.set(meRef, { role: me.role, t: Date.now(), s: [0, 0, 0, 0, 0, 0] });
+
+    const joinedAt = Date.now();
+    const unsubs = [];
+    unsubs.push(
+      db.onChildAdded(playersRef, (snap) => {
+        if (snap.key === uid) return;
+        const v = snap.val() || {};
+        peers.set(snap.key, { role: v.role });
+        h.onPeerJoin({ id: snap.key, role: v.role });
+        if (v.s) h.onPeerState(snap.key, v.s);
+      })
+    );
+    unsubs.push(
+      db.onChildChanged(playersRef, (snap) => {
+        if (snap.key === uid) return;
+        const v = snap.val() || {};
+        if (v.s) h.onPeerState(snap.key, v.s);
+      })
+    );
+    unsubs.push(
+      db.onChildRemoved(playersRef, (snap) => {
+        if (snap.key === uid) return;
+        peers.delete(snap.key);
+        h.onPeerLeave(snap.key);
+      })
+    );
+    const eventsRef = db.child(roomRef, 'events');
+    const recentEvents = db.query(eventsRef, db.orderByChild('t'), db.startAt(joinedAt - 2000));
+    unsubs.push(
+      db.onChildAdded(recentEvents, (snap) => {
+        const e = snap.val();
+        if (!e || e.from === uid) return;
+        h.onEvent(e.type, e.p, e.from);
+      })
+    );
+    const sharedRef = db.child(roomRef, 'shared');
+    const onShared = (snap) => {
+      const v = snap.val();
+      if (v && v.from !== uid) h.onShared(snap.key, v.v, v.from);
+    };
+    unsubs.push(db.onChildAdded(sharedRef, onShared));
+    unsubs.push(db.onChildChanged(sharedRef, onShared));
+    unsubs.push(
+      db.onValue(db.child(roomRef, 'world'), (snap) => {
+        if (snap.exists()) h.onWorld(snap.val());
+      })
+    );
+
+    // host keeps the event log short
+    let pruneTimer = null;
+    if (host === uid) {
+      pruneTimer = setInterval(async () => {
+        const old = await db.get(db.query(eventsRef, db.orderByChild('t'), db.endAt(Date.now() - 60000)));
+        if (old.exists()) {
+          const upd = {};
+          Object.keys(old.val()).forEach((k) => (upd[k] = null));
+          db.update(eventsRef, upd);
+        }
+      }, 30000);
+    }
+
+    return {
+      id: uid,
+      kind: 'firebase',
+      isHostId: host,
+      sendState: (s) => db.update(meRef, { s, t: Date.now() }),
+      sendEvent: (type, p) => db.push(eventsRef, { from: uid, type, p: p ?? null, t: Date.now() }),
+      sendWorld: (w) => db.set(db.child(roomRef, 'world'), w),
+      sendShared: (key, v) => db.set(db.child(sharedRef, key), { from: uid, v }),
+      close: async () => {
+        unsubs.forEach((u) => u());
+        clearInterval(pruneTimer);
+        await db.remove(meRef).catch(() => {});
+        if (host === uid) {
+          // last one out tidies the room
+          const left = await db.get(playersRef).catch(() => null);
+          if (!left || !left.exists()) db.remove(roomRef).catch(() => {});
+        }
+      }
+    };
+  }
+
+  return {
+    get connected() {
+      return !!transport;
+    },
+    get roomCode() {
+      return roomCode;
+    },
+    get isHost() {
+      return isHost;
+    },
+    get myId() {
+      return myId;
+    },
+    get mode() {
+      return transport?.kind || null;
+    },
+    get peerCount() {
+      return peers.size;
+    },
+    /**
+     * @param {string} code room code
+     * @param {{ role: 'girl'|'boy' }} me
+     * @param {{ create?: boolean, local?: boolean }} opts
+     */
+    async connect(code, me, { create = false, local = false } = {}) {
+      if (transport) await this.disconnect();
+      roomCode = normalizeRoomCode(code);
+      const useLocal = local || !onlineAvailable();
+      h.onStatus(useLocal ? 'Opening a local room…' : 'Connecting to the garden…');
+      transport = useLocal ? localTransport(roomCode, me) : await firebaseTransport(roomCode, me, create);
+      myId = transport.id;
+      isHost = useLocal ? create : transport.isHostId === myId;
+      h.onStatus(`Room ${roomCode} · ${isHost ? 'host' : 'guest'}${useLocal ? ' (this browser)' : ''}`);
+      return { id: myId, isHost, mode: transport.kind };
+    },
+    async disconnect() {
+      if (!transport) return;
+      const t = transport;
+      transport = null;
+      for (const id of peers.keys()) h.onPeerLeave(id);
+      peers.clear();
+      await t.close();
+      roomCode = null;
+      h.onStatus('Playing solo');
+    },
+    /** throttled ~10 Hz */
+    sendState(s, now = performance.now()) {
+      if (!transport || now - lastStateSent < 100) return;
+      lastStateSent = now;
+      transport.sendState(s);
+    },
+    sendEvent(type, p) {
+      transport?.sendEvent(type, p);
+    },
+    sendWorld(w) {
+      if (transport && isHost) transport.sendWorld(w);
+    },
+    /** overwrite-style shared value (e.g. host's enemy snapshot), throttle at the call site */
+    sendShared(key, v) {
+      transport?.sendShared(key, v);
+    }
+  };
+}
