@@ -3018,9 +3018,72 @@ function frame(now) {
 
   if (!firstFrameRendered) {
     firstFrameRendered = true;
-    setEntryProgress(100, 'Garden ready');
-    $('entryLoader')?.classList.add('ready');
+    // first frame has compiled everything on screen; now warm up the hidden extras without blocking page load
+    setTimeout(prewarmShaders, 0);
   }
+}
+
+// ============================================================================
+// SHADER PRE-WARM: compile every material up front (behind the entry screen) so the first
+// wish lantern, twilight sky, tour or burst doesn't freeze the game while a program links.
+// ============================================================================
+let shadersWarm = false;
+function markGardenReady() {
+  setEntryProgress(100, 'Garden ready');
+  $('entryLoader')?.classList.add('ready');
+}
+async function prewarmShaders() {
+  const revealed = [];
+  // Never touch lights: the number of active lights is baked into every program,
+  // so revealing a hidden light would compile a whole set of variants the game never uses.
+  scene.traverse((o) => {
+    if (!o.visible && !o.isLight) {
+      revealed.push(o);
+      o.visible = true;
+    }
+  });
+  // A sample wish lantern, so its paper, rim and glow-sprite programs exist before the first "L"
+  const probe = new T.Group();
+  probe.add(new T.Mesh(skyLanternBodyGeo, lib.materials.skyLanternMat));
+  probe.add(new T.Mesh(skyLanternRimGeo, lib.materials.woodDarkMat));
+  probe.add(
+    new T.Sprite(
+      new T.SpriteMaterial({
+        map: textures.glowTex,
+        color: '#ffcf8f',
+        transparent: true,
+        opacity: 0.65,
+        depthWrite: false,
+        blending: T.AdditiveBlending
+      })
+    )
+  );
+  probe.position.set(player.position.x, -50, player.position.z);
+  scene.add(probe);
+  let pending = null;
+  const prevTarget = renderer.getRenderTarget();
+  try {
+    // Programs bake in tone mapping & output colour space, which differ when drawing into the
+    // composer's buffer (linear, no tone mapping) — compile against the same target the game uses.
+    if (usePostFX) renderer.setRenderTarget(composer.readBuffer);
+    // compile() runs synchronously inside compileAsync, so the scene can be restored right away;
+    // the promise then resolves once the GPU has finished linking (KHR_parallel_shader_compile).
+    pending = renderer.compileAsync(scene, camera);
+  } catch {
+    pending = null;
+  } finally {
+    renderer.setRenderTarget(prevTarget);
+    revealed.forEach((o) => (o.visible = false));
+    scene.remove(probe);
+  }
+  setEntryProgress(88, 'Warming up lanterns & sky…');
+  try {
+    if (pending) await pending;
+  } catch {
+    // compile failures surface on first render as before
+  }
+  shadersWarm = true;
+  markGardenReady();
 }
 requestAnimationFrame(frame);
 
@@ -3093,6 +3156,7 @@ window.gardenState = () => {
     memoriesFound: foundMemories.size,
     totalStations: allInteractiveNodes.length,
     drawCalls: renderer.info.render.calls,
+    programs: renderer.info.programs?.length ?? 0,
     triangles: renderer.info.render.triangles,
     layoutAudit,
     sceneObjects: { meshes, instanced, sprites, groupsMulti, totalTris: Math.round(totalTris) }
