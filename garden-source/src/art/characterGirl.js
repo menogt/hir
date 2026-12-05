@@ -186,6 +186,32 @@ function buildGirlFaceTexture() {
   return tex;
 }
 
+// Surface types baked per vertex so one draw call can still shade hair, fur, knit, leather & metal differently
+const MAT = { fabric: 0, skin: 1, hair: 2, fur: 3, knit: 4, leather: 5, metal: 6, satin: 7 };
+
+/**
+ * Displace a geometry along its normals with layered position-based noise → plush, fluffy faux-fur
+ * (position-keyed, so seams stay closed even after the geometry is de-indexed).
+ */
+function fluffify(geo, amount, freq = 90) {
+  if (!geo.attributes.normal) geo.computeVertexNormals();
+  const pos = geo.attributes.position;
+  const nrm = geo.attributes.normal;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const n =
+      Math.sin(x * freq + Math.sin(z * freq * 0.7)) * Math.sin(y * freq * 1.3 + 1.7) * 0.55 +
+      Math.sin((x + z) * freq * 2.1 + y * freq * 0.6) * 0.3 +
+      Math.sin(z * freq * 3.3 - x * freq * 1.1) * 0.15;
+    const d = (0.5 + 0.5 * n) * amount;
+    pos.setXYZ(i, x + nrm.getX(i) * d, y + nrm.getY(i) * d, z + nrm.getZ(i) * d);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
 /**
  * Helper to create a curved, softly tapered sculpted hair lock along a 3D spline.
  */
@@ -319,6 +345,136 @@ export function loadSavedWardrobe() {
 }
 
 /**
+ * Per-surface stylized shading for the single skinned avatar mesh (driven by the aMat vertex attribute):
+ *  hair  → fine strand streaks + soft anime "halo" sheen band
+ *  fur   → fluffy speckled pile, lighter fuzzy edges
+ *  knit  → ribbed chevron knit stitches
+ *  fabric→ faint woven twill so the coat doesn't read as smooth clay
+ *  leather / satin / metal → their own roughness & metalness (brass buttons actually glint)
+ *  all   → soft warm rim light so she separates from the garden
+ */
+function applyCharacterSurfaceShader(material) {
+  material.customProgramCacheKey = () => 'girl-surface-v1';
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        attribute float aMat;
+        varying float vMat;
+        varying vec3 vObj;`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vMat = aMat;
+        vObj = position;`
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying float vMat;
+        varying vec3 vObj;
+        float gHash(vec3 p) {
+          p = fract(p * 0.3183099 + 0.1);
+          p *= 17.0;
+          return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+        }
+        float gNoise(vec3 x) {
+          vec3 i = floor(x);
+          vec3 f = fract(x);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(mix(gHash(i), gHash(i + vec3(1, 0, 0)), f.x), mix(gHash(i + vec3(0, 1, 0)), gHash(i + vec3(1, 1, 0)), f.x), f.y),
+            mix(mix(gHash(i + vec3(0, 0, 1)), gHash(i + vec3(1, 0, 1)), f.x), mix(gHash(i + vec3(0, 1, 1)), gHash(i + vec3(1, 1, 1)), f.x), f.y),
+            f.z);
+        }
+        bool isMat(float id) { return abs(vMat - id) < 0.5; }`
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        float gDetail = 1.0;
+        if (isMat(2.0)) {
+          // hair: strands flow downward, so streak across the horizontal angle
+          float ang = atan(vObj.x, vObj.z);
+          float strands = 0.5 + 0.5 * sin(ang * 150.0 + gNoise(vObj * 60.0) * 6.0);
+          float clumps = gNoise(vec3(ang * 9.0, vObj.y * 4.0, 0.0));
+          gDetail = 0.8 + 0.14 * strands + 0.12 * clumps;
+        } else if (isMat(3.0)) {
+          float n1 = gNoise(vObj * 420.0);
+          float n2 = gNoise(vObj * 160.0);
+          gDetail = 0.82 + 0.16 * n1 + 0.1 * n2;
+        } else if (isMat(4.0)) {
+          float rib = abs(sin(vObj.y * 260.0 + abs(sin(atan(vObj.x, vObj.z) * 40.0)) * 2.2));
+          gDetail = 0.86 + 0.16 * rib + 0.05 * gNoise(vObj * 300.0);
+        } else if (isMat(0.0)) {
+          float twill = sin((vObj.x + vObj.y + vObj.z) * 900.0) * 0.5 + 0.5;
+          gDetail = 0.965 + 0.035 * twill + 0.04 * (gNoise(vObj * 40.0) - 0.5);
+          float ang = atan(vObj.x, vObj.z);
+          // coat body (torso band): stitched princess seams front & back + soft drape folds below the waist
+          if (vObj.y > 0.67 && vObj.y < 1.16 && length(vObj.xz) > 0.12) {
+            float seam = min(min(abs(ang - 0.62), abs(ang + 0.62)), min(abs(abs(ang) - 2.35), abs(abs(ang) - 1.57)));
+            gDetail *= 1.0 - 0.16 * (1.0 - smoothstep(0.0, 0.03, seam));
+            float stitch = step(0.5, fract(vObj.y * 120.0));
+            gDetail *= 1.0 + 0.1 * (1.0 - smoothstep(0.03, 0.05, seam)) * smoothstep(0.03, 0.035, seam) * stitch;
+            float below = smoothstep(0.9, 0.75, vObj.y);
+            gDetail *= 1.0 - below * 0.09 * (0.5 + 0.5 * sin(ang * 9.0 + sin(ang * 3.0) * 1.5));
+          }
+        } else if (isMat(5.0)) {
+          gDetail = 0.9 + 0.12 * gNoise(vObj * 120.0);
+        }
+        diffuseColor.rgb *= gDetail;`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        if (isMat(2.0)) roughnessFactor = 0.5;
+        else if (isMat(3.0) || isMat(4.0)) roughnessFactor = 0.97;
+        else if (isMat(5.0)) roughnessFactor = 0.42;
+        else if (isMat(6.0)) roughnessFactor = 0.26;
+        else if (isMat(7.0)) roughnessFactor = 0.38;
+        else if (isMat(1.0)) roughnessFactor = 0.62;
+        else roughnessFactor = 0.82;`
+      )
+      .replace(
+        '#include <metalnessmap_fragment>',
+        `#include <metalnessmap_fragment>
+        metalnessFactor = isMat(6.0) ? 0.9 : 0.0;`
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        {
+          vec3 vd = normalize(vViewPosition);
+          float facing = clamp(dot(normal, vd), 0.0, 1.0);
+          float fres = pow(1.0 - facing, 3.0);
+          // warm rim light (stronger on hair & fur silhouettes)
+          float rimK = isMat(2.0) ? 0.2 : (isMat(3.0) ? 0.34 : 0.16);
+          totalEmissiveRadiance += vec3(1.0, 0.86, 0.78) * fres * rimK * (0.6 + 0.4 * diffuseColor.rgb);
+          if (isMat(2.0)) {
+            // anime halo sheen: a broken band across the upper hair, facing the viewer
+            float band = exp(-pow((normal.y - 0.5) * 6.0, 2.0)) * smoothstep(0.25, 0.7, facing);
+            float broken = 0.55 + 0.45 * sin(atan(vObj.x, vObj.z) * 70.0 + gNoise(vObj * 50.0) * 4.0);
+            float upper = smoothstep(1.28, 1.42, vObj.y);
+            totalEmissiveRadiance += vec3(0.62, 0.48, 0.5) * band * broken * upper * 0.22;
+          }
+          if (isMat(3.0)) {
+            // fuzzy fur: brighter, softer at grazing angles
+            totalEmissiveRadiance += diffuseColor.rgb * fres * 0.25;
+          }
+          if (isMat(1.0)) {
+            // subtle warm subsurface glow for skin
+            totalEmissiveRadiance += diffuseColor.rgb * vec3(0.12, 0.05, 0.04);
+          }
+        }`
+      );
+  };
+}
+
+/**
  * Builds a highly detailed, expressive, articulated Albion-style cozy winter-spring Girl
  * playable character using a real 11-bone THREE.SkinnedMesh + 1024×512 hand-painted face mesh
  * so all 100+ sculpted geometric details render in JUST 2 DRAW CALLS TOTAL!
@@ -403,7 +559,7 @@ export function buildDetailedGirlAvatar(scene) {
    */
   function addPart(
     rawGeo,
-    { color, colorTop = null, colorBot = null, bone = 2, weightFn = null, aoStrength = 0.16, slot = null }
+    { color, colorTop = null, colorBot = null, bone = 2, weightFn = null, aoStrength = 0.16, slot = null, mat = null }
   ) {
     const g = rawGeo.index ? rawGeo.toNonIndexed() : rawGeo.clone();
     rawGeo.dispose();
@@ -478,6 +634,19 @@ export function buildDetailedGirlAvatar(scene) {
     vertexCursor += count;
 
     g.setAttribute('color', new T.BufferAttribute(colors, 3));
+    // Surface type: explicit, else inferred from the wardrobe slot / palette
+    let matId = mat;
+    if (matId === null) {
+      if (slot === 'fur') matId = MAT.fur;
+      else if (slot === 'scarf') matId = MAT.knit;
+      else if (slot === 'boot' || slot === 'belt') matId = MAT.leather;
+      else if (slot === 'headband' || slot === 'bow') matId = MAT.satin;
+      else if (color === COL.brass) matId = MAT.metal;
+      else if (colorTop === COL.skinTop || color === COL.sole) matId = color === COL.sole ? MAT.leather : MAT.skin;
+      else if (colorTop === COL.hairTop || colorTop === COL.hairMid) matId = MAT.hair;
+      else matId = MAT.fabric;
+    }
+    g.setAttribute('aMat', new T.BufferAttribute(new Float32Array(count).fill(matId), 1));
     g.setAttribute('skinIndex', new T.Uint16BufferAttribute(skinIndices, 4));
     g.setAttribute('skinWeight', new T.Float32BufferAttribute(skinWeights, 4));
     parts.push(g);
@@ -502,9 +671,9 @@ export function buildDetailedGirlAvatar(scene) {
     brass: '#ebbf6d',
     skinTop: '#fae0ce',
     skinBot: '#e8bfa8',
-    hairTop: '#4f3632',
-    hairMid: '#332221',
-    hairBot: '#211516',
+    hairTop: '#6e4636',
+    hairMid: '#4a2f28',
+    hairBot: '#2e1c1a',
     headband: '#e47fa0',
     bowCream: '#fbe0ea',
     pearl: '#fffaf5'
@@ -518,7 +687,7 @@ export function buildDetailedGirlAvatar(scene) {
     const lx = side * 0.088;
 
     // Cozy charcoal-plum thigh & calf tights (y = 0.28 .. 0.72)
-    const legGeo = new T.CylinderGeometry(0.056, 0.044, 0.44, 12);
+    const legGeo = new T.CylinderGeometry(0.056, 0.044, 0.44, 20, 4);
     legGeo.translate(lx, 0.50, 0);
     addPart(legGeo, {
       colorTop: '#473e54',
@@ -530,18 +699,18 @@ export function buildDetailedGirlAvatar(scene) {
     });
 
     // Sculpted dark leather winter boot shaft (y = 0.05 .. 0.31)
-    const bootShaft = new T.CylinderGeometry(0.056, 0.048, 0.25, 12);
+    const bootShaft = new T.CylinderGeometry(0.056, 0.048, 0.25, 20, 3);
     bootShaft.translate(lx, 0.175, 0.005);
     addPart(bootShaft, { colorTop: COL.bootTop, colorBot: COL.bootBot, bone: legBone, slot: 'boot' });
 
     // Plush cream faux-fur boot cuff collar (y = 0.295)
-    const bootCuff = new T.TorusGeometry(0.054, 0.020, 8, 14);
+    const bootCuff = fluffify(new T.TorusGeometry(0.054, 0.020, 10, 32), 0.009, 160);
     bootCuff.rotateX(Math.PI / 2);
     bootCuff.translate(lx, 0.298, 0.005);
     addPart(bootCuff, { colorTop: COL.furTop, colorBot: COL.furBot, bone: legBone, slot: 'fur' });
 
     // Rounded boot vamp / toe box extending forward (+Z)
-    const toeBox = new T.SphereGeometry(0.054, 12, 8);
+    const toeBox = new T.SphereGeometry(0.054, 18, 12);
     toeBox.scale(0.95, 0.72, 1.55);
     toeBox.translate(lx, 0.058, 0.052);
     addPart(toeBox, { colorTop: COL.bootTop, colorBot: COL.bootBot, bone: legBone, slot: 'boot' });
@@ -553,7 +722,8 @@ export function buildDetailedGirlAvatar(scene) {
 
     // Cute brass lace studs up the boot front
     for (let k = 0; k < 3; k++) {
-      const lace = new T.BoxGeometry(0.034, 0.010, 0.014);
+      const lace = new T.CapsuleGeometry(0.006, 0.026, 3, 8);
+      lace.rotateZ(Math.PI / 2);
       lace.translate(lx, 0.12 + k * 0.048, 0.054);
       addPart(lace, { color: COL.brass, bone: legBone, aoStrength: 0.05 });
     }
@@ -563,7 +733,7 @@ export function buildDetailedGirlAvatar(scene) {
   // 4. PLEATED SKIRT & FLARED PASTEL BLUSH WINTER COAT
   // ============================================================================
   // 16-pleat sculpted flared plum-navy skirt (y = 0.54 .. 0.78)
-  const skirtGeo = new T.CylinderGeometry(0.145, 0.245, 0.25, 32, 3, false);
+  const skirtGeo = new T.CylinderGeometry(0.145, 0.245, 0.25, 64, 4, false);
   {
     const sp = skirtGeo.attributes.position;
     for (let i = 0; i < sp.count; i++) {
@@ -597,7 +767,7 @@ export function buildDetailedGirlAvatar(scene) {
     new T.Vector2(0.162, 1.14),  // shoulders
     new T.Vector2(0.085, 1.185)  // collar base
   ];
-  const coatGeo = new T.LatheGeometry(coatProfile, 22);
+  const coatGeo = new T.LatheGeometry(coatProfile, 40);
   // Gently shape oval torso (slightly narrower front-to-back than left-to-right for natural feminine silhouette)
   {
     const cp = coatGeo.attributes.position;
@@ -625,32 +795,36 @@ export function buildDetailedGirlAvatar(scene) {
   });
 
   // Fluffy cream faux-fur lower coat hem band (y = 0.668)
-  const hemFur = new T.TorusGeometry(0.215, 0.026, 8, 24);
+  const hemFur = fluffify(new T.TorusGeometry(0.215, 0.026, 10, 64), 0.011, 120);
   hemFur.rotateX(Math.PI / 2);
   hemFur.scale(1.04, 1.0, 0.84);
   hemFur.translate(0, 0.668, 0);
   addPart(hemFur, { colorTop: COL.furTop, colorBot: COL.furBot, bone: 10, slot: 'fur' });
 
   // Vertical cream fur center coat placket contoured cleanly over chest & skirt (zero clipping!)
-  const placketUpper = new T.BoxGeometry(0.056, 0.27, 0.026);
+  const placketUpper = fluffify(new T.CapsuleGeometry(0.026, 0.23, 4, 12), 0.006, 170);
+  placketUpper.scale(1.05, 1, 0.5);
   placketUpper.rotateX(-0.08);
   placketUpper.translate(0, 1.03, 0.168);
   addPart(placketUpper, { colorTop: COL.furTop, colorBot: COL.furBot, bone: 2, slot: 'fur' });
 
-  const placketLower = new T.BoxGeometry(0.058, 0.24, 0.026);
+  const placketLower = fluffify(new T.CapsuleGeometry(0.027, 0.2, 4, 12), 0.006, 170);
+  placketLower.scale(1.05, 1, 0.5);
   placketLower.rotateX(-0.24);
   placketLower.translate(0, 0.785, 0.172);
   addPart(placketLower, { colorTop: COL.furTop, colorBot: COL.furBot, bone: 10, slot: 'fur' });
 
   // Tailored rose-leather waist belt + gold buckle (y = 0.895)
-  const belt = new T.TorusGeometry(0.152, 0.021, 8, 20);
+  const belt = new T.TorusGeometry(0.152, 0.021, 10, 48);
   belt.rotateX(Math.PI / 2);
   belt.scale(1.04, 1.15, 0.90);
   belt.translate(0, 0.895, 0);
   addPart(belt, { color: COL.belt, bone: 1, slot: 'belt' });
 
-  const buckle = new T.BoxGeometry(0.054, 0.044, 0.026);
-  buckle.translate(0, 0.895, 0.155);
+  const buckle = new T.TorusGeometry(0.022, 0.0065, 6, 4);
+  buckle.rotateZ(Math.PI / 4);
+  buckle.scale(1.25, 1.0, 1.0);
+  buckle.translate(0, 0.895, 0.158);
   addPart(buckle, { color: COL.brass, bone: 1, aoStrength: 0.04 });
 
   // Double-breasted brass coat buttons resting cleanly proud on the blush coat chest
@@ -661,7 +835,8 @@ export function buildDetailedGirlAvatar(scene) {
   ];
   for (const [by, bz] of btnRows) {
     for (const side of [-1, 1]) {
-      const btn = new T.CylinderGeometry(0.015, 0.015, 0.014, 8);
+      const btn = new T.SphereGeometry(0.0155, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5);
+      btn.scale(1, 0.55, 1);
       btn.rotateX(Math.PI / 2);
       btn.translate(side * 0.058, by, bz);
       addPart(btn, { color: COL.brass, bone: 2, aoStrength: 0.04 });
@@ -670,34 +845,31 @@ export function buildDetailedGirlAvatar(scene) {
 
   // Two cozy coat side pockets with cream fur flaps
   for (const side of [-1, 1]) {
-    const pocket = new T.BoxGeometry(0.072, 0.068, 0.028);
-    pocket.rotateY(side * 0.45);
-    pocket.translate(side * 0.148, 0.77, 0.112);
-    addPart(pocket, { color: COL.coatShadow, bone: 10, slot: 'coatShadow' });
-
-    const flap = new T.BoxGeometry(0.078, 0.022, 0.032);
-    flap.rotateY(side * 0.45);
-    flap.translate(side * 0.150, 0.806, 0.116);
+    const flap = fluffify(new T.CapsuleGeometry(0.0105, 0.058, 4, 10), 0.0035, 220);
+    flap.rotateZ(Math.PI / 2);
+    flap.scale(1, 1, 0.75);
+    flap.rotateY(side * 0.5);
+    flap.translate(side * 0.150, 0.80, 0.142);
     addPart(flap, { colorTop: COL.furTop, colorBot: COL.furBot, bone: 10, slot: 'fur' });
   }
 
   // ============================================================================
   // 5. COZY KNIT CREAM SCARF & SWAYING SCARF TAILS (torsoBone + scarfTailBone)
   // ============================================================================
-  const scarfWrap1 = new T.TorusGeometry(0.118, 0.042, 10, 20);
+  const scarfWrap1 = new T.TorusGeometry(0.118, 0.042, 14, 40);
   scarfWrap1.rotateX(Math.PI / 2);
   scarfWrap1.scale(1.06, 0.92, 0.98);
   scarfWrap1.translate(0, 1.168, 0.005);
   addPart(scarfWrap1, { colorTop: COL.scarfTop, colorBot: COL.scarfBot, bone: 2, slot: 'scarf' });
 
-  const scarfWrap2 = new T.TorusGeometry(0.106, 0.036, 10, 20);
+  const scarfWrap2 = new T.TorusGeometry(0.106, 0.036, 14, 40);
   scarfWrap2.rotateX(Math.PI / 2 + 0.08);
   scarfWrap2.scale(1.04, 0.90, 0.96);
   scarfWrap2.translate(0, 1.202, 0.008);
   addPart(scarfWrap2, { colorTop: COL.scarfTop, colorBot: COL.scarfBot, bone: 2, slot: 'scarf' });
 
   // Soft front scarf knot tucked over left collarbone
-  const scarfKnot = new T.SphereGeometry(0.042, 10, 8);
+  const scarfKnot = new T.SphereGeometry(0.042, 16, 12);
   scarfKnot.scale(1.15, 0.88, 0.95);
   scarfKnot.translate(0.062, 1.155, 0.135);
   addPart(scarfKnot, { colorTop: COL.scarfTop, colorBot: COL.scarfBot, bone: 2, slot: 'scarf' });
@@ -705,17 +877,23 @@ export function buildDetailedGirlAvatar(scene) {
   // Short front scarf end resting cleanly proud over chest
   const scarfFrontEnd = createHairLockGeo(
     [
-      new T.Vector3(0.064, 1.148, 0.145),
-      new T.Vector3(0.080, 1.04, 0.188),
-      new T.Vector3(0.088, 0.94, 0.186)
+      new T.Vector3(0.064, 1.148, 0.15),
+      new T.Vector3(0.076, 1.06, 0.178),
+      new T.Vector3(0.082, 0.975, 0.18)
     ],
-    0.036,
-    0.042,
-    0.34,
-    6,
-    6
+    0.034,
+    0.038,
+    0.24,
+    10,
+    12
   );
   addPart(scarfFrontEnd, { colorTop: COL.scarfTop, colorBot: COL.scarfBot, bone: 2, slot: 'scarf' });
+  for (let k = 0; k < 5; k++) {
+    const fx = 0.082 + (k - 2) * 0.0145;
+    const tassel = new T.CylinderGeometry(0.0045, 0.0022, 0.04, 5);
+    tassel.translate(fx, 0.952 - (k % 2) * 0.004, 0.181);
+    addPart(tassel, { colorTop: COL.scarfTop, colorBot: COL.scarfBot, bone: 2, slot: 'scarf', aoStrength: 0.05 });
+  }
 
   // Flowing back scarf tail swaying dynamically on scarfTailBone (bone 5!)
   const scarfBackTail = createHairLockGeo(
@@ -750,40 +928,41 @@ export function buildDetailedGirlAvatar(scene) {
     const armTilt = side * 0.12;
 
     // Rounded coat shoulder cap
-    const shoulder = new T.SphereGeometry(0.056, 10, 8);
+    const shoulder = new T.SphereGeometry(0.056, 18, 12);
     shoulder.translate(sx, 1.125, 0);
     addPart(shoulder, { colorTop: COL.coatTop, colorBot: COL.coatBot, bone: armBone, slot: 'coat' });
 
     // Slightly flared pastel-blush winter coat sleeve
-    const sleeve = new T.CylinderGeometry(0.046, 0.056, 0.34, 10);
+    const sleeve = new T.CylinderGeometry(0.046, 0.056, 0.34, 18, 4);
     sleeve.rotateZ(armTilt);
     sleeve.translate(sx + side * 0.026, 0.955, 0.008);
     addPart(sleeve, { colorTop: COL.coatTop, colorBot: COL.coatBot, bone: armBone, slot: 'coat' });
 
     // Plush cream faux-fur wrist cuff
-    const cuff = new T.TorusGeometry(0.054, 0.019, 8, 12);
+    const cuff = fluffify(new T.TorusGeometry(0.054, 0.019, 10, 28), 0.008, 170);
     cuff.rotateX(Math.PI / 2);
     cuff.rotateZ(armTilt);
     cuff.translate(sx + side * 0.048, 0.785, 0.014);
     addPart(cuff, { colorTop: COL.furTop, colorBot: COL.furBot, bone: armBone, slot: 'fur' });
 
     // Warm peach sculpted hand + thumb
-    const hand = new T.SphereGeometry(0.036, 10, 8);
+    const hand = new T.SphereGeometry(0.036, 16, 12);
     hand.scale(0.85, 1.25, 0.78);
     hand.translate(sx + side * 0.054, 0.735, 0.018);
-    addPart(hand, { colorTop: COL.skinTop, colorBot: COL.skinBot, bone: armBone });
+    // cozy knit mittens matching the scarf (follow wardrobe scarf colour)
+    addPart(hand, { colorTop: COL.scarfTop, colorBot: COL.scarfBot, bone: armBone, slot: 'scarf' });
 
-    const thumb = new T.SphereGeometry(0.015, 6, 5);
+    const thumb = new T.SphereGeometry(0.015, 10, 8);
     thumb.scale(0.8, 1.35, 0.8);
     thumb.translate(sx + side * 0.034, 0.742, 0.036);
-    addPart(thumb, { colorTop: COL.skinTop, colorBot: COL.skinBot, bone: armBone });
+    addPart(thumb, { colorTop: COL.scarfTop, colorBot: COL.scarfBot, bone: armBone, slot: 'scarf' });
   }
 
   // ============================================================================
   // 7. NECK, EARS, LAYERED FLOWING LONG DARK HAIR & PINK HEADBAND (bones 3 & 4)
   // ============================================================================
   // Smooth neck column connecting collar cleanly into the head
-  const neck = new T.CylinderGeometry(0.048, 0.054, 0.13, 12);
+  const neck = new T.CylinderGeometry(0.048, 0.054, 0.13, 18);
   neck.translate(0, 1.225, 0);
   addPart(neck, { colorTop: COL.skinTop, colorBot: COL.skinBot, bone: 3 });
 
@@ -796,14 +975,14 @@ export function buildDetailedGirlAvatar(scene) {
   }
 
   // Full sculpted dark espresso hair crown cap tilted BACK cleanly above her eyebrows
-  const hairCap = new T.SphereGeometry(0.148, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.50);
+  const hairCap = new T.SphereGeometry(0.148, 36, 20, 0, Math.PI * 2, 0, Math.PI * 0.50);
   hairCap.scale(1.02, 1.04, 1.05);
   hairCap.rotateX(-0.44);
   hairCap.translate(0, 1.360, -0.012);
   addPart(hairCap, { colorTop: COL.hairTop, colorBot: COL.hairMid, bone: 3 });
 
   // Soft back skull hair cushion connecting crown seamlessly into the flowing back curtain
-  const hairOcciput = new T.SphereGeometry(0.144, 16, 12);
+  const hairOcciput = new T.SphereGeometry(0.144, 28, 18);
   hairOcciput.scale(1.04, 1.05, 0.92);
   hairOcciput.translate(0, 1.340, -0.048);
   addPart(hairOcciput, { colorTop: COL.hairMid, colorBot: COL.hairBot, bone: 3 });
@@ -811,13 +990,17 @@ export function buildDetailedGirlAvatar(scene) {
   // Lush parted wispy front bangs framing cleanly right above her expressive eyebrows!
   const bangSpecs = [
     // [xStart, xEnd, yEnd, zPeak, rStart]
-    [-0.010, -0.056, 1.388, 0.150, 0.038],
-    [0.012, 0.062, 1.390, 0.150, 0.040],
-    [-0.052, -0.102, 1.374, 0.138, 0.036],
-    [0.054, 0.106, 1.372, 0.138, 0.036],
-    [-0.092, -0.136, 1.340, 0.106, 0.032],
-    [0.094, 0.138, 1.338, 0.106, 0.032],
-    [0.0, 0.010, 1.396, 0.152, 0.030]
+    [-0.006, -0.040, 1.384, 0.152, 0.03],
+    [0.008, 0.044, 1.386, 0.152, 0.031],
+    [-0.030, -0.074, 1.376, 0.146, 0.029],
+    [0.032, 0.078, 1.374, 0.146, 0.029],
+    [-0.058, -0.104, 1.366, 0.136, 0.028],
+    [0.060, 0.108, 1.364, 0.136, 0.028],
+    [-0.088, -0.130, 1.346, 0.114, 0.026],
+    [0.090, 0.134, 1.344, 0.114, 0.026],
+    [0.0, 0.012, 1.392, 0.154, 0.024],
+    [-0.018, -0.02, 1.404, 0.155, 0.02],
+    [0.022, 0.03, 1.402, 0.155, 0.02]
   ];
   bangSpecs.forEach(([x0, x1, y1, zp, rs]) => {
     const bang = createHairLockGeo(
@@ -827,10 +1010,10 @@ export function buildDetailedGirlAvatar(scene) {
         new T.Vector3(x1, y1, zp - 0.012)
       ],
       rs,
-      0.007,
-      0.44,
-      7,
-      6
+      0.0015,
+      0.36,
+      10,
+      8
     );
     addPart(bang, { colorTop: COL.hairTop, colorBot: COL.hairMid, bone: 3 });
   });
@@ -845,17 +1028,31 @@ export function buildDetailedGirlAvatar(scene) {
         new T.Vector3(side * 0.132, 1.115, 0.082)
       ],
       0.034,
-      0.010,
-      0.52,
-      8,
-      6
+      0.002,
+      0.5,
+      12,
+      8
     );
     addPart(sideLock, { colorTop: COL.hairTop, colorBot: COL.hairBot, bone: 3 });
+    // thin wispy strand peeling off each cheek lock
+    const wisp = createHairLockGeo(
+      [
+        new T.Vector3(side * 0.118, 1.43, 0.05),
+        new T.Vector3(side * 0.132, 1.33, 0.085),
+        new T.Vector3(side * 0.124, 1.22, 0.094)
+      ],
+      0.014,
+      0.0012,
+      0.5,
+      10,
+      6
+    );
+    addPart(wisp, { colorTop: COL.hairTop, colorBot: COL.hairBot, bone: 3 });
   }
 
   // Lush, cohesive sculpted silky back-hair curtain cape (ZERO vertical spaghetti gaps!)
   // In Three.js CylinderGeometry, theta = PI is -Z (exact back of head!)
-  const curtainGeo = new T.CylinderGeometry(0.158, 0.218, 0.52, 22, 8, false, Math.PI * 0.56, Math.PI * 0.88);
+  const curtainGeo = new T.CylinderGeometry(0.152, 0.205, 0.5, 40, 10, false, Math.PI * 0.56, Math.PI * 0.88);
   {
     const cp = curtainGeo.attributes.position;
     for (let i = 0; i < cp.count; i++) {
@@ -866,7 +1063,7 @@ export function buildDetailedGirlAvatar(scene) {
       const ang = Math.atan2(x, -z); // -1.3 .. +1.3 across back
       // Gentle natural silk hair-wave ripples + graceful U-shaped layered hem drop in center
       const wave = 1.0 + Math.sin(ang * 7.0) * 0.038 * t + Math.sin(t * Math.PI) * 0.04;
-      const uHemDrop = Math.cos(ang * 1.15) * 0.075 * t;
+      const uHemDrop = Math.cos(ang * 1.15) * 0.075 * t + Math.pow(Math.abs(Math.sin(ang * 5.5)), 1.5) * 0.06 * t * t;
       // Soft backward cascade away from coat back
       const zBack = -0.025 - t * 0.055;
       cp.setXYZ(i, x * wave, y - uHemDrop, z * wave + zBack);
@@ -875,7 +1072,7 @@ export function buildDetailedGirlAvatar(scene) {
   }
   curtainGeo.translate(0, 1.15, -0.02);
   addPart(curtainGeo, {
-    colorTop: COL.hairTop,
+    colorTop: COL.hairMid,
     colorBot: COL.hairBot,
     weightFn: (_, py) => {
       const sway = T.MathUtils.smoothstep(1.36 - py, 0.02, 0.34);
@@ -884,9 +1081,10 @@ export function buildDetailedGirlAvatar(scene) {
   });
 
   // 7 soft overlapping sculpted outer wavy hair locks layered over the silk curtain for rich 3D depth!
-  const outerLockCount = 7;
+  const outerLockCount = 13;
   for (let i = 0; i < outerLockCount; i++) {
     const u = (i / (outerLockCount - 1)) * 2 - 1;
+    const inner = i % 2 === 1; // alternate locks sit slightly deeper and shorter → layered, staggered tips
     const arch = Math.cos(u * Math.PI * 0.42);
     const xTop = u * 0.135;
     const xMid = u * 0.195;
@@ -894,20 +1092,21 @@ export function buildDetailedGirlAvatar(scene) {
     const zTop = -0.065 - arch * 0.090;
     const zMid = -0.125 - arch * 0.088;
     const zBot = -0.158 - arch * 0.076;
-    const lenDrop = 0.46 + arch * 0.13 + (i % 2 === 0 ? 0.03 : -0.02);
+    const lenDrop = 0.46 + arch * 0.13 + (inner ? -0.05 : 0.03) + Math.sin(i * 2.3) * 0.02;
+    const zIn = inner ? 0.012 : 0;
 
     const tress = createHairLockGeo(
       [
-        new T.Vector3(xTop, 1.42, zTop),
-        new T.Vector3(xMid * 0.94, 1.25, zMid),
-        new T.Vector3(xMid, 1.07, zMid - 0.024),
-        new T.Vector3(xBot, 1.40 - lenDrop, zBot)
+        new T.Vector3(xTop, 1.42, zTop + zIn),
+        new T.Vector3(xMid * 0.94, 1.25, zMid + zIn),
+        new T.Vector3(xMid + Math.sin(i * 1.7) * 0.008, 1.07, zMid - 0.024 + zIn),
+        new T.Vector3(xBot + Math.sin(i * 2.9) * 0.014, 1.40 - lenDrop, zBot + zIn)
       ],
-      0.062,
-      0.022,
-      0.42,
-      9,
-      6
+      inner ? 0.044 : 0.05,
+      0.0025,
+      0.36,
+      14,
+      8
     );
     addPart(tress, {
       colorTop: COL.hairTop,
@@ -920,7 +1119,7 @@ export function buildDetailedGirlAvatar(scene) {
   }
 
   // Signature Pastel-Pink Satin Headband + dainty side bow & pearl stud (nod to Memory 01!)
-  const headband = new T.TorusGeometry(0.154, 0.017, 10, 26, Math.PI * 1.14);
+  const headband = new T.TorusGeometry(0.154, 0.017, 12, 48, Math.PI * 1.14);
   headband.rotateZ(-Math.PI * 0.07);
   headband.rotateX(0.18);
   headband.translate(0, 1.366, 0.025);
@@ -928,14 +1127,14 @@ export function buildDetailedGirlAvatar(scene) {
 
   // Cute ribbon bow perched on the upper-left side of her headband
   for (const bSide of [-1, 1]) {
-    const loop = new T.ConeGeometry(0.032, 0.058, 8);
+    const loop = new T.ConeGeometry(0.032, 0.058, 14);
     loop.scale(1.0, 1.0, 0.48);
     loop.rotateZ(bSide * (Math.PI / 2) - 0.55);
     loop.rotateX(0.18);
     loop.translate(0.112 + bSide * 0.024, 1.476 - bSide * 0.014, 0.052);
     addPart(loop, { colorTop: '#fff0f6', colorBot: COL.bowCream, bone: 3, aoStrength: 0.06, slot: 'bow' });
   }
-  const bowPearl = new T.SphereGeometry(0.016, 8, 6);
+  const bowPearl = new T.SphereGeometry(0.016, 14, 10);
   bowPearl.translate(0.112, 1.476, 0.060);
   addPart(bowPearl, { color: COL.pearl, bone: 3, aoStrength: 0.02 });
 
@@ -950,6 +1149,7 @@ export function buildDetailedGirlAvatar(scene) {
     roughness: 0.74,
     metalness: 0.04
   });
+  applyCharacterSurfaceShader(bodyMat);
 
   const skinnedMesh = new T.SkinnedMesh(mergedBodyGeo, bodyMat);
   skinnedMesh.castShadow = true;
