@@ -159,6 +159,76 @@ function createEvergreenClusterGeometry() {
   return merged;
 }
 
+/**
+ * Leafy blossom clump: a solid core plus outward-tilted petal shingles, all flat-shaded.
+ * Vertex colours carry only light/shadow value; each instance supplies its pink tint.
+ */
+function createBlossomClumpGeometry(rng) {
+  const parts = [];
+  const lobes = [{ x: 0, y: 0, z: 0, r: 0.62 }];
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 + rng() * 0.5;
+    lobes.push({ x: Math.cos(a) * 0.42, y: -0.08 + rng() * 0.22, z: Math.sin(a) * 0.42, r: 0.36 + rng() * 0.12 });
+  }
+  const v = new T.Vector3();
+  const c = new T.Vector3();
+  const n = new T.Vector3();
+  const e1 = new T.Vector3();
+  const e2 = new T.Vector3();
+  const valueAt = (y, ny, jitter) => {
+    const t = T.MathUtils.clamp((y + 0.55) / 1.2 * 0.55 + (ny * 0.5 + 0.5) * 0.45 + jitter, 0, 1);
+    return 0.8 + t * 0.32;
+  };
+  lobes.forEach((L, li) => {
+    for (const shell of [false, true]) {
+      const g = new T.IcosahedronGeometry(L.r * (shell ? 1 : 0.84), 1).toNonIndexed();
+      const pos = g.attributes.position;
+      const seed = li * 2.3;
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i);
+        v.multiplyScalar(1 + Math.sin(v.x * 7 + seed) * Math.cos(v.z * 6 - seed) * 0.08);
+        v.y *= 0.82;
+        pos.setXYZ(i, v.x + L.x, v.y + L.y, v.z + L.z);
+      }
+      if (shell) {
+        for (let f = 0; f < pos.count; f += 3) {
+          v.fromBufferAttribute(pos, f);
+          e1.fromBufferAttribute(pos, f + 1).sub(v);
+          e2.fromBufferAttribute(pos, f + 2).sub(v);
+          n.crossVectors(e1, e2).normalize();
+          c.set(0, 0, 0);
+          for (let k = 0; k < 3; k++) c.add(v.fromBufferAttribute(pos, f + k));
+          c.multiplyScalar(1 / 3);
+          const grow = 1.3 + rng() * 0.25;
+          const lift = 0.025 + rng() * 0.04;
+          for (let k = 0; k < 3; k++) {
+            v.fromBufferAttribute(pos, f + k).sub(c).multiplyScalar(grow).add(c).addScaledVector(n, lift + (k === 0 ? 0.04 : 0));
+            pos.setXYZ(f + k, v.x, v.y, v.z);
+          }
+        }
+      }
+      g.computeVertexNormals();
+      const nrm = g.attributes.normal;
+      const cols = new Float32Array(pos.count * 3);
+      for (let f = 0; f < pos.count; f += 3) {
+        const jitter = shell ? (rng() - 0.5) * 0.2 : -0.2;
+        const cy = (pos.getY(f) + pos.getY(f + 1) + pos.getY(f + 2)) / 3;
+        let val = valueAt(cy, nrm.getY(f), jitter);
+        // occasional deeper-pink petal for painted variety
+        const deep = shell && rng() < 0.12;
+        for (let k = 0; k < 3; k++) {
+          cols.set(deep ? [val * 0.92, val * 0.7, val * 0.8] : [val, val, val], (f + k) * 3);
+        }
+      }
+      g.setAttribute('color', new T.BufferAttribute(cols, 3));
+      parts.push(g);
+    }
+  });
+  const merged = mergeGeometries(parts, false);
+  parts.forEach((p) => p.dispose());
+  return merged;
+}
+
 export function buildSakuraTrees(scene, lib) {
   const rng = createRng(708);
   const { materials } = lib;
@@ -166,6 +236,8 @@ export function buildSakuraTrees(scene, lib) {
   const barkGeos = [];
   const blossomMatrices = [];
   const blossomColors = [];
+  const clumpMatrices = [];
+  const clumpColors = [];
   const evergreenMatrices = [];
   const evergreenColors = [];
   const colliders = [];
@@ -234,6 +306,17 @@ export function buildSakuraTrees(scene, lib) {
 
     // 3. Lush airy sakura blossom-cluster alpha cards crowning each bough tip (first puff centered directly on tip!)
     crownTips.forEach((tip, tIdx) => {
+      // Solid leafy clump at the heart of each crown cluster (cards wrap around it for the fluffy edge)
+      {
+        const csc = (0.78 + rng() * 0.26) * scale;
+        dummy.position.set(tip.x, tip.y + 0.22 * scale, tip.z);
+        dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+        dummy.scale.set(csc * 1.25, csc, csc * 1.25);
+        dummy.updateMatrix();
+        clumpMatrices.push(dummy.matrix.clone());
+        const hR = T.MathUtils.clamp((tip.y - (y + h * 0.8)) / (2.8 * scale), 0, 1);
+        clumpColors.push(new T.Color().lerpColors(cMid, cPale, 0.15 + hR * 0.6));
+      }
       const puffs = tIdx === 0 ? 5 : 4;
       for (let k = 0; k < puffs; k++) {
         const spread = k === 0 ? 0.18 : 1.55;
@@ -406,6 +489,18 @@ export function buildSakuraTrees(scene, lib) {
   });
   blossomInst.count = blossomMatrices.length;
   scene.add(blossomInst);
+
+  // 1 InstancedMesh for ALL solid sakura canopy clumps
+  if (materials.blossomClumpMat && clumpMatrices.length) {
+    const clumpInst = new T.InstancedMesh(createBlossomClumpGeometry(rng), materials.blossomClumpMat, clumpMatrices.length);
+    clumpInst.castShadow = true;
+    clumpInst.receiveShadow = true;
+    clumpMatrices.forEach((m, i) => {
+      clumpInst.setMatrixAt(i, m);
+      clumpInst.setColorAt(i, clumpColors[i]);
+    });
+    scene.add(clumpInst);
+  }
 
   // 1 InstancedMesh for ALL dark evergreen cypress/pine crowns
   const everGeo = createEvergreenClusterGeometry();

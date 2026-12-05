@@ -137,8 +137,8 @@ export function createMaterialLibrary(renderer) {
         gl_FragColor.rgb = mix(gl_FragColor.rgb, max(gl_FragColor.rgb, coolTint * 0.5), shadowFactor);
         // Painted violet shadow pooling: dark, low-luminance pixels drift toward rich violet instead of grey
         float albLum = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-        float albShade = 1.0 - smoothstep(0.02, 0.16, albLum);
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * vec3(0.88, 0.90, 1.22) + vec3(0.008, 0.005, 0.022), albShade * 0.28);
+        float albShade = 1.0 - smoothstep(0.01, 0.09, albLum);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * vec3(0.88, 0.90, 1.22) + vec3(0.008, 0.005, 0.022), albShade * 0.18);
         // Crisp silhouette rim: cool sky rim on top-facing edges, warm golden backlight on sides
         vec3 albRimSky = vec3(${rimColor[0].toFixed(2)}, ${rimColor[1].toFixed(2)}, ${rimColor[2].toFixed(2)});
         vec3 albRimSun = vec3(1.0, 0.78, 0.50);
@@ -165,7 +165,9 @@ export function createMaterialLibrary(renderer) {
     bumpScale: 0.048,
     roughnessMap: proc.barkRough,
     roughness: 0.90,
-    metalness: 0.0
+    metalness: 0.0,
+    emissive: new T.Color('#3a2216'),
+    emissiveIntensity: 0.55
   });
   applyStylizedShader(barkMat, { rimStrength: 0.16, coolShadowLift: 0.14 });
 
@@ -193,7 +195,7 @@ export function createMaterialLibrary(renderer) {
     vertexColors: true
   });
   applyStylizedShader(boulderMat, {
-    snow: { strength: 0.24, minY: 0.70, noiseScale: 1.25 },
+    snow: { strength: 0.14, minY: 0.80, noiseScale: 1.25 },
     rimStrength: 0.22,
     coolShadowLift: 0.16
   });
@@ -252,7 +254,7 @@ export function createMaterialLibrary(renderer) {
   applyStylizedShader(woodMat, { rimStrength: 0.16, coolShadowLift: 0.12 });
 
   const woodDarkMat = new T.MeshStandardMaterial({
-    color: '#785a50',
+    color: '#8c6652',
     map: proc.timberColor,
     bumpMap: proc.timberBump,
     bumpScale: 0.04,
@@ -349,10 +351,26 @@ export function createMaterialLibrary(renderer) {
     flatShading: true
   });
   applyStylizedShader(shrubMat, {
-    snow: { strength: 0.30, minY: 0.65, noiseScale: 1.45 },
+    snow: { strength: 0.16, minY: 0.78, noiseScale: 1.45 },
     rimStrength: 0.20,
     rimColor: [0.85, 0.96, 0.84],
     coolShadowLift: 0.16
+  });
+
+  // Solid faceted sakura canopy clumps (vertex value gradient × per-instance pink tint), gives crowns real volume
+  const blossomClumpMat = new T.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.84,
+    metalness: 0.0,
+    emissive: new T.Color('#b0587e'),
+    emissiveIntensity: 0.2
+  });
+  applyStylizedShader(blossomClumpMat, {
+    wind: { usePosY: true, amp: 0.03, speed: 1.35 },
+    snow: { strength: 0.14, minY: 0.82, noiseScale: 1.6 },
+    rimStrength: 0.2,
+    rimColor: [1.0, 0.9, 0.95],
+    coolShadowLift: 0.1
   });
 
   const dancheongSageMat = new T.MeshStandardMaterial({
@@ -997,6 +1015,7 @@ export function createMaterialLibrary(renderer) {
       grassCardMat,
       shrubCardMat,
       shrubMat,
+      blossomClumpMat,
       foliage3DMat,
       dancheongSageMat,
       dancheongVermilionMat,

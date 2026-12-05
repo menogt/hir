@@ -127,42 +127,42 @@ function createSteppingStoneGeometry(rng) {
  * with crisp planar bevel cuts, flat face normals, and baked vertical AO/sunlit vertex colors.
  */
 function createMossyBoulderGeometry(rng) {
+  // Detail-2 icosphere (320 faces) carved by many random cleave planes → bold chiseled rock facets
   const baseGeo = new T.IcosahedronGeometry(1, 1);
   const pos = baseGeo.attributes.position;
   const v = new T.Vector3();
   const off1 = rng() * 10;
   const off2 = rng() * 10;
 
-  // 4 angular rock-cleave planes for hand-chiseled stylized granite facets
-  const cleavePlanes = [
-    { n: new T.Vector3(0.45, 0.85, 0.25).normalize(), d: 0.62 },
-    { n: new T.Vector3(-0.62, 0.68, -0.38).normalize(), d: 0.66 },
-    { n: new T.Vector3(0.32, 0.42, -0.84).normalize(), d: 0.78 },
-    { n: new T.Vector3(-0.75, 0.25, 0.60).normalize(), d: 0.80 }
-  ];
+  const cleavePlanes = [];
+  for (let i = 0; i < 13; i++) {
+    const theta = rng() * Math.PI * 2;
+    const ny = i < 3 ? 0.75 + rng() * 0.25 : -0.15 + rng() * 0.85;
+    const nr = Math.sqrt(Math.max(0, 1 - ny * ny));
+    cleavePlanes.push({
+      n: new T.Vector3(Math.cos(theta) * nr, ny, Math.sin(theta) * nr).normalize(),
+      d: 0.6 + rng() * 0.22
+    });
+  }
 
   for (let i = 0; i < pos.count; i++) {
     v.fromBufferAttribute(pos, i);
     const angular =
-      Math.sin(v.x * 2.1 + off1) * Math.cos(v.y * 1.9 + off2) * 0.14 +
-      Math.sin(v.z * 2.8 - off1) * 0.08;
+      Math.sin(v.x * 2.1 + off1) * Math.cos(v.y * 1.9 + off2) * 0.12 +
+      Math.sin(v.z * 3.4 - off1) * 0.06;
     v.multiplyScalar(1.0 + angular);
+    // Slightly taller-than-wide silhouette, flattened solidly into the bank
+    v.y *= 0.92;
+    if (v.y < -0.22) v.y = -0.22 + (v.y + 0.22) * 0.2;
 
-    // Flatten underside solidly into the bank
-    if (v.y < -0.22) v.y = -0.22 + (v.y + 0.22) * 0.22;
-
-    // Apply crisp planar chisel bevels
     for (let p = 0; p < cleavePlanes.length; p++) {
       const cp = cleavePlanes[p];
       const proj = v.dot(cp.n);
-      if (proj > cp.d) {
-        v.addScaledVector(cp.n, -(proj - cp.d) * 0.82);
-      }
+      if (proj > cp.d) v.addScaledVector(cp.n, -(proj - cp.d));
     }
     pos.setXYZ(i, v.x, v.y, v.z);
   }
 
-  // Non-indexed flat faces so both flatShading & custom shader world-normals read crisp facets
   const geo = baseGeo.toNonIndexed();
   baseGeo.dispose();
   geo.computeVertexNormals();
@@ -170,29 +170,54 @@ function createMossyBoulderGeometry(rng) {
   const gPos = geo.attributes.position;
   const gNorm = geo.attributes.normal;
   const cols = new Float32Array(gPos.count * 3);
-  const cBaseAO = new T.Color('#3c4657');   // deep cool alpine-slate crevice AO at base
-  const cMidStone = new T.Color('#6a7382'); // rich hand-painted Albion highland granite midtone
-  const cSunTop = new T.Color('#9ea6b4');   // crisp sunlit chiseled top ridge highlight
-  const cMossTint = new T.Color('#4f6a4b'); // subtle spring moss kiss on lower ledges
+  const cBaseAO = new T.Color('#4a4655');   // cool crevice shadow at the base
+  const cMidStone = new T.Color('#8f877b'); // warm hand-painted granite midtone
+  const cSunTop = new T.Color('#d8ccb4');   // warm sunlit ridge highlight
+  const cMossDeep = new T.Color('#46703a');
+  const cMossLit = new T.Color('#7ea24a');
   const tmp = new T.Color();
+  const faceTint = new T.Color();
 
-  for (let i = 0; i < gPos.count; i++) {
-    const py = gPos.getY(i);
-    const ny = gNorm.getY(i);
-    const hNorm = T.MathUtils.clamp((py + 0.25) / 0.92, 0, 1);
+  for (let f = 0; f < gPos.count; f += 3) {
+    // Face-level values so every chiseled plane reads as one painted stroke
+    const cy = (gPos.getY(f) + gPos.getY(f + 1) + gPos.getY(f + 2)) / 3;
+    const cx = (gPos.getX(f) + gPos.getX(f + 1) + gPos.getX(f + 2)) / 3;
+    const cz = (gPos.getZ(f) + gPos.getZ(f + 1) + gPos.getZ(f + 2)) / 3;
+    const ny = gNorm.getY(f);
+    const hNorm = T.MathUtils.clamp((cy + 0.25) / 0.95, 0, 1);
     const upFacet = T.MathUtils.clamp(ny * 0.5 + 0.5, 0, 1);
-    const shadeT = T.MathUtils.clamp(hNorm * 0.62 + upFacet * 0.38, 0, 1);
+    const shadeT = T.MathUtils.clamp(hNorm * 0.55 + upFacet * 0.45, 0, 1);
+    if (shadeT < 0.5) tmp.lerpColors(cBaseAO, cMidStone, shadeT / 0.5);
+    else tmp.lerpColors(cMidStone, cSunTop, (shadeT - 0.5) / 0.5);
 
-    if (shadeT < 0.52) tmp.lerpColors(cBaseAO, cMidStone, shadeT / 0.52);
-    else tmp.lerpColors(cMidStone, cSunTop, (shadeT - 0.52) / 0.48);
-
-    // Subtle mossy shelf blend on upward-facing lower-mid ledges
-    if (ny > 0.45 && hNorm > 0.18 && hNorm < 0.62) {
-      tmp.lerp(cMossTint, 0.22);
+    // Painterly jitter per chiseled plane (all triangles on one cleave plane share a tone)
+    let planeId = -1;
+    for (let p = 0; p < cleavePlanes.length; p++) {
+      const cp = cleavePlanes[p];
+      let onPlane = true;
+      for (let k = 0; k < 3 && onPlane; k++) {
+        v.fromBufferAttribute(gPos, f + k);
+        if (Math.abs(v.dot(cp.n) - cp.d) > 0.02) onPlane = false;
+      }
+      if (onPlane) { planeId = p; break; }
     }
-    cols[i * 3] = tmp.r;
-    cols[i * 3 + 1] = tmp.g;
-    cols[i * 3 + 2] = tmp.b;
+    const j = Math.sin((planeId >= 0 ? planeId * 17.3 + off1 : cx * 3.1 + cz * 2.7) * 12.9898) * 43758.5453;
+    const r = planeId >= 0 ? j - Math.floor(j) : 0.5;
+    faceTint.setRGB(0.88 + r * 0.22, 0.89 + r * 0.19, 0.9 + (1 - r) * 0.12);
+    tmp.multiply(faceTint);
+
+    // Moss caps: soft green blanket on upward-facing upper planes, ragged edge via noise
+    const mossNoise = Math.sin(cx * 7.1 + off1) * Math.cos(cz * 6.3 + off2) * 0.18;
+    const mossAmt = T.MathUtils.smoothstep(ny + mossNoise, 0.5, 0.82) * T.MathUtils.smoothstep(hNorm, 0.25, 0.6);
+    if (mossAmt > 0.01) {
+      const moss = new T.Color().lerpColors(cMossDeep, cMossLit, T.MathUtils.clamp(ny * 1.1 - 0.1 + r * 0.2, 0, 1));
+      tmp.lerp(moss, mossAmt * 0.85);
+    }
+    for (let k = 0; k < 3; k++) {
+      cols[(f + k) * 3] = tmp.r;
+      cols[(f + k) * 3 + 1] = tmp.g;
+      cols[(f + k) * 3 + 2] = tmp.b;
+    }
   }
   geo.setAttribute('color', new T.BufferAttribute(cols, 3));
   return geo;
@@ -204,61 +229,131 @@ function createMossyBoulderGeometry(rng) {
  */
 function createShrubCushionGeometry(rng) {
   const parts = [];
-  const lobeSpecs = [
-    { x: 0.0, y: 0.38, z: 0.0, rx: 0.96, ry: 0.58, rz: 0.88 },
-    { x: 0.46, y: 0.28, z: 0.20, rx: 0.62, ry: 0.44, rz: 0.58 },
-    { x: -0.44, y: 0.30, z: -0.15, rx: 0.66, ry: 0.46, rz: 0.60 },
-    { x: 0.12, y: 0.26, z: -0.44, rx: 0.58, ry: 0.40, rz: 0.54 },
-    { x: -0.20, y: 0.24, z: 0.42, rx: 0.56, ry: 0.38, rz: 0.52 }
-  ];
+  // Irregular multi-lobe clump: one big crown lobe + a ring of smaller lobes
+  const lobeSpecs = [{ x: 0.0, y: 0.42, z: 0.0, rx: 0.9, ry: 0.6, rz: 0.84 }];
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + rng() * 0.4;
+    const d = 0.42 + rng() * 0.16;
+    const r = 0.42 + rng() * 0.2;
+    lobeSpecs.push({ x: Math.cos(a) * d, y: 0.22 + rng() * 0.16, z: Math.sin(a) * d, rx: r, ry: r * 0.78, rz: r });
+  }
 
-  const cBase = new T.Color('#193428'); // deep cool spruce-teal ground AO
-  const cMid = new T.Color('#3a653b');  // rich Albion spring meadow-sage
-  const cTop = new T.Color('#6b9855');  // warm sunlit crown facet highlight
+  const cBase = new T.Color('#1b4032'); // deep teal ground AO
+  const cMid = new T.Color('#3f8040');  // lush leaf green
+  const cTop = new T.Color('#9fcb55');  // warm sunlit leaf tips
   const tmp = new T.Color();
+  const v = new T.Vector3();
+  const c = new T.Vector3();
+  const n = new T.Vector3();
+  const e1 = new T.Vector3();
+  const e2 = new T.Vector3();
 
-  for (let l = 0; l < lobeSpecs.length; l++) {
-    const s = lobeSpecs[l];
-    // Detail 1 gives bold, hand-sculpted Albion faceted foliage silhouettes!
+  const shadeFor = (wy, ny, jitter) => {
+    const hNorm = T.MathUtils.clamp(wy / 0.95, 0, 1);
+    const facetSun = T.MathUtils.clamp(ny * 0.5 + 0.5, 0, 1);
+    const t = T.MathUtils.clamp(hNorm * 0.6 + facetSun * 0.4 + jitter, 0, 1);
+    if (t < 0.48) tmp.lerpColors(cBase, cMid, t / 0.48);
+    else tmp.lerpColors(cMid, cTop, (t - 0.48) / 0.52);
+    return tmp;
+  };
+
+  const lobeGeo = (s, scale, seed) => {
     const g = new T.IcosahedronGeometry(1, 1);
-    const nonIdx = g.toNonIndexed();
+    const ni = g.toNonIndexed();
     g.dispose();
-    const pos = nonIdx.attributes.position;
-    const seed = l * 3.7 + rng() * 6;
+    const pos = ni.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       let x = pos.getX(i);
       let y = pos.getY(i);
       let z = pos.getZ(i);
-      const bump =
-        1 +
-        Math.sin(x * 5.2 + seed) * Math.cos(z * 4.8 - seed) * 0.085 +
-        Math.cos((x - z) * 6.5 + y * 5.0) * 0.04;
-      x *= s.rx * bump;
-      y = (y < -0.15 ? -0.15 + (y + 0.15) * 0.22 : y) * s.ry * bump;
-      z *= s.rz * bump;
-      const wy = Math.max(0.02, y + s.y);
-      pos.setXYZ(i, x + s.x, wy, z + s.z);
+      const bump = 1 + Math.sin(x * 5.2 + seed) * Math.cos(z * 4.8 - seed) * 0.08;
+      x *= s.rx * bump * scale;
+      y = (y < -0.15 ? -0.15 + (y + 0.15) * 0.2 : y) * s.ry * bump * scale;
+      z *= s.rz * bump * scale;
+      pos.setXYZ(i, x + s.x, Math.max(0.02, y + s.y), z + s.z);
     }
-    nonIdx.computeVertexNormals();
+    return ni;
+  };
 
-    const norm = nonIdx.attributes.normal;
-    const cols = new Float32Array(pos.count * 3);
-    for (let i = 0; i < pos.count; i++) {
-      const wy = pos.getY(i);
-      const ny = norm.getY(i);
-      const hNorm = T.MathUtils.clamp(wy / 0.90, 0, 1);
-      const facetSun = T.MathUtils.clamp(ny * 0.5 + 0.5, 0, 1);
-      const t = T.MathUtils.clamp(hNorm * 0.65 + facetSun * 0.35, 0, 1);
-      if (t < 0.48) tmp.lerpColors(cBase, cMid, t / 0.48);
-      else tmp.lerpColors(cMid, cTop, (t - 0.48) / 0.52);
-      cols[i * 3] = tmp.r;
-      cols[i * 3 + 1] = tmp.g;
-      cols[i * 3 + 2] = tmp.b;
+  for (let l = 0; l < lobeSpecs.length; l++) {
+    const s = lobeSpecs[l];
+    const seed = l * 3.7 + rng() * 6;
+
+    // 1) Solid inner core (fills gaps between leaves)
+    const core = lobeGeo(s, 0.86, seed);
+    core.computeVertexNormals();
+    {
+      const pos = core.attributes.position;
+      const cols = new Float32Array(pos.count * 3);
+      for (let i = 0; i < pos.count; i++) {
+        shadeFor(pos.getY(i), core.attributes.normal.getY(i), -0.12);
+        cols.set([tmp.r * 0.82, tmp.g * 0.82, tmp.b * 0.86], i * 3);
+      }
+      core.setAttribute('color', new T.BufferAttribute(cols, 3));
     }
-    nonIdx.setAttribute('color', new T.BufferAttribute(cols, 3));
-    parts.push(nonIdx);
+    parts.push(core);
+
+    // 2) Outer leaf shingles: every facet becomes an enlarged, outward-tilted leaf plate
+    const shell = lobeGeo(s, 1.0, seed);
+    const pos = shell.attributes.position;
+    for (let f = 0; f < pos.count; f += 3) {
+      v.fromBufferAttribute(pos, f);
+      e1.fromBufferAttribute(pos, f + 1).sub(v);
+      e2.fromBufferAttribute(pos, f + 2).sub(v);
+      n.crossVectors(e1, e2).normalize();
+      c.set(0, 0, 0);
+      for (let k = 0; k < 3; k++) c.add(v.fromBufferAttribute(pos, f + k));
+      c.multiplyScalar(1 / 3);
+      const grow = 1.28 + rng() * 0.22;
+      const lift = 0.03 + rng() * 0.05;
+      for (let k = 0; k < 3; k++) {
+        v.fromBufferAttribute(pos, f + k).sub(c).multiplyScalar(grow);
+        // tip the leaf's lowest corner outward so plates overlap like shingles
+        const tip = k === 0 ? 0.05 : 0;
+        v.add(c).addScaledVector(n, lift + tip);
+        pos.setXYZ(f + k, v.x, Math.max(0.02, v.y), v.z);
+      }
+    }
+    shell.computeVertexNormals();
+    const sNorm = shell.attributes.normal;
+    const cols = new Float32Array(pos.count * 3);
+    for (let f = 0; f < pos.count; f += 3) {
+      const jitter = (rng() - 0.5) * 0.22;
+      const cy = (pos.getY(f) + pos.getY(f + 1) + pos.getY(f + 2)) / 3;
+      shadeFor(cy, sNorm.getY(f), jitter);
+      for (let k = 0; k < 3; k++) cols.set([tmp.r, tmp.g, tmp.b], (f + k) * 3);
+    }
+    shell.setAttribute('color', new T.BufferAttribute(cols, 3));
+    parts.push(shell);
   }
 
+  // 3) Tiny blossoms dotted over the crown (pink, cream, a few golden centres)
+  const blossomCols = ['#f4a9c4', '#fbe3ec', '#ffd27a', '#f08bb0'];
+  for (let b = 0; b < 14; b++) {
+    const a = rng() * Math.PI * 2;
+    const d = Math.sqrt(rng()) * 0.95;
+    const fx = Math.cos(a) * d;
+    const fz = Math.sin(a) * d;
+    const fy = 0.36 + (1 - d) * 0.62 + rng() * 0.06;
+    const fl = new T.OctahedronGeometry(0.055 + rng() * 0.03, 0);
+    fl.scale(1, 0.55, 1);
+    fl.translate(fx, fy, fz);
+    const ni = fl.toNonIndexed();
+    fl.dispose();
+    ni.computeVertexNormals();
+    const col = new T.Color(blossomCols[b % blossomCols.length]);
+    const cols = new Float32Array(ni.attributes.position.count * 3);
+    for (let i = 0; i < ni.attributes.position.count; i++) cols.set([col.r, col.g, col.b], i * 3);
+    ni.setAttribute('color', new T.BufferAttribute(cols, 3));
+    ni.deleteAttribute('uv');
+    parts.push(ni);
+  }
+
+  parts.forEach((p) => {
+    if (!p.attributes.uv) {
+      p.setAttribute('uv', new T.BufferAttribute(new Float32Array(p.attributes.position.count * 2), 2));
+    }
+  });
   const merged = mergeGeometries(parts, false);
   parts.forEach((p) => p.dispose());
   return merged;
@@ -455,18 +550,42 @@ export function buildTerrainAndFoliage(scene, lib) {
 
   // 4. Chunky wooden post-and-rope pond edge borders (batched into 2 draw calls: timber posts + hemp rope)
   const ropeGroup = new T.Group();
-  const postGeo = new T.CylinderGeometry(0.062, 0.078, 0.64, 6);
+  // Hand-hewn timber post: 8-sided tapered shaft, chamfered pyramid cap, and a hemp lashing ring
+  const postGeo = (() => {
+    const shaft = new T.CylinderGeometry(0.066, 0.082, 0.6, 8, 3);
+    const sp = shaft.attributes.position;
+    for (let i = 0; i < sp.count; i++) {
+      // subtle adze-cut irregularity so posts don't look machine turned
+      const y = sp.getY(i);
+      const k = 1 + Math.sin(y * 9.0 + sp.getX(i) * 30.0) * 0.06;
+      sp.setX(i, sp.getX(i) * k);
+      sp.setZ(i, sp.getZ(i) * k);
+    }
+    shaft.translate(0, -0.02, 0);
+    const cap = new T.ConeGeometry(0.086, 0.1, 8, 1);
+    cap.translate(0, 0.33, 0);
+    const collar = new T.CylinderGeometry(0.08, 0.08, 0.025, 8, 1);
+    collar.translate(0, 0.27, 0);
+    const g = mergeGeometries([shaft.toNonIndexed(), cap.toNonIndexed(), collar.toNonIndexed()], false);
+    g.computeVertexNormals();
+    return g;
+  })();
+  const lashGeo = new T.TorusGeometry(0.075, 0.016, 5, 10);
+  lashGeo.rotateX(Math.PI / 2);
   const ropeMat = materials.ropeMat || materials.woodMat;
   getRopeFenceRuns().forEach((run) => {
     for (let i = 0; i < run.length; i++) {
       const [px, pz] = run[i];
       const py = getGroundHeight(px, pz);
-      const post = new T.Mesh(postGeo, materials.woodDarkMat);
+      const post = new T.Mesh(postGeo, materials.woodMat);
       post.position.set(px, py + 0.28, pz);
       post.rotation.z = (rng() - 0.5) * 0.04;
       post.castShadow = true;
       post.receiveShadow = true;
       ropeGroup.add(post);
+      const lash = new T.Mesh(lashGeo, ropeMat);
+      lash.position.set(px, py + 0.52, pz);
+      ropeGroup.add(lash);
 
       if (i < run.length - 1) {
         const [nx, nz] = run[i + 1];
@@ -558,8 +677,8 @@ export function buildTerrainAndFoliage(scene, lib) {
     dummy.updateMatrix();
     boulderInst.setMatrixAt(i, dummy.matrix);
     // Keep neutral-bright variation so baked Albion rock facet colors & sunlit bevels pop cleanly
-    const shade = 0.80 + rng() * 0.22;
-    boulderInst.setColorAt(i, new T.Color(shade * 0.96, shade * 0.99, shade * 1.02));
+    const shade = 0.88 + rng() * 0.18;
+    boulderInst.setColorAt(i, new T.Color(shade * 1.0, shade * 0.98, shade * 0.97));
   });
   boulderInst.count = boulderData.length;
   scene.add(boulderInst);

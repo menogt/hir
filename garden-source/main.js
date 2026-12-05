@@ -1902,26 +1902,55 @@ $('todayButton')?.addEventListener('click', () => {
 });
 $('closeToday')?.addEventListener('click', closeTodayDrawer);
 
+// Teleport the player to a walkable spot near (tx, tz) — never into the pond or a collider —
+// facing the target with a slight angle so the avatar doesn't hide what we walked to.
+function teleportNear(tx, tz, { minR = 1.3, maxR = 2.6, turn = 0.38 } = {}) {
+  stopTour();
+  keys.clear();
+  velocity.x = velocity.z = 0;
+  let best = null;
+  for (let r = minR; r <= maxR + 1e-6 && !best; r += 0.3) {
+    for (let k = 0; k < 16; k++) {
+      // Start from "south" (toward the entrance, where the camera usually looks from) and fan outwards
+      const a = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 8);
+      const x = tx + Math.sin(a) * r;
+      const z = tz + Math.cos(a) * r;
+      if (!isPlayerBlocked(x, z, colliders)) {
+        best = { x, z };
+        break;
+      }
+    }
+  }
+  if (!best) best = { x: tx, z: tz };
+  player.position.set(best.x, getWalkableHeight(best.x, best.z), best.z);
+  const dx = tx - best.x;
+  const dz = tz - best.z;
+  yaw = Math.atan2(-dx, -dz) + turn;
+}
+
 $('walkToLetterBtn')?.addEventListener('click', () => {
   closeTodayDrawer();
-  const tx = dailyEnvelope.x;
-  const tz = dailyEnvelope.z + 1.35;
-  player.position.set(tx, getWalkableHeight(tx, tz), tz);
-  yaw = 0;
-  showStatusToast(`✉ Today’s letter is right in front of you — press E to open`, 3600);
+  teleportNear(dailyEnvelope.x, dailyEnvelope.z);
+  showStatusToast(
+    dailyEnvelope.collected
+      ? '✉ Here’s where today’s letter was hidden — press E to reread it'
+      : '✉ Today’s letter is right here — press E to open',
+    3600
+  );
 });
 
 $('walkToVisitorBtn')?.addEventListener('click', () => {
   closeTodayDrawer();
-  const tx = dailyVisitor.x;
-  const tz = dailyVisitor.z + 1.45;
-  player.position.set(tx, getWalkableHeight(tx, tz), tz);
-  yaw = 0;
-  showStatusToast(`✿ ${dailyVisitor.visitor.name} is resting right ahead`, 3400);
+  teleportNear(dailyVisitor.x, dailyVisitor.z, { minR: 1.85, maxR: 2.05, turn: 0.62 });
+  showStatusToast(`✿ ${dailyVisitor.visitor.name} is resting right here — press E to say hi`, 3400);
 });
 
 $('feedKoiQuickBtn')?.addEventListener('click', () => {
   closeTodayDrawer();
+  stopTour();
+  keys.clear();
+  velocity.x = velocity.z = 0;
+  // Bridge crown, looking down the pond toward the entrance so the koi are in view
   player.position.set(0, getWalkableHeight(0, 0), 0);
   yaw = Math.PI;
   triggerFeedKoi();
@@ -2050,6 +2079,7 @@ $('questToggle')?.addEventListener('click', () => {
 
 $('mapButton').onclick = () => {
   const open = $('map').hidden;
+  closeTodayDrawer();
   $('map').hidden = !open;
   $('journal').hidden = true;
   $('mapButton').setAttribute('aria-expanded', String(open));
@@ -2062,6 +2092,7 @@ $('closeMap').onclick = () => {
 
 $('journalButton').onclick = () => {
   const open = $('journal').hidden;
+  closeTodayDrawer();
   $('journal').hidden = !open;
   $('map').hidden = true;
   $('journalButton').setAttribute('aria-expanded', String(open));
@@ -2584,14 +2615,15 @@ function frame(now) {
   const dEnv = Math.hypot(dailyEnvelope.x - player.position.x, dailyEnvelope.z - player.position.z);
   const dVis = Math.hypot(dailyVisitor.x - player.position.x, dailyVisitor.z - player.position.z);
   const dPondKoi = pondSignedDistance(player.position.x, player.position.z);
-  if (dEnv < 2.25) nearLivingAction = 'envelope';
+  if (dEnv < 2.25 && !dailyEnvelope.collected) nearLivingAction = 'envelope';
   else if (dVis < 2.15) nearLivingAction = 'visitor';
   else if (nearest < 0 && dPondKoi < 2.1) nearLivingAction = 'koi';
+  else if (nearest < 0 && dEnv < 2.25) nearLivingAction = 'envelope';
 
   const hasPrompt = nearest >= 0 || nearLivingAction !== null;
   $('interact').hidden = !started || !hasPrompt || !$('message').hidden || $('note').open;
   if (nearLivingAction === 'envelope') {
-    $('interact').textContent = `Open today’s letter${mobile ? '' : ' · E'}`;
+    $('interact').textContent = `${dailyEnvelope.collected ? 'Reread' : 'Open'} today’s letter${mobile ? '' : ' · E'}`;
     $('place').textContent = 'DAILY SECRET ENVELOPE';
   } else if (nearLivingAction === 'visitor') {
     $('interact').textContent = `Say hi to ${dailyVisitor.visitor.name}${mobile ? '' : ' · E'}`;

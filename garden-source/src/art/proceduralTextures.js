@@ -211,7 +211,7 @@ function buildTimberMaps(aniso) {
   const [cBmp, ctxB] = makeCanvas(512);
   const [cRgh, ctxR] = makeCanvas(512);
 
-  ctxC.fillStyle = '#4e3932';
+  ctxC.fillStyle = '#76553f';
   ctxC.fillRect(0, 0, 512, 512);
   ctxB.fillStyle = '#808080';
   ctxB.fillRect(0, 0, 512, 512);
@@ -224,11 +224,11 @@ function buildTimberMaps(aniso) {
     const px = p * pw;
     const tone = (rng() - 0.5) * 18;
     const pg = ctxC.createLinearGradient(px, 0, px + pw, 0);
-    pg.addColorStop(0.0, `rgb(${62 + tone},${44 + tone * 0.7},${39 + tone * 0.6})`);
-    pg.addColorStop(0.18, `rgb(${98 + tone},${73 + tone * 0.8},${63 + tone * 0.7})`); // warm painted edge bevel
-    pg.addColorStop(0.55, `rgb(${84 + tone},${62 + tone * 0.8},${54 + tone * 0.7})`);
-    pg.addColorStop(0.92, `rgb(${68 + tone},${49 + tone * 0.7},${44 + tone * 0.6})`);
-    pg.addColorStop(1.0, `rgb(${44 + tone},${30 + tone * 0.6},${28 + tone * 0.6})`);
+    pg.addColorStop(0.0, `rgb(${92 + tone},${64 + tone * 0.7},${48 + tone * 0.6})`);
+    pg.addColorStop(0.18, `rgb(${148 + tone},${106 + tone * 0.8},${78 + tone * 0.7})`); // warm painted edge bevel
+    pg.addColorStop(0.55, `rgb(${126 + tone},${90 + tone * 0.8},${66 + tone * 0.7})`);
+    pg.addColorStop(0.92, `rgb(${102 + tone},${72 + tone * 0.7},${54 + tone * 0.6})`);
+    pg.addColorStop(1.0, `rgb(${64 + tone},${42 + tone * 0.6},${34 + tone * 0.6})`);
     ctxC.fillStyle = pg;
     ctxC.fillRect(px, 0, pw, 512);
 
@@ -423,7 +423,7 @@ function buildCherryBarkMaps(aniso) {
   const [cBmp, ctxB] = makeCanvas(512);
   const [cRgh, ctxR] = makeCanvas(512);
 
-  ctxC.fillStyle = '#4c3834';
+  ctxC.fillStyle = '#6b4a3c';
   ctxC.fillRect(0, 0, 512, 512);
   ctxB.fillStyle = '#808080';
   ctxB.fillRect(0, 0, 512, 512);
