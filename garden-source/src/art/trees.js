@@ -174,9 +174,9 @@ export function buildSakuraTrees(scene, lib) {
   const cPale = new T.Color('#FCE0E7');
   const cMid = new T.Color('#F1B3C8');
   const cDeep = new T.Color('#C97E9E');
-  const cEverDark = new T.Color('#1a332a');
-  const cEverMid = new T.Color('#30563b');
-  const cEverTip = new T.Color('#4d784c');
+  const cEverDark = new T.Color('#1d4a36');
+  const cEverMid = new T.Color('#3a7a46');
+  const cEverTip = new T.Color('#74ad55');
   const tmpColor = new T.Color();
 
   function addSakuraTree(x, z, scale = 1.0, leanX = 0, leanZ = 0) {
@@ -297,7 +297,7 @@ export function buildSakuraTrees(scene, lib) {
         if (frac < 0.55) tmpColor.lerpColors(cEverDark, cEverMid, frac / 0.55);
         else tmpColor.lerpColors(cEverMid, cEverTip, (frac - 0.55) / 0.45);
         if (frac > 0.65 && rng() < 0.25) {
-          tmpColor.lerp(new T.Color('#dce8f0'), 0.24); // subtle winter frost on upper pine boughs
+          tmpColor.lerp(new T.Color('#dce8f0'), 0.14); // subtle winter frost on upper pine boughs
         }
         evergreenColors.push(tmpColor.clone());
       }

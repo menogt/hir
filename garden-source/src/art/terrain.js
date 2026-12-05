@@ -347,11 +347,11 @@ export function buildTerrainAndFoliage(scene, lib) {
   gGeo.rotateX(-Math.PI / 2);
   const pos = gGeo.attributes.position;
   const col = new Float32Array(pos.count * 3);
-  const cMoss = new T.Color('#4f7344');
-  const cMossLight = new T.Color('#698c54');
-  const cBank = new T.Color('#3d5d3b');
-  const cPondBed = new T.Color('#273d3a');
-  const cPocket = new T.Color('#868a73');
+  const cMoss = new T.Color('#5f9a3c');
+  const cMossLight = new T.Color('#93c24c');
+  const cBank = new T.Color('#3a7840');
+  const cPondBed = new T.Color('#1f4a4c');
+  const cPocket = new T.Color('#b49a6c');
   const tmp = new T.Color();
 
   for (let i = 0; i < pos.count; i++) {

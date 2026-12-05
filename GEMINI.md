@@ -1,4 +1,4 @@
-# Workspace Rules — A Little Place for Hirushi (`menogt/hir`)
+# Workspace Rules — A Little Place (`menogt/hir`)
 
 Follow these rules on every edit to `garden-source/`. Always generate a short implementation plan before modifying `main.js`, `layout.js`, or `memories.js`.
 

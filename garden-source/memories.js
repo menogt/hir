@@ -1,5 +1,5 @@
 // ============================================================================
-// A LITTLE PLACE FOR HIRUSHI — THE MEMORY GARDEN
+// A LITTLE PLACE — THE MEMORY GARDEN
 // Data-Driven Memory & Discovery Architecture
 // ============================================================================
 // Edit this file to add, reorder, update, or remove memories without touching
@@ -73,7 +73,7 @@ export const ORIGINAL_DISCOVERIES = [
     name: 'THE BLOSSOM GROVE',
     title: "I'm really glad <em>we met.</em>",
     date: 'Garden Discovery · 04',
-    description: 'Thanks for being you, Hirushi :)',
+    description: 'Thanks for being you :)',
     interactLabel: 'Open the blossom',
     location: loc('discovery-04'),
     interactionRadius: 4.2,
@@ -254,7 +254,7 @@ export const MEMORY_TRAIL = [
     title: 'The Library Key Disaster',
     date: 'November 13, 2026',
     theme: null,
-    description: 'We went to the library to work on our web project, and somehow the day became complete chaos. Your friends wrote “Hirushi × Menaka” on the whiteboard, you offered us space in the next study room, and then my friend broke the key 💀. We even had our first tiny phone call that day. After all the key drama, there was iced coffee, and that short walk out of the library talking about Tunnel was a nice ending.',
+    description: 'We went to the library to work on our web project, and somehow the day became complete chaos. Your friends scribbled a little teasing note on the whiteboard, you offered us space in the next study room, and then my friend broke the key 💀. We even had our first tiny phone call that day. After all the key drama, there was iced coffee, and that short walk out of the library talking about Tunnel was a nice ending.',
     interactLabel: 'Explore the library study room',
     location: loc('memory-09'),
     category: 'university',

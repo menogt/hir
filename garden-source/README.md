@@ -1,4 +1,4 @@
-# A Little Place for Hirushi — The Memory Garden (Upgrade Guide)
+# A Little Place — The Memory Garden (Upgrade Guide)
 
 ## Repository & Architecture Overview
 - **Repository**: `https://github.com/menogt/hir` (`garden-source/`)

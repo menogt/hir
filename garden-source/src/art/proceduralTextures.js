@@ -478,7 +478,7 @@ function buildMossyGrassMaps(aniso) {
   const [cBmp, ctxB] = makeCanvas(512);
   const [cRgh, ctxR] = makeCanvas(512);
 
-  ctxC.fillStyle = '#739165';
+  ctxC.fillStyle = '#9cc078';
   ctxC.fillRect(0, 0, 512, 512);
   ctxB.fillStyle = '#808080';
   ctxB.fillRect(0, 0, 512, 512);
@@ -494,9 +494,9 @@ function buildMossyGrassMaps(aniso) {
     const pick = rng();
     ctxC.fillStyle =
       pick < 0.34
-        ? 'rgba(72, 108, 78, 0.24)'   // cool forest-teal shade
+        ? 'rgba(62, 120, 92, 0.26)'   // cool forest-teal shade
         : pick < 0.70
-          ? 'rgba(148, 174, 114, 0.25)' // warm sunlit spring sage
+          ? 'rgba(196, 214, 104, 0.28)' // warm sunlit spring sage
           : 'rgba(110, 144, 96, 0.22)';
     ctxC.beginPath();
     ctxC.ellipse(x, y, rx, ry, rng() * Math.PI, 0, Math.PI * 2);
@@ -637,7 +637,7 @@ function buildEvergreenAlphaCard(aniso) {
   const [rgbCanvas, rgbCtx] = makeCanvas(512);
   const [maskCanvas, maskCtx] = makeCanvas(512);
 
-  rgbCtx.fillStyle = '#294433';
+  rgbCtx.fillStyle = '#245a48';
   rgbCtx.fillRect(0, 0, 512, 512);
   maskCtx.clearRect(0, 0, 512, 512);
 
@@ -650,7 +650,7 @@ function buildEvergreenAlphaCard(aniso) {
     const tuftR = 24 + rng() * 26;
     // Top-to-bottom painterly gradient: sunlit warm spruce top -> deep cool pine-teal bottom!
     const topBias = 1 - cy / 512;
-    const col = topBias > 0.6 ? '#466a45' : topBias > 0.35 ? '#2f4e37' : '#1e352c';
+    const col = topBias > 0.6 ? '#5ea85c' : topBias > 0.35 ? '#357a52' : '#1d4a40';
 
     for (let n = 0; n < 6; n++) {
       const na = (n / 6) * Math.PI * 2 + rng() * 0.4;

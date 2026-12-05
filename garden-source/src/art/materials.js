@@ -127,14 +127,23 @@ export function createMaterialLibrary(renderer) {
         '#include <dithering_fragment>',
         `vec3 albN = normalize(vAlbWorldNormal);
         vec3 albV = normalize(cameraPosition - vAlbWorldPos);
+        // Double-sided alpha cards: use the visible face's normal so back faces don't glow
+        albN = gl_FrontFacing ? albN : -albN;
         float albFres = pow(1.0 - clamp(dot(albN, albV), 0.0, 1.0), 3.0);
         float albUp = clamp(albN.y * 0.5 + 0.5, 0.0, 1.0);
         // Lift dark undersides subtly toward cool alpine lavender-blue (never muddy black)
-        vec3 coolTint = vec3(0.46, 0.53, 0.68);
-        float shadowFactor = (1.0 - albUp) * ${coolShadowLift.toFixed(3)};
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, max(gl_FragColor.rgb, coolTint * 0.48), shadowFactor);
-        // Subtle crisp sky-rim highlight along silhouettes
-        gl_FragColor.rgb += vec3(${rimColor[0].toFixed(2)}, ${rimColor[1].toFixed(2)}, ${rimColor[2].toFixed(2)}) * albFres * ${rimStrength.toFixed(3)} * (0.45 + 0.55 * albUp);
+        vec3 coolTint = vec3(0.40, 0.38, 0.74);
+        float shadowFactor = (1.0 - albUp) * ${(coolShadowLift * 1.6).toFixed(3)};
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, max(gl_FragColor.rgb, coolTint * 0.5), shadowFactor);
+        // Painted violet shadow pooling: dark, low-luminance pixels drift toward rich violet instead of grey
+        float albLum = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+        float albShade = 1.0 - smoothstep(0.02, 0.16, albLum);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * vec3(0.88, 0.90, 1.22) + vec3(0.008, 0.005, 0.022), albShade * 0.28);
+        // Crisp silhouette rim: cool sky rim on top-facing edges, warm golden backlight on sides
+        vec3 albRimSky = vec3(${rimColor[0].toFixed(2)}, ${rimColor[1].toFixed(2)}, ${rimColor[2].toFixed(2)});
+        vec3 albRimSun = vec3(1.0, 0.78, 0.50);
+        vec3 albRim = mix(albRimSun, albRimSky, albUp * albUp);
+        gl_FragColor.rgb += albRim * albFres * ${(rimStrength * 1.7).toFixed(3)} * (0.45 + 0.55 * albUp);
         #include <dithering_fragment>`
       );
     };
@@ -226,7 +235,7 @@ export function createMaterialLibrary(renderer) {
     vertexColors: true
   });
   applyStylizedShader(groundMat, {
-    snow: { strength: 0.22, minY: 0.82, noiseScale: 0.42 },
+    snow: { strength: 0.12, minY: 0.86, noiseScale: 0.42 },
     rimStrength: 0.04,
     coolShadowLift: 0.08
   });
@@ -317,7 +326,7 @@ export function createMaterialLibrary(renderer) {
   });
   applyStylizedShader(evergreenMat, {
     wind: { heightStart: 0.15, amp: 0.032, speed: 1.1 },
-    rimStrength: 0.16,
+    rimStrength: 0.10,
     rimColor: [0.76, 0.88, 0.95],
     coolShadowLift: 0.14
   });
@@ -646,7 +655,7 @@ export function createMaterialLibrary(renderer) {
   const sheetMusicTex = new T.CanvasTexture(smCanvas);
   sheetMusicTex.colorSpace = T.SRGBColorSpace;
 
-  // 5. Memory 09: Library study room whiteboard ("Hirushi × Menaka")
+  // 5. Memory 09: Library study room whiteboard (teasing note)
   const wbCanvas = document.createElement('canvas');
   wbCanvas.width = 512;
   wbCanvas.height = 320;
@@ -663,14 +672,14 @@ export function createMaterialLibrary(renderer) {
   wbCtx.stroke();
   wbCtx.strokeRect(40, 72, 46, 40);
   wbCtx.strokeRect(96, 72, 50, 40);
-  // Prominent marker writing: "Hirushi × Menaka"
+  // Prominent marker writing
   wbCtx.save();
   wbCtx.translate(275, 165);
   wbCtx.rotate(-0.04);
   wbCtx.fillStyle = '#24477a';
   wbCtx.textAlign = 'center';
   wbCtx.font = '700 42px "Comic Sans MS", "Segoe Print", "Plus Jakarta Sans", cursive, sans-serif';
-  wbCtx.fillText('Hirushi × Menaka', 0, 0);
+  wbCtx.fillText('web project!!', 0, 0);
   // Marker underline flourish
   wbCtx.strokeStyle = '#c84b6b';
   wbCtx.lineWidth = 5;

@@ -1336,7 +1336,7 @@ export function buildMemoryLandmark(scene, lib, memory) {
       // Enlarge stone pad slightly for two rows of desks
       pad.scale.set(1.25, 1, 1.32);
 
-      // Tiered lecture-hall riser under the back row (Menaka's seat directly behind Hirushi's)
+      // Tiered lecture-hall riser under the back row (his seat directly behind hers)
       const backRiser = new T.Mesh(new T.BoxGeometry(1.12, 0.11, 0.68), materials.woodDarkMat);
       backRiser.position.set(0, 0.085, 0.36);
       backRiser.receiveShadow = true;
@@ -1397,7 +1397,7 @@ export function buildMemoryLandmark(scene, lib, memory) {
         return rowGroup;
       };
 
-      // Row 1 (Front row — Hirushi's seat, chair slightly turned back as if teasing him)
+      // Row 1 (Front row — her seat, chair slightly turned back as if teasing him)
       const frontRow = buildLectureRow(-0.34, 0.04, -0.26);
       const frontNotes = new T.Mesh(
         new T.PlaneGeometry(0.22, 0.26),
@@ -1455,7 +1455,7 @@ export function buildMemoryLandmark(scene, lib, memory) {
     case 'mini-cinema': {
       // MEMORY 09 — The Library Key Disaster (November 13, 2026):
       // Unified miniature library study-room scene with:
-      // 1) Study table & two laptops, 2) Standing whiteboard showing "Hirushi × Menaka",
+      // 1) Study table & two laptops, 2) Standing whiteboard with a teasing note,
       // 3) Broken key near a study-room doorframe, 4) Small phone (first call), 5) Iced coffee
       g.rotation.y = -0.18;
       pad.scale.set(1.38, 1, 1.32);
@@ -1567,7 +1567,7 @@ export function buildMemoryLandmark(scene, lib, memory) {
       straw.rotation.z = -0.22;
       coffeeGroup.add(straw);
 
-      // 2. Standing Dry-Erase Whiteboard showing "Hirushi × Menaka" behind the study table
+      // 2. Standing Dry-Erase Whiteboard behind the study table
       const wbGroup = new T.Group();
       wbGroup.position.set(-0.34, 0.04, -0.34);
       wbGroup.rotation.y = 0.22;
@@ -1732,7 +1732,7 @@ export function buildMemoryLandmark(scene, lib, memory) {
       sail.scale.set(1.2, 1, 0.45);
       boatGroup.add(sail);
 
-      // --- LEFT SPACE (Hirushi's Home Corner: Television + Media Cabinet + Cushion + Phone) ---
+      // --- LEFT SPACE (Her Home Corner: Television + Media Cabinet + Cushion + Phone) ---
       const leftSpace = new T.Group();
       leftSpace.position.set(-0.68, 0.04, 0);
       leftSpace.rotation.y = 0.22;
@@ -1776,7 +1776,7 @@ export function buildMemoryLandmark(scene, lib, memory) {
       leftCushion.castShadow = true;
       leftSpace.add(leftCushion);
 
-      // Hirushi's glowing smartphone beside her cushion
+      // Her glowing smartphone beside her cushion
       const leftPhone = new T.Mesh(new T.BoxGeometry(0.08, 0.015, 0.15), materials.darkMetalMat);
       leftPhone.position.set(0.22, 0.03, 0.22);
       leftPhone.rotation.y = -0.35;

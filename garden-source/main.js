@@ -3,6 +3,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { createPainterlyGradePass } from './src/art/painterlyGrade.js';
 import { ORIGINAL_DISCOVERIES, MEMORY_TRAIL } from './memories.js';
 import {
   resetPlacedObstacles,
@@ -83,7 +84,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = false;
 renderer.toneMapping = T.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.93;
+renderer.toneMappingExposure = 1.0;
 renderer.info.autoReset = false;
 $('world').append(renderer.domElement);
 
@@ -108,7 +109,7 @@ const envScene = new T.Scene();
 envScene.add(new T.Mesh(new T.SphereGeometry(20, 24, 16), skyMat.clone()));
 const envRT = pmrem.fromScene(envScene, 0.04);
 scene.environment = envRT.texture;
-scene.environmentIntensity = 0.56;
+scene.environmentIntensity = 0.5;
 pmrem.dispose();
 
 // Quiet twilight/evening stars & moon (hidden during default Spring Daylight, gently revealed in Dusk/Twilight moods)
@@ -163,10 +164,10 @@ starField.layers.set(1);
 scene.add(starField);
 
 // Crisp, clear Albion-style warm-sun / cool-azure daylight lighting (zero blinding haze!)
-const hemi = new T.HemisphereLight('#7ab6ec', '#3e523a', 0.88);
+const hemi = new T.HemisphereLight('#8ac2ff', '#4f7a3c', 0.9);
 scene.add(hemi);
 
-const sun = new T.DirectionalLight('#ffe7c4', 2.05);
+const sun = new T.DirectionalLight('#ffd9a8', 2.45);
 sun.position.set(24, 34, 18);
 sun.castShadow = true;
 sun.shadow.mapSize.set(1536, 1536);
@@ -175,7 +176,7 @@ sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.024;
 scene.add(sun);
 
-const coolFill = new T.DirectionalLight('#6d9ed2', 0.36);
+const coolFill = new T.DirectionalLight('#7f8cff', 0.42);
 coolFill.position.set(-24, 18, -22);
 scene.add(coolFill);
 
@@ -619,9 +620,12 @@ const bloomPass = new UnrealBloomPass(
   0.88
 );
 const outputPass = new OutputPass();
+// Painterly colour grade runs after tone mapping on every quality level (one cheap full-screen pass)
+const gradePass = createPainterlyGradePass();
 composer.addPass(renderPass);
 composer.addPass(bloomPass);
 composer.addPass(outputPass);
+composer.addPass(gradePass);
 
 const QUALITY_LEVELS = ['low', 'medium', 'high'];
 let qualityIndex = mobile ? 1 : 2;
@@ -632,7 +636,9 @@ function applyQualityPreset(level) {
     renderer.setPixelRatio(1);
     renderer.shadowMap.enabled = false;
     sun.castShadow = false;
-    usePostFX = false;
+    usePostFX = true;
+    bloomPass.enabled = false;
+    gradePass.uniforms.uSharpen.value = 0.0;
     pond.setWaterMode('low');
     petals.visible = false;
     petals.count = 0;
@@ -642,7 +648,9 @@ function applyQualityPreset(level) {
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
     renderer.shadowMap.enabled = true;
     sun.castShadow = true;
-    usePostFX = false;
+    usePostFX = true;
+    bloomPass.enabled = false;
+    gradePass.uniforms.uSharpen.value = 0.22;
     pond.setWaterMode('medium');
     petals.visible = !reduced;
     petals.count = reduced ? 0 : Math.floor(maxPetals * 0.55);
@@ -653,9 +661,11 @@ function applyQualityPreset(level) {
     renderer.shadowMap.enabled = true;
     sun.castShadow = true;
     usePostFX = true;
-    bloomPass.threshold = 0.95;
-    bloomPass.strength = 0.11;
-    bloomPass.radius = 0.30;
+    bloomPass.enabled = true;
+    bloomPass.threshold = 0.82;
+    bloomPass.strength = 0.34;
+    bloomPass.radius = 0.55;
+    gradePass.uniforms.uSharpen.value = 0.32;
     pond.setWaterMode('high');
     petals.visible = !reduced;
     petals.count = reduced ? 0 : Math.floor(maxPetals * 0.78);
@@ -667,6 +677,7 @@ function applyQualityPreset(level) {
   composer.setSize(innerWidth, innerHeight);
   composer.setPixelRatio(renderer.getPixelRatio());
   bloomPass.setSize(innerWidth, innerHeight);
+  gradePass.setResolution(innerWidth, innerHeight, renderer.getPixelRatio());
   renderer.shadowMap.needsUpdate = true;
   const qLabel = $('qualityButton')?.querySelector('.slot-label');
   const qText = level.charAt(0).toUpperCase() + level.slice(1);
@@ -691,11 +702,11 @@ const MOOD_PRESETS = [
     fog: new T.Color('#88b8e2'),
     fogDensity: 0.0019,
     skyTint: new T.Color('#ffffff'),
-    sunColor: new T.Color('#ffe7c4'),
-    sunInt: 2.05,
-    hemiSky: new T.Color('#7ab6ec'),
-    hemiGround: new T.Color('#3e523a'),
-    hemiInt: 0.88,
+    sunColor: new T.Color('#ffd9a8'),
+    sunInt: 2.45,
+    hemiSky: new T.Color('#8ac2ff'),
+    hemiGround: new T.Color('#4f7a3c'),
+    hemiInt: 0.9,
     lightScale: 0.96,
     starOp: 0.0,
     moonOp: 0.0
@@ -710,7 +721,7 @@ const MOOD_PRESETS = [
     sunColor: new T.Color('#ffc886'),
     sunInt: 2.20,
     hemiSky: new T.Color('#f2c4a6'),
-    hemiGround: new T.Color('#4a4134'),
+    hemiGround: new T.Color('#5c5a30'),
     hemiInt: 0.86,
     lightScale: 1.08,
     starOp: 0.0,
@@ -725,8 +736,8 @@ const MOOD_PRESETS = [
     skyTint: new T.Color('#7a88b2'),
     sunColor: new T.Color('#f2bf8c'),
     sunInt: 1.25,
-    hemiSky: new T.Color('#7b8bb8'),
-    hemiGround: new T.Color('#293040'),
+    hemiSky: new T.Color('#7f86d0'),
+    hemiGround: new T.Color('#2c2f52'),
     hemiInt: 0.72,
     lightScale: 1.55,
     starOp: 0.72,
@@ -1487,7 +1498,7 @@ $('memoryActionBtn')?.addEventListener('click', () => {
         getTerrainHeight(activeNode.location.x, activeNode.location.z) + 0.35,
         activeNode.location.z
       );
-      showStatusToast('Make a wish, Hirushi ✿');
+      showStatusToast('Make a wish ✿');
     } else {
       showStatusToast('Candle relit ✦', 2400);
     }
@@ -2991,6 +3002,7 @@ addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
   composer.setSize(innerWidth, innerHeight);
   bloomPass.setSize(innerWidth, innerHeight);
+  gradePass.setResolution(innerWidth, innerHeight, renderer.getPixelRatio());
 });
 
 window.setGardenView = (pos, lookAt) => {
