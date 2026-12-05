@@ -266,7 +266,12 @@ export function createHud(h) {
       const r = data.room;
       const pill = $('ghCoop');
       pill.classList.toggle('on', !!r.partner);
-      pill.innerHTML = r.code ? `Room <b>${r.code}</b> · ${r.partner ? '♡ together' : 'waiting…'}` : 'Solo · <b>B</b> to play together';
+      const touch = matchMedia('(pointer: coarse)').matches;
+      pill.innerHTML = r.code
+        ? `Room <b>${r.code}</b> · ${r.partner ? '♡ together' : 'waiting…'}`
+        : touch
+          ? 'Solo · <b>tap</b> to play together'
+          : 'Solo · <b>B</b> to play together';
       const icons = ICONS[role] || ICONS.girl;
       root.querySelector('[data-act="basic"] .ic').textContent = icons.basic;
       root.querySelector('[data-act="skill"] .ic').textContent = icons.skill;

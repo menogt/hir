@@ -2117,3 +2117,67 @@ body:not(.playing) #joystick {
   box-shadow: 0 0 14px rgba(245, 210, 146, 0.85) !important;
   color: #3a2318 !important;
 }
+
+
+/* ---------------------------------------------------------------------------
+   Panel layering: while a side panel or memory card is open, tuck away the
+   floating overlays (quest cards, skill buttons, controls hint) that would
+   otherwise show through or peek out around it.
+--------------------------------------------------------------------------- */
+#todayDrawer,
+#adventure {
+  top: 148px !important;
+  max-height: calc(100vh - 228px) !important;
+}
+body:has(#todayDrawer:not([hidden])) #questTracker,
+body:has(#map:not([hidden])) #questTracker,
+body:has(#journal:not([hidden])) #questTracker,
+body:has(#adventure:not([hidden])) #questTracker,
+body:has(#todayDrawer:not([hidden])) .gh-quest,
+body:has(#map:not([hidden])) .gh-quest,
+body:has(#journal:not([hidden])) .gh-quest,
+body:has(#adventure:not([hidden])) .gh-quest,
+body:has(#message:not([hidden])) .gh-quest,
+body:has(#todayDrawer:not([hidden])) .gh-skills,
+body:has(#map:not([hidden])) .gh-skills,
+body:has(#journal:not([hidden])) .gh-skills,
+body:has(#adventure:not([hidden])) .gh-skills,
+body:has(#message:not([hidden])) .gh-skills,
+body:has(#todayDrawer:not([hidden])) #hint,
+body:has(#map:not([hidden])) #hint,
+body:has(#journal:not([hidden])) #hint,
+body:has(#adventure:not([hidden])) #hint,
+body:has(#message:not([hidden])) #hint {
+  visibility: hidden !important;
+}
+@media (max-width: 720px) {
+  #todayDrawer,
+  #adventure {
+    top: 76px !important;
+    max-height: calc(100vh - 170px) !important;
+  }
+  body:has(#todayDrawer:not([hidden])) #minimapArea,
+  body:has(#adventure:not([hidden])) #minimapArea,
+  body:has(#map:not([hidden])) #minimapArea,
+  body:has(#journal:not([hidden])) #minimapArea {
+    visibility: hidden;
+  }
+}
+
+/* Banner always above the game HUD; on phones it sits under the crest + level row and never wraps wide */
+.rpg-banner { z-index: 35; }
+@media (max-width: 720px) {
+  .rpg-banner {
+    top: 128px;
+    max-width: calc(100vw - 32px);
+    padding: 8px 16px;
+    gap: 8px;
+  }
+  #rpgBannerTitle { font-size: 16px; }
+  body:has(#todayDrawer:not([hidden])) .gh-level,
+  body:has(#adventure:not([hidden])) .gh-level,
+  body:has(#map:not([hidden])) .gh-level,
+  body:has(#journal:not([hidden])) .gh-level {
+    visibility: hidden;
+  }
+}
