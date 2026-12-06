@@ -278,7 +278,8 @@ export function createHud(h) {
             .map(([k, dk]) => `<button class="adv-btn ghost" data-deck="${k}" style="text-align:left">${dk.label}</button>`)
             .join('')}
         </div>
-        <div class="adv-sec">🎮 Realm Mini-Games &amp; Boss Trial</div>
+        <div class="adv-sec">🎮 Realm Mini-Games &amp; Activities</div>
+        <div class="adv-row"><div><b>🦢 Moonlight Swan Lake (2-Seater)</b><small>${d.inSwanBoat ? 'Currently cruising Moonlight Lake' : 'Pedal past floating lotus lanterns &amp; Moon Island together'}</small></div><button class="adv-btn" id="mgSwanBtn">${d.inSwanBoat ? 'Dock at Pier' : 'Visit Pier'}</button></div>
         <div class="adv-row"><div><b>🌠 Starfall Catch (60s)</b><small>Catch 18 low &amp; sky stars across the garden</small></div><button class="adv-btn" id="mgStarBtn">Start</button></div>
         <div class="adv-row"><div><b>🏁 Sky-Ring Parkour Race</b><small>10-gate sprint &amp; glide course to the Shrine</small></div><button class="adv-btn" id="mgRaceBtn">Race</button></div>
         <div class="adv-row"><div><b>⚔ Guardian Trial (3 Waves)</b><small>Co-op arena + Giant Frost Sovereign Boss</small></div><button class="adv-btn" id="mgTrialBtn">Summon</button></div>
@@ -297,6 +298,11 @@ export function createHud(h) {
           api.closeAdventure();
         };
       });
+      $('mgSwanBtn').onclick = () => {
+        if (d.inSwanBoat) h.onBoardOrLeaveSwanBoat?.();
+        else h.onGoSwanLake?.();
+        api.closeAdventure();
+      };
       $('mgStarBtn').onclick = () => {
         h.onStartStarfall?.();
         api.closeAdventure();

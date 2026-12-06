@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { createRng } from './materials.js';
-import { WATER_LEVEL, pondSignedDistance } from '../../layout.js';
+import { WATER_LEVEL, SWAN_LAKE, pondSignedDistance, lakeSignedDistance } from '../../layout.js';
 
 /**
  * Centered Reflecting Pond at (0, 0) spanning the north & south lobes under the arched stone bridge.
@@ -114,21 +114,25 @@ export function buildReflectivePond(scene, lib) {
 
       void main() {
         vec3 viewDir = normalize(cameraPosition - vWorldPos);
-        float w1 = sin(vWorldPos.x * 2.2 + uTime * 0.9) * cos(vWorldPos.z * 2.6 - uTime * 0.7);
-        float w2 = sin((vWorldPos.x + vWorldPos.z) * 1.7 + uTime * 0.55);
-        vec3 n = normalize(vec3(w1 * 0.035 * uMode, 1.0, w2 * 0.035 * uMode));
+        float d1 = dot(vWorldPos.xz, vec2(0.82, 0.57));
+        float d2 = dot(vWorldPos.xz, vec2(-0.54, 0.84));
+        float d3 = dot(vWorldPos.xz, vec2(0.28, -0.96));
+        float w1 = sin(d1 * 1.15 + uTime * 0.75) * 0.5 + sin(d2 * 1.65 - uTime * 0.55) * 0.5;
+        float w2 = cos(d2 * 1.35 + uTime * 0.65) * 0.5 + sin(d3 * 2.1 - uTime * 0.85) * 0.5;
+        vec3 n = normalize(vec3(w1 * 0.028 * uMode, 1.0, w2 * 0.028 * uMode));
 
         float ndotv = clamp(dot(n, viewDir), 0.0, 1.0);
         float fresnel = mix(0.28, 0.92, pow(1.0 - ndotv, 2.4));
         float skyGrad = clamp((vWorldPos.z + 12.0) / 24.0, 0.0, 1.0);
         vec3 skyRefl = mix(uSkyHorizon, uSkyTop, skyGrad * 0.65);
 
-        // Soft reflected cherry blossom cloud hint in the middle-north mirror zone
+        // Soft reflected cherry blossom cloud hint in central pond & Moonlight Swan Lake mirror zones
         float blossomBand = smoothstep(5.2, 0.5, abs(vWorldPos.z + 1.5)) * smoothstep(5.5, 0.8, abs(vWorldPos.x));
-        skyRefl = mix(skyRefl, uBlossomRefl, blossomBand * 0.24);
+        float lakeBlossom = smoothstep(12.0, 2.0, length(vWorldPos.xz - vec2(37.5, -2.5)));
+        skyRefl = mix(skyRefl, uBlossomRefl, max(blossomBand * 0.24, lakeBlossom * 0.22));
 
         vec3 col = mix(uDeepWater, skyRefl, fresnel);
-        col += vec3(0.05) * smoothstep(0.65, 1.0, w1 * 0.5 + 0.5) * uMode;
+        col += vec3(0.032, 0.038, 0.045) * smoothstep(0.55, 1.0, (w1 * 0.5 + 0.5) * (w2 * 0.5 + 0.5)) * uMode;
         gl_FragColor = vec4(col, 1.0);
       }
     `
@@ -138,6 +142,13 @@ export function buildReflectivePond(scene, lib) {
   waterFallback.position.set(0, WATER_LEVEL, -0.5);
   waterFallback.visible = false;
   pondGroup.add(waterFallback);
+
+  // Moonlight Swan Lake (East) sharing the Fresnel sky-ripple shader across all presets
+  const lakeGeo = new T.PlaneGeometry(36, 40);
+  const lakeMesh = new T.Mesh(lakeGeo, fallbackMat);
+  lakeMesh.rotation.x = -Math.PI / 2;
+  lakeMesh.position.set(SWAN_LAKE.cx, WATER_LEVEL, SWAN_LAKE.cz);
+  pondGroup.add(lakeMesh);
 
   // 3. Quiet floating cherry-blossom petals & a few shoreline lily pads (2 InstancedMeshes)
   const dummy = new T.Object3D();
@@ -151,6 +162,14 @@ export function buildReflectivePond(scene, lib) {
     // Cluster lily pads near quiet shoreline coves, leaving the center bridge reflection crystal-clear
     if (d < -0.45 && d > -1.75 && Math.abs(pz) > 1.8) {
       padSpots.push([px, pz, 0.78 + rng() * 0.45]);
+    }
+  }
+  for (let i = 0; i < 60; i++) {
+    const lx = SWAN_LAKE.cx + (rng() - 0.5) * 28.0;
+    const lz = SWAN_LAKE.cz + (rng() - 0.5) * 32.0;
+    const dl = lakeSignedDistance(lx, lz);
+    if (dl < -0.55 && dl > -2.35 && Math.hypot(lx - SWAN_LAKE.pierX1, lz - SWAN_LAKE.pierZ) > 3.6) {
+      padSpots.push([lx, lz, 0.86 + rng() * 0.5]);
     }
   }
   const padInst = new T.InstancedMesh(padGeo, materials.lilyPadMat, Math.max(1, padSpots.length));
@@ -174,6 +193,13 @@ export function buildReflectivePond(scene, lib) {
     const fz = -11.0 + rng() * 20.5;
     if (pondSignedDistance(fx, fz) < -0.35) {
       floatSpots.push([fx, fz, 0.75 + rng() * 0.65, rng() * Math.PI * 2]);
+    }
+  }
+  for (let i = 0; i < 72; i++) {
+    const fx = SWAN_LAKE.cx + (rng() - 0.5) * 28.0;
+    const fz = SWAN_LAKE.cz + (rng() - 0.5) * 32.0;
+    if (lakeSignedDistance(fx, fz) < -0.55) {
+      floatSpots.push([fx, fz, 0.85 + rng() * 0.7, rng() * Math.PI * 2]);
     }
   }
   const floatPetals = new T.InstancedMesh(floatPetalGeo, materials.cherryPetalMat, Math.max(1, floatSpots.length));
@@ -274,6 +300,7 @@ export function buildReflectivePond(scene, lib) {
     reflector,
     rippleOverlay,
     waterFallback,
+    lakeMesh,
     setWaterMode(preset) {
       const isHigh = preset === 'high';
       const isLow = preset === 'low';

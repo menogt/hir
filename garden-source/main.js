@@ -8,11 +8,15 @@ import { ORIGINAL_DISCOVERIES, MEMORY_TRAIL } from './memories.js';
 import {
   resetPlacedObstacles,
   HERO_SITES,
+  SWAN_LAKE,
   PATH_CURVES,
   BRIDGE_CONFIG,
   getWalkableHeight,
   getCozySeats,
   isInsideTeaHouse,
+  isOnSwanPier,
+  worldToBuildingLocal,
+  buildingLocalToWorld,
   isPlayerBlocked,
   pondSignedDistance,
   getRopeFenceRuns,
@@ -1265,6 +1269,26 @@ function renderMapAndJournal() {
   });
 }
 
+function goToSwanPier() {
+  stopTour();
+  seatedSpot = null;
+  if (game?.isInSwanBoat?.()) game.boardOrLeaveSwanBoat();
+  const px = SWAN_LAKE.pierX1 - 1.05;
+  const pz = SWAN_LAKE.pierZ;
+  player.position.set(px, getWalkableHeight(px, pz), pz);
+  player.rotation.y = Math.PI * 0.5;
+  yaw = -Math.PI * 0.5;
+  closeMessage();
+  $('map').hidden = true;
+  $('journal').hidden = true;
+  $('mapButton').setAttribute('aria-expanded', 'false');
+  $('journalButton').setAttribute('aria-expanded', 'false');
+  keys.clear();
+  showStatusToast('🦢 Arrived at Moonlight Swan Lake Pier — step to the tip & press E to board!', 4200);
+}
+
+$('mapSwanPierBtn')?.addEventListener('click', goToSwanPier);
+
 function teleportToNode(nodeIdx, openImmediately = false) {
   const node = allInteractiveNodes[nodeIdx];
   if (!node) return;
@@ -2029,6 +2053,9 @@ function toggleSpiritFollow() {
 
 function interact() {
   if (!$('message').hidden || $('note').open) return;
+  if (game?.isInSwanBoat?.() || game?.swanBoat?.canLocalBoard?.(player.position.x, player.position.z)) {
+    if (game.interact()) return;
+  }
   if (nearLivingAction === 'spirit') {
     toggleSpiritFollow();
     return;
@@ -2504,11 +2531,21 @@ function drawMinimap(t, nextRingIdx) {
   minimapCtx.ellipse(toMapX(0.25), toMapY(5.1), 5.35 * scale, 4.95 * scale, 0, 0, Math.PI * 2);
   minimapCtx.fill();
 
-  // Left & Right winding pale-gravel pathways
+  // Moonlight Swan Lake (East) + central Moon Island
+  minimapCtx.fillStyle = 'rgba(118, 172, 218, 0.44)';
+  minimapCtx.beginPath();
+  minimapCtx.ellipse(toMapX(SWAN_LAKE.cx), toMapY(SWAN_LAKE.cz), SWAN_LAKE.rx * scale, SWAN_LAKE.rz * scale, 0, 0, Math.PI * 2);
+  minimapCtx.fill();
+  minimapCtx.fillStyle = '#3a6648';
+  minimapCtx.beginPath();
+  minimapCtx.arc(toMapX(SWAN_LAKE.islandX), toMapY(SWAN_LAKE.islandZ), SWAN_LAKE.islandR * scale, 0, Math.PI * 2);
+  minimapCtx.fill();
+
+  // Winding pale-gravel pathways + Pier spur
   minimapCtx.strokeStyle = 'rgba(235, 224, 200, 0.5)';
   minimapCtx.lineWidth = 2.6;
   minimapCtx.lineCap = 'round';
-  for (const curve of [PATH_CURVES.left, PATH_CURVES.right, PATH_CURVES.bridge]) {
+  for (const curve of [PATH_CURVES.left, PATH_CURVES.right, PATH_CURVES.bridge, PATH_CURVES.pierSpur].filter(Boolean)) {
     const pts = curve.getPoints(32);
     minimapCtx.beginPath();
     pts.forEach((p, idx) => {
@@ -2520,13 +2557,33 @@ function drawMinimap(t, nextRingIdx) {
     minimapCtx.stroke();
   }
 
-  // Slender stone bridge bar
+  // Slender stone bridge bar + wooden Moonlight Pier bar
   minimapCtx.strokeStyle = '#ffffff';
   minimapCtx.lineWidth = 3.2;
   minimapCtx.beginPath();
   minimapCtx.moveTo(toMapX(-BRIDGE_CONFIG.spanHalfX), toMapY(BRIDGE_CONFIG.z));
   minimapCtx.lineTo(toMapX(BRIDGE_CONFIG.spanHalfX), toMapY(BRIDGE_CONFIG.z));
   minimapCtx.stroke();
+
+  minimapCtx.strokeStyle = '#d9a774';
+  minimapCtx.lineWidth = 3.4;
+  minimapCtx.beginPath();
+  minimapCtx.moveTo(toMapX(SWAN_LAKE.pierX0), toMapY(SWAN_LAKE.pierZ));
+  minimapCtx.lineTo(toMapX(SWAN_LAKE.pierX1), toMapY(SWAN_LAKE.pierZ));
+  minimapCtx.stroke();
+
+  // Live Swan Boat marker on minimap
+  const boatPos = game?.swanBoat?.state;
+  if (boatPos) {
+    const bx = toMapX(boatPos.x);
+    const by = toMapY(boatPos.z);
+    if (Math.hypot(bx - cx, by - cy) <= cx - 4) {
+      minimapCtx.fillStyle = '#fff3d2';
+      minimapCtx.beginPath();
+      minimapCtx.arc(bx, by, 3.6, 0, Math.PI * 2);
+      minimapCtx.fill();
+    }
+  }
 
   // Waypoint markers (visited = champagne gold, next target = pulsing sakura pink, unvisited = soft violet)
   allInteractiveNodes.forEach((node, idx) => {
@@ -2602,7 +2659,7 @@ function frame(now) {
   glowPointsMat.uniforms.uTime.value = t;
 
   let movedWhileWalking = false;
-  if (started && $('message').hidden && !$('note').open && $('map').hidden && $('journal').hidden) {
+  if (started && $('message').hidden && !$('note').open && $('map').hidden && $('journal').hidden && !game?.isInSwanBoat?.()) {
     if (tourActive && tourStops.length > 0) {
       const stopNodeIdx = tourStops[tourStep % tourStops.length];
       const stopNode = allInteractiveNodes[stopNodeIdx];
@@ -2763,13 +2820,20 @@ function frame(now) {
   else if (nearest < 0 && dPondKoi < 2.1) nearLivingAction = 'koi';
   else if (nearest < 0 && dEnv < 2.25) nearLivingAction = 'envelope';
 
-  const gamePrompt = nearest < 0 && nearLivingAction === null && game ? game.interactPrompt() : null;
-  const hasPrompt = nearest >= 0 || nearLivingAction !== null || !!gamePrompt;
+  const boatOverridePrompt = game && (game.isInSwanBoat?.() || game.swanBoat?.canLocalBoard?.(player.position.x, player.position.z))
+    ? game.interactPrompt()
+    : null;
+  const gamePrompt = boatOverridePrompt || (nearest < 0 && nearLivingAction === null && game ? game.interactPrompt() : null);
+  const hasPrompt = boatOverridePrompt || nearest >= 0 || nearLivingAction !== null || !!gamePrompt;
   $('interact').hidden = !started || !hasPrompt || !$('message').hidden || $('note').open;
-  if (isInsideTeaHouse(player.position.x, player.position.z)) $('place').textContent = 'TEA HOUSE INTERIOR';
+  if (game?.isInSwanBoat?.()) $('place').textContent = 'MOONLIGHT SWAN LAKE';
+  else if (isOnSwanPier(player.position.x, player.position.z)) $('place').textContent = 'MOONLIGHT PIER';
+  else if (Math.hypot(player.position.x - SWAN_LAKE.islandX, player.position.z - SWAN_LAKE.islandZ) < SWAN_LAKE.islandR) $('place').textContent = 'MOON ISLAND';
+  else if (isInsideTeaHouse(player.position.x, player.position.z)) $('place').textContent = 'TEA HOUSE INTERIOR';
   else if (Math.hypot(player.position.x - HERO_SITES.jeongja.x, player.position.z - HERO_SITES.jeongja.z) < 2.2) $('place').textContent = 'JEONGJA PAVILION';
-  if (gamePrompt) $('interact').textContent = `${gamePrompt}${mobile ? '' : ' · E'}`;
-  if (nearLivingAction === 'envelope') {
+  if (boatOverridePrompt) $('interact').textContent = boatOverridePrompt;
+  else if (gamePrompt) $('interact').textContent = `${gamePrompt}${mobile ? '' : ' · E'}`;
+  if (!boatOverridePrompt && nearLivingAction === 'envelope') {
     $('interact').textContent = `${dailyEnvelope.collected ? 'Reread' : 'Open'} today’s letter${mobile ? '' : ' · E'}`;
     $('place').textContent = 'DAILY SECRET ENVELOPE';
   } else if (nearLivingAction === 'visitor') {
@@ -2848,18 +2912,47 @@ function frame(now) {
     look.lerp(dLook, reduced ? 1 : 1 - Math.exp(-dt * 6.5));
     camera.lookAt(look);
   } else {
-    const inIndoor = isInsideTeaHouse(player.position.x, player.position.z);
+    const inBoat = game?.isInSwanBoat?.();
+    const inIndoor = !inBoat && isInsideTeaHouse(player.position.x, player.position.z);
     indoorCamBlend = T.MathUtils.lerp(indoorCamBlend, inIndoor ? 1 : 0, reduced ? 1 : 1 - Math.exp(-dt * 4.8));
-    const camDist = T.MathUtils.lerp(4.6, 2.25, indoorCamBlend);
-    const camH = T.MathUtils.lerp(2.15, 1.38, indoorCamBlend);
-    const lookY = T.MathUtils.lerp(1.42, 0.96, indoorCamBlend);
-    const lookFwd = T.MathUtils.lerp(3.8, 1.45, indoorCamBlend);
+    let camDist = T.MathUtils.lerp(4.6, 2.35, indoorCamBlend);
+    let camH = T.MathUtils.lerp(2.15, 1.42, indoorCamBlend);
+    let lookY = T.MathUtils.lerp(1.42, 0.96, indoorCamBlend);
+    let lookFwd = T.MathUtils.lerp(3.8, 1.45, indoorCamBlend);
+    if (inBoat) {
+      camDist = 5.9;
+      camH = 2.65;
+      lookY = 1.25;
+      lookFwd = 4.5;
+    }
     camTarget.set(
       player.position.x + Math.sin(yaw) * camDist,
       player.position.y + camH,
       player.position.z + Math.cos(yaw) * camDist
     );
+    if (indoorCamBlend > 0.05) {
+      const thSite = HERO_SITES.teaHouse;
+      const thFloor = getTerrainHeight(thSite.x, thSite.z) + 0.785;
+      const localCam = worldToBuildingLocal(camTarget.x, camTarget.z, thSite);
+      localCam.lx = T.MathUtils.clamp(localCam.lx, -2.52, 1.98);
+      localCam.lz = T.MathUtils.clamp(localCam.lz, -1.82, 1.82);
+      const clampedWorld = buildingLocalToWorld(localCam.lx, localCam.lz, thSite);
+      camTarget.x = T.MathUtils.lerp(camTarget.x, clampedWorld.x, indoorCamBlend);
+      camTarget.z = T.MathUtils.lerp(camTarget.z, clampedWorld.z, indoorCamBlend);
+      camTarget.y = T.MathUtils.clamp(camTarget.y, thFloor + 0.92, thFloor + 2.48);
+    }
     camera.position.lerp(camTarget, reduced ? 1 : 1 - Math.exp(-dt * 5.2));
+    if (indoorCamBlend > 0.5) {
+      const thSite = HERO_SITES.teaHouse;
+      const thFloor = getTerrainHeight(thSite.x, thSite.z) + 0.785;
+      const lc = worldToBuildingLocal(camera.position.x, camera.position.z, thSite);
+      lc.lx = T.MathUtils.clamp(lc.lx, -2.52, 1.98);
+      lc.lz = T.MathUtils.clamp(lc.lz, -1.82, 1.82);
+      const cw = buildingLocalToWorld(lc.lx, lc.lz, thSite);
+      camera.position.x = cw.x;
+      camera.position.z = cw.z;
+      camera.position.y = T.MathUtils.clamp(camera.position.y, thFloor + 0.92, thFloor + 2.48);
+    }
     look.set(
       player.position.x - Math.sin(yaw) * lookFwd,
       player.position.y + lookY,
@@ -2872,7 +2965,7 @@ function frame(now) {
   const avatarSpeed = movedWhileWalking ? Math.max(2.2, Math.hypot(velocity.x, velocity.z)) : 0;
   if (updateAvatar) {
     updateAvatar(dt, t, avatarSpeed, reduced);
-    if (game && started) game.update(dt, t, avatarSpeed);
+    if (game && started) game.update(dt, t, avatarSpeed, stick);
   } else {
     body.position.y = 0.56 + (reduced ? 0 : Math.sin(t * 3.0) * 0.055);
   }
@@ -3209,6 +3302,7 @@ game = createGame({
   player,
   keys,
   lib,
+  pond,
   textures,
   reduced,
   mobile,
@@ -3219,6 +3313,10 @@ game = createGame({
   heroSites: HERO_SITES,
   getYaw: () => yaw,
   getAvatarApi: () => currentAvatar,
+  clearSeated: () => {
+    seatedSpot = null;
+  },
+  goToSwanPier,
   toggleSpiritFollow,
   isSpiritFollowing: () => spiritFollowing,
   avatarFactories: { girl: buildDetailedGirlAvatar, boy: buildDetailedBoyAvatar },

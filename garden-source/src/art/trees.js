@@ -251,9 +251,9 @@ export function buildSakuraTrees(scene, lib) {
   const cEverTip = new T.Color('#74ad55');
   const tmpColor = new T.Color();
 
-  function addSakuraTree(x, z, scale = 1.0, leanX = 0, leanZ = 0) {
+  function addSakuraTree(x, z, scale = 1.0, leanX = 0, leanZ = 0, options = {}) {
     const trunkRadius = 0.56 * scale;
-    if (!registerPlacement(x, z, trunkRadius + 0.45, 'tree')) return false;
+    if (!registerPlacement(x, z, trunkRadius + 0.45, 'tree', options)) return false;
 
     const y = getGroundHeight(x, z) - 0.05;
     const h = (3.45 + rng() * 1.15) * scale;
@@ -345,9 +345,9 @@ export function buildSakuraTrees(scene, lib) {
     return true;
   }
 
-  function addEvergreenTree(x, z, scale = 1.0) {
+  function addEvergreenTree(x, z, scale = 1.0, options = {}) {
     const rad = 0.72 * scale;
-    if (!registerPlacement(x, z, rad + 0.35, 'evergreen')) return false;
+    if (!registerPlacement(x, z, rad + 0.35, 'evergreen', options)) return false;
 
     const y = getGroundHeight(x, z) - 0.06;
     const h = (6.8 + rng() * 2.1) * scale;
@@ -427,10 +427,18 @@ export function buildSakuraTrees(scene, lib) {
     [11.2, 14.0, 1.22, -1.6, -0.5],
     // Outer soft enclosure trees
     [-18.8, -10.8, 1.18, 0.8, 0.2],
-    [19.2, -1.8, 1.20, -0.8, 0.1],
-    [-14.6, 16.4, 1.16, 1.1, -0.6]
+    [17.6, 1.6, 1.20, -0.8, 0.1],
+    [-14.6, 16.4, 1.16, 1.1, -0.6],
+    // Moon Island cherry blossom & Moonlight Swan Lake north/east/south framing blossoms
+    [38.4, -4.1, 0.88, 0.2, 0.1, { ignoreKeepOutKinds: ['island'], allowBankEdge: true, minPondMargin: 0.25 }],
+    [28.5, 16.0, 1.18, -0.3, -0.5, { allowBankEdge: true, minPondMargin: 0.55 }],
+    [41.0, 16.8, 1.20, -0.3, -0.5, { allowBankEdge: true, minPondMargin: 0.55 }],
+    [51.5, 12.2, 1.22, -0.6, -0.4, { allowBankEdge: true, minPondMargin: 0.55 }],
+    [55.2, -5.5, 1.24, -0.7, 0.2, { allowBankEdge: true, minPondMargin: 0.55 }],
+    [45.5, -21.2, 1.18, -0.4, 0.6, { allowBankEdge: true, minPondMargin: 0.55 }],
+    [28.4, -20.4, 1.14, 0.2, 0.5, { allowBankEdge: true, minPondMargin: 0.55 }]
   ];
-  heroSakuras.forEach(([x, z, sc, lx, lz]) => addSakuraTree(x, z, sc, lx, lz));
+  heroSakuras.forEach(([x, z, sc, lx, lz, options]) => addSakuraTree(x, z, sc, lx, lz, options));
 
   // Dark evergreen cypress & Korean pines tucked behind the tea house and outer sides (leaving mountain vista open!)
   const heroEvergreens = [
@@ -439,6 +447,11 @@ export function buildSakuraTrees(scene, lib) {
     [-16.4, -17.8, 1.22],
     [-19.8, 6.2, 1.24],
     [-20.2, -4.4, 1.20],
+    [40.1, -2.9, 0.90, { ignoreKeepOutKinds: ['island'], allowBankEdge: true, minPondMargin: 0.25 }],
+    [54.8, 3.8, 1.26, { allowBankEdge: true, minPondMargin: 0.55 }],
+    [51.8, -16.4, 1.22, { allowBankEdge: true, minPondMargin: 0.55 }],
+    [36.5, -22.2, 1.22, { allowBankEdge: true, minPondMargin: 0.55 }],
+    [23.2, 15.2, 1.18, { allowBankEdge: true, minPondMargin: 0.55 }],
     [10.8, -10.2, 1.04],
     [15.2, -16.8, 1.22],
     [19.8, -9.2, 1.24],
@@ -446,7 +459,7 @@ export function buildSakuraTrees(scene, lib) {
     [-11.4, -23.5, 1.26],
     [11.4, -23.5, 1.26]
   ];
-  heroEvergreens.forEach(([x, z, sc]) => addEvergreenTree(x, z, sc));
+  heroEvergreens.forEach(([x, z, sc, options]) => addEvergreenTree(x, z, sc, options));
 
   // Additional perimeter sakura & evergreens strictly validated via canPlace()
   for (let i = 0; i < 24; i++) {

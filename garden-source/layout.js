@@ -16,10 +16,28 @@ export const PATH_CORRIDOR_WIDTH = 2.6;
 export const PATH_HALF_WIDTH = PATH_CORRIDOR_WIDTH * 0.5; // 1.30 units clear half-width
 
 export const WORLD_BOUNDS = {
-  minX: -24.5,
-  maxX: 24.5,
+  minX: -26.0,
+  maxX: 57.5,
   minZ: -28.0,
   maxZ: 24.5
+};
+
+export const SWAN_LAKE = {
+  cx: 37.5,
+  cz: -2.5,
+  rx: 14.6,
+  rz: 16.4,
+  islandX: 39.0,
+  islandZ: -3.5,
+  islandR: 3.6,
+  pierX0: 19.2,
+  pierX1: 24.8,
+  pierZ: -1.2,
+  pierHalfW: 1.25,
+  pierY: 0.28,
+  dockBoatX: 27.4,
+  dockBoatZ: -1.2,
+  dockBoatYaw: 0.28
 };
 
 export const BRIDGE_CONFIG = {
@@ -33,10 +51,12 @@ export const BRIDGE_CONFIG = {
 
 export const HERO_SITES = {
   spawn: { x: -5.2, z: 16.6, yaw: -0.24 },
-  teaHouse: { x: -9.8, z: -8.2, rotY: 0.30, footprintRadius: 4.2 },
+  teaHouse: { x: -10.3, z: -8.4, rotY: 0.28, footprintRadius: 4.5 },
   jeongja: { x: 8.2, z: -6.3, rotY: -0.26, footprintRadius: 3.8 },
   bridgeWest: { x: -4.8, z: 0.0, footprintRadius: 3.0 },
   bridgeEast: { x: 4.8, z: 0.0, footprintRadius: 3.0 },
+  swanPier: { x: 22.3, z: -1.2, footprintRadius: 2.65 },
+  moonIsland: { x: 39.0, z: -3.5, footprintRadius: 4.0 },
   blossomGrove: { x: 0.0, z: -22.2, footprintRadius: 4.5 },
   shySpirit: { x: 7.8, z: -13.5, footprintRadius: 3.0 }
 };
@@ -69,6 +89,8 @@ export const STATION_LAYOUT = {
 export const KEEP_OUT_ZONES = [
   { id: 'tea-house', x: HERO_SITES.teaHouse.x, z: HERO_SITES.teaHouse.z, footprintRadius: HERO_SITES.teaHouse.footprintRadius, kind: 'architecture', label: 'Tea House' },
   { id: 'jeongja', x: HERO_SITES.jeongja.x, z: HERO_SITES.jeongja.z, footprintRadius: HERO_SITES.jeongja.footprintRadius, kind: 'architecture', label: 'Jeongja Pavilion' },
+  { id: 'swan-pier', x: HERO_SITES.swanPier.x, z: HERO_SITES.swanPier.z, footprintRadius: HERO_SITES.swanPier.footprintRadius, kind: 'pier', label: 'Moonlight Pier' },
+  { id: 'moon-island', x: HERO_SITES.moonIsland.x, z: HERO_SITES.moonIsland.z, footprintRadius: HERO_SITES.moonIsland.footprintRadius, kind: 'island', label: 'Moon Island' },
   { id: 'bridge-west', x: HERO_SITES.bridgeWest.x, z: HERO_SITES.bridgeWest.z, footprintRadius: HERO_SITES.bridgeWest.footprintRadius, kind: 'bridge', label: 'Bridge West' },
   { id: 'bridge-east', x: HERO_SITES.bridgeEast.x, z: HERO_SITES.bridgeEast.z, footprintRadius: HERO_SITES.bridgeEast.footprintRadius, kind: 'bridge', label: 'Bridge East' },
   ...Object.entries(STATION_LAYOUT).map(([id, cfg]) => ({ id, ...cfg }))
@@ -82,9 +104,9 @@ const LEFT_PATH_CONTROL_PTS = [
   new T.Vector3(-8.4, 0, 12.6),
   new T.Vector3(-10.1, 0, 6.8),
   new T.Vector3(-8.6, 0, 0.2),
-  new T.Vector3(-12.6, 0, -2.6),
-  new T.Vector3(-14.2, 0, -7.2),
-  new T.Vector3(-12.6, 0, -13.2),
+  new T.Vector3(-13.2, 0, -2.6),
+  new T.Vector3(-15.5, 0, -7.8),
+  new T.Vector3(-12.8, 0, -13.6),
   new T.Vector3(-6.8, 0, -16.4),
   new T.Vector3(0.0, 0, -16.8)
 ];
@@ -116,11 +138,18 @@ const NORTH_SPUR_CONTROL_PTS = [
   new T.Vector3(0.0, 0, -19.8)
 ];
 
+const PIER_SPUR_CONTROL_PTS = [
+  new T.Vector3(14.2, 0, -4.6),
+  new T.Vector3(16.8, 0, -2.4),
+  new T.Vector3(19.6, 0, -1.2)
+];
+
 export const PATH_CURVES = {
   left: new T.CatmullRomCurve3(LEFT_PATH_CONTROL_PTS, false, 'catmullrom', 0.45),
   right: new T.CatmullRomCurve3(RIGHT_PATH_CONTROL_PTS, false, 'catmullrom', 0.45),
   bridge: new T.CatmullRomCurve3(BRIDGE_PATH_CONTROL_PTS, false, 'catmullrom', 0.25),
-  northSpur: new T.CatmullRomCurve3(NORTH_SPUR_CONTROL_PTS, false, 'catmullrom', 0.25)
+  northSpur: new T.CatmullRomCurve3(NORTH_SPUR_CONTROL_PTS, false, 'catmullrom', 0.25),
+  pierSpur: new T.CatmullRomCurve3(PIER_SPUR_CONTROL_PTS, false, 'catmullrom', 0.25)
 };
 
 // Pre-sampled dense polyline segments for fast exact point-to-path distance queries
@@ -143,14 +172,16 @@ export const PATH_SAMPLES = {
   left: sampleCurveSegments(PATH_CURVES.left, 96, PATH_HALF_WIDTH),
   right: sampleCurveSegments(PATH_CURVES.right, 96, PATH_HALF_WIDTH),
   bridge: sampleCurveSegments(PATH_CURVES.bridge, 32, 1.05),
-  northSpur: sampleCurveSegments(PATH_CURVES.northSpur, 12, 1.15)
+  northSpur: sampleCurveSegments(PATH_CURVES.northSpur, 12, 1.15),
+  pierSpur: sampleCurveSegments(PATH_CURVES.pierSpur, 18, 1.15)
 };
 
 const ALL_PATH_SEGMENTS = [
   ...PATH_SAMPLES.left.segs,
   ...PATH_SAMPLES.right.segs,
   ...PATH_SAMPLES.bridge.segs,
-  ...PATH_SAMPLES.northSpur.segs
+  ...PATH_SAMPLES.northSpur.segs,
+  ...PATH_SAMPLES.pierSpur.segs
 ];
 
 function pointToSegmentDistSq(px, pz, ax, az, bx, bz) {
@@ -227,6 +258,43 @@ export function isInPondWater(x, z, margin = 0.0) {
   return pondSignedDistance(x, z) < margin;
 }
 
+/**
+ * Korean Royal Moonlight Swan Lake (Wolji) on the eastern side of the garden,
+ * featuring an organic curved cove shoreline and central Moon Island (Samsin-do).
+ *  < 0 => navigable open water
+ *  > 0 => dry outer bank OR central Moon Island land
+ */
+export function lakeSignedDistance(x, z) {
+  const lx = x - SWAN_LAKE.cx;
+  const lz = z - SWAN_LAKE.cz;
+  const dMain = (Math.hypot(lx / SWAN_LAKE.rx, lz / SWAN_LAKE.rz) - 1.0) * 14.5;
+  const dSouthBay = (Math.hypot((x - 41.5) / 9.2, (z - 8.2) / 7.8) - 1.0) * 8.2;
+  const dOuter = smin(dMain, dSouthBay, 3.2);
+  const ang = Math.atan2(lz, lx);
+  const wave = Math.sin(ang * 3 + 0.5) * 0.65 + Math.cos(ang * 5 - 0.3) * 0.35;
+  const dOuterShore = dOuter + wave;
+  const dIsland = Math.hypot(x - SWAN_LAKE.islandX, z - SWAN_LAKE.islandZ) - SWAN_LAKE.islandR;
+  return Math.max(dOuterShore, -dIsland);
+}
+
+export function waterSignedDistance(x, z) {
+  return Math.min(pondSignedDistance(x, z), lakeSignedDistance(x, z));
+}
+
+export function isOnSwanPier(x, z, padX = 0.0, padZ = 0.0) {
+  return (
+    x >= SWAN_LAKE.pierX0 - padX &&
+    x <= SWAN_LAKE.pierX1 + padX &&
+    Math.abs(z - SWAN_LAKE.pierZ) <= SWAN_LAKE.pierHalfW + padZ
+  );
+}
+
+export function isSwanBoatWaterValid(x, z) {
+  if (lakeSignedDistance(x, z) >= -1.42) return false;
+  if (isOnSwanPier(x, z, 1.35, 1.35)) return false;
+  return true;
+}
+
 // ============================================================================
 // WALKABLE ARCHED STONE BRIDGE & CONTINUOUS TERRAIN HEIGHT
 // ============================================================================
@@ -249,16 +317,22 @@ export function getBridgeDeckHeight(x) {
 
 /**
  * Raw ground elevation (without the elevated bridge deck).
- * Pond basin dips smoothly to -0.68 below water level; pathways & hero sites stay level.
+ * Pond & Swan Lake basins dip smoothly to -0.72 below water level; Moon Island rises warmly in the lake center.
  */
 export function getGroundHeight(x, z) {
-  const dPond = pondSignedDistance(x, z);
-  if (dPond < 0.95) {
-    const bankT = T.MathUtils.smoothstep(dPond, -2.2, 0.95);
-    return T.MathUtils.lerp(-0.68, 0.06, bankT);
+  const dIsland = Math.hypot(x - SWAN_LAKE.islandX, z - SWAN_LAKE.islandZ) - SWAN_LAKE.islandR;
+  if (dIsland < 1.15) {
+    const islT = 1 - T.MathUtils.smoothstep(dIsland, -1.6, 1.15);
+    return T.MathUtils.lerp(-0.70, 0.84, islT);
   }
 
-  // Keep pathways, bridge approaches, tea house, jeongja, and memory pockets gently leveled
+  const dWater = waterSignedDistance(x, z);
+  if (dWater < 0.95) {
+    const bankT = T.MathUtils.smoothstep(dWater, -2.2, 0.95);
+    return T.MathUtils.lerp(-0.72, 0.06, bankT);
+  }
+
+  // Keep pathways, bridge approaches, tea house, jeongja, pier & memory pockets gently leveled
   const dPath = Math.max(0, pathCorridorSignedDistance(x, z));
   let flatMask = T.MathUtils.smoothstep(dPath, 0.35, 3.8);
 
@@ -269,16 +343,18 @@ export function getGroundHeight(x, z) {
     if (zoneMask < flatMask) flatMask = zoneMask;
   }
 
-  const pondShoreFlat = T.MathUtils.smoothstep(dPond, 0.95, 3.6);
-  flatMask *= pondShoreFlat;
+  const waterShoreFlat = T.MathUtils.smoothstep(dWater, 0.95, 3.6);
+  flatMask *= waterShoreFlat;
 
   // Soft natural garden undulations in outer lawn / tree hills
   const gentle =
     Math.sin(x * 0.14 + 0.5) * Math.cos(z * 0.12 - 0.3) * 0.42 +
     Math.sin((x + z) * 0.08) * 0.24;
 
-  // Distant soft perimeter berms outside the walking loop
-  const edgeX = Math.max(0, Math.abs(x) - 18.5);
+  // Distant soft perimeter berms outside the walking loop and eastern Moonlight Swan Lake
+  const edgeXLeft = Math.max(0, -19.5 - x);
+  const edgeXRight = Math.max(0, x - 54.0);
+  const edgeX = edgeXLeft + edgeXRight;
   const edgeNorth = Math.max(0, -23.5 - z);
   const edgeSouth = Math.max(0, z - 18.5);
   const perimeterRise = Math.min(
@@ -311,16 +387,16 @@ export function buildingLocalToWorld(lx, lz, site) {
 
 export function isInsideTeaHouse(x, z) {
   const { lx, lz } = worldToBuildingLocal(x, z, HERO_SITES.teaHouse);
-  return lx >= -2.1 && lx <= 2.35 && Math.abs(lz) <= 1.75;
+  return lx >= -2.95 && lx <= 2.45 && Math.abs(lz) <= 2.25;
 }
 
 export function getCozySeats() {
   const th = HERO_SITES.teaHouse;
   const jj = HERO_SITES.jeongja;
-  const thN = buildingLocalToWorld(-0.25, -0.92, th);
-  const thNFace = buildingLocalToWorld(-0.25, 0.25, th);
-  const thS = buildingLocalToWorld(-0.25, 0.92, th);
-  const thSFace = buildingLocalToWorld(-0.25, -0.25, th);
+  const thN = buildingLocalToWorld(-0.30, -1.12, th);
+  const thNFace = buildingLocalToWorld(-0.30, 0.25, th);
+  const thS = buildingLocalToWorld(-0.30, 1.12, th);
+  const thSFace = buildingLocalToWorld(-0.30, -0.25, th);
   const jjN = buildingLocalToWorld(1.06, -0.56, jj);
   const jjNFace = buildingLocalToWorld(-0.5, -0.56, jj);
   const jjS = buildingLocalToWorld(1.06, 0.56, jj);
@@ -369,16 +445,26 @@ export function getCozySeats() {
 export function getBuildingDeckHeight(x, z, groundY) {
   let h = groundY;
 
-  // Tea House raised wooden veranda, interior room floor & front granite steps
+  // Expanded Tea House raised wooden veranda, interior room floor & front granite steps
   const th = HERO_SITES.teaHouse;
   const thLocal = worldToBuildingLocal(x, z, th);
   const thBase = getGroundHeight(th.x, th.z);
   const thFloor = thBase + 0.785;
-  if (thLocal.lx >= -2.55 && thLocal.lx <= 2.65 && Math.abs(thLocal.lz) <= 2.15) {
+  if (thLocal.lx >= -3.35 && thLocal.lx <= 3.35 && Math.abs(thLocal.lz) <= 2.75) {
     h = Math.max(h, thFloor);
-  } else if (thLocal.lx > 2.65 && thLocal.lx <= 3.72 && Math.abs(thLocal.lz) <= 1.25) {
-    const t = 1 - T.MathUtils.smoothstep(thLocal.lx, 2.65, 3.72);
+  } else if (thLocal.lx > 3.35 && thLocal.lx <= 4.45 && Math.abs(thLocal.lz) <= 1.35) {
+    const t = 1 - T.MathUtils.smoothstep(thLocal.lx, 3.35, 4.45);
     h = Math.max(h, T.MathUtils.lerp(groundY, thFloor, t));
+  }
+
+  // Wooden Swan Boat Boathouse Pier on western edge of Moonlight Swan Lake
+  if (isOnSwanPier(x, z, 0.25, 0.08)) {
+    if (x < SWAN_LAKE.pierX0 + 0.45) {
+      const tp = T.MathUtils.smoothstep(x, SWAN_LAKE.pierX0 - 0.25, SWAN_LAKE.pierX0 + 0.45);
+      h = Math.max(h, T.MathUtils.lerp(groundY, SWAN_LAKE.pierY, tp));
+    } else {
+      h = Math.max(h, SWAN_LAKE.pierY);
+    }
   }
 
   // Right-bank Jeongja Pavilion raised wood deck & west/south entrance steps
@@ -439,8 +525,20 @@ export function isPlayerBlocked(x, z, colliders = []) {
     return false;
   }
 
-  // Block stepping into pond water anywhere off the bridge
-  if (pondSignedDistance(x, z) < 0.35) {
+  // On Swan Lake Wooden Pier: allow walking smoothly out over the western shoreline
+  if (isOnSwanPier(x, z, 0.05, 0.05)) {
+    if (Math.abs(z - SWAN_LAKE.pierZ) > SWAN_LAKE.pierHalfW - 0.18 && lakeSignedDistance(x, z) < 0.25) {
+      return true;
+    }
+    for (let i = 0; i < colliders.length; i++) {
+      const c = colliders[i];
+      if (Math.hypot(x - c.x, z - c.z) < c.r + 0.28) return true;
+    }
+    return false;
+  }
+
+  // Block stepping into pond or Moonlight Swan Lake water off the bridge/pier
+  if (waterSignedDistance(x, z) < 0.35) {
     return true;
   }
 
@@ -557,14 +655,14 @@ export function canPlace(x, z, radius = 0.6, options = {}) {
     return false;
   }
 
-  // 2. Pond water & bank margin check
-  const dPond = pondSignedDistance(x, z);
-  if (dPond < minPondMargin + (allowBankEdge ? radius * 0.25 : radius)) {
+  // 2. Pond & Moonlight Swan Lake water & bank margin check
+  const dWater = waterSignedDistance(x, z);
+  if (dWater < minPondMargin + (allowBankEdge ? radius * 0.25 : radius)) {
     return false;
   }
 
-  // 3. Bridge footprint check (never spawn anything on or clipping the arched bridge)
-  if (isOnBridge(x, z, radius + 0.55, radius + 0.65)) {
+  // 3. Bridge & Swan Pier footprint check (never spawn props on walkways/dock)
+  if (isOnBridge(x, z, radius + 0.55, radius + 0.65) || isOnSwanPier(x, z, radius + 0.5, radius + 0.5)) {
     return false;
   }
 
@@ -622,8 +720,8 @@ export function validateLayout() {
   // Check pairwise keep-out zone separation
   for (let i = 0; i < KEEP_OUT_ZONES.length; i++) {
     const a = KEEP_OUT_ZONES[i];
-    if (pondSignedDistance(a.x, a.z) < 0) {
-      issues.push(`Zone ${a.id} center (${a.x}, ${a.z}) is inside pond water`);
+    if (waterSignedDistance(a.x, a.z) < 0) {
+      issues.push(`Zone ${a.id} center (${a.x}, ${a.z}) is inside water`);
     }
     for (let j = i + 1; j < KEEP_OUT_ZONES.length; j++) {
       const b = KEEP_OUT_ZONES[j];
@@ -640,8 +738,8 @@ export function validateLayout() {
   // Check all registered placed obstacles against pond, path corridor, and each other
   for (let i = 0; i < placedObstacles.length; i++) {
     const o = placedObstacles[i];
-    if (pondSignedDistance(o.x, o.z) < 0) {
-      issues.push(`Placed ${o.kind} #${i} at (${o.x.toFixed(2)}, ${o.z.toFixed(2)}) overlaps pond`);
+    if (waterSignedDistance(o.x, o.z) < 0) {
+      issues.push(`Placed ${o.kind} #${i} at (${o.x.toFixed(2)}, ${o.z.toFixed(2)}) overlaps water`);
     }
     if (pathCorridorSignedDistance(o.x, o.z) < 0) {
       issues.push(`Placed ${o.kind} #${i} at (${o.x.toFixed(2)}, ${o.z.toFixed(2)}) overlaps 2.6u path corridor`);

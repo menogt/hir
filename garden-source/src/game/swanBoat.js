@@ -1,0 +1,496 @@
+import * as T from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import {
+  WATER_LEVEL,
+  SWAN_LAKE,
+  isSwanBoatWaterValid,
+  isOnSwanPier,
+  lakeSignedDistance,
+  getGroundHeight
+} from '../../layout.js';
+
+const BOAT_SCALE = 0.0175;
+const BOAT_WATER_Y = WATER_LEVEL + 0.045;
+
+// Side-by-side padded bench coordinates measured inside swanboat.glb at scale 0.0175
+const SEAT_LOCAL_OFFSETS = [
+  { x: -0.42, y: 0.14, z: -0.26 }, // Seat 0: Driver (left)
+  { x: +0.42, y: 0.14, z: -0.26 }  // Seat 1: Passenger (right)
+];
+
+// 8 scenic Floating Lotus Lanterns circling Moon Island on Moonlight Swan Lake
+const LOTUS_LANTERN_SPOTS = [
+  [31.5, -10.5],
+  [38.5, -13.4],
+  [45.8, -10.8],
+  [48.2, -3.2],
+  [45.6, 5.2],
+  [38.6, 8.8],
+  [31.4, 5.8],
+  [29.2, -5.8]
+];
+
+export function createSwanBoat({ scene, lib, net, onLanternLit, toast, chime }) {
+  const boatRoot = new T.Group();
+  const state = {
+    x: SWAN_LAKE.dockBoatX,
+    z: SWAN_LAKE.dockBoatZ,
+    yaw: SWAN_LAKE.dockBoatYaw,
+    speed: 0,
+    steer: 0,
+    localSeat: -1,   // -1 not aboard, 0 driver (left), 1 passenger (right)
+    partnerSeat: -1, // -1 not aboard, 0 or 1
+    remoteTarget: null,
+    pedalPhase: 0,
+    wakeTimer: 0,
+    syncTimer: 0,
+    lastSyncX: SWAN_LAKE.dockBoatX,
+    lastSyncZ: SWAN_LAKE.dockBoatZ,
+    lastSyncYaw: SWAN_LAKE.dockBoatYaw
+  };
+
+  boatRoot.position.set(state.x, BOAT_WATER_Y, state.z);
+  boatRoot.rotation.y = state.yaw;
+  scene.add(boatRoot);
+
+  // Quick lightweight fallback hull shown strictly until swanboat.glb loads
+  const fallbackHull = new T.Mesh(
+    new T.BoxGeometry(1.4, 0.45, 3.0),
+    new T.MeshStandardMaterial({ color: '#f4efe8', roughness: 0.5 })
+  );
+  fallbackHull.position.y = 0.28;
+  boatRoot.add(fallbackHull);
+
+  let pedalPivot = null;
+  const loader = new GLTFLoader();
+  loader.load(
+    './assets/models/swanboat.glb',
+    (gltf) => {
+      fallbackHull.visible = false;
+      const model = gltf.scene;
+      model.scale.setScalar(BOAT_SCALE);
+      model.traverse((child) => {
+        if (child.isMesh) {
+          child.castShadow = true;
+          child.receiveShadow = true;
+        }
+      });
+      boatRoot.add(model);
+
+      // Wrap pedal node in an accurately centered pivot so pedaling spins cleanly in place
+      model.updateMatrixWorld(true);
+      let rawPedal = null;
+      model.traverse((n) => {
+        if (!rawPedal && /pedal/i.test(n.name || '')) rawPedal = n;
+      });
+      if (rawPedal && rawPedal.parent) {
+        const box = new T.Box3().setFromObject(rawPedal);
+        const worldCenter = new T.Vector3();
+        box.getCenter(worldCenter);
+        const parent = rawPedal.parent;
+        parent.worldToLocal(worldCenter);
+        pedalPivot = new T.Group();
+        pedalPivot.position.copy(worldCenter);
+        parent.add(pedalPivot);
+        pedalPivot.attach(rawPedal);
+      }
+    },
+    undefined,
+    (err) => {
+      console.warn('[swanBoat] failed to load ./assets/models/swanboat.glb', err);
+    }
+  );
+
+  // Build 8 Floating Lotus Lanterns with glowing golden/blossom petals
+  const lanternGroup = new T.Group();
+  scene.add(lanternGroup);
+  const padMat = new T.MeshStandardMaterial({ color: '#397b4c', roughness: 0.85, metalness: 0.04 });
+  const petalMat = new T.MeshStandardMaterial({
+    color: '#ffd0e2',
+    emissive: '#f48fb1',
+    emissiveIntensity: 0.55,
+    roughness: 0.35
+  });
+  const coreMatBase = new T.MeshStandardMaterial({
+    color: '#fff2cc',
+    emissive: '#ffbe5c',
+    emissiveIntensity: 1.4,
+    roughness: 0.2
+  });
+  const padGeo = new T.CylinderGeometry(0.46, 0.48, 0.03, 12);
+  const petalGeo = new T.ConeGeometry(0.11, 0.24, 5);
+  const coreGeo = new T.SphereGeometry(0.12, 10, 8);
+  const haloGeo = new T.RingGeometry(0.32, 0.44, 18);
+  haloGeo.rotateX(-Math.PI / 2);
+
+  const lanterns = LOTUS_LANTERN_SPOTS.map(([lx, lz], idx) => {
+    const g = new T.Group();
+    g.position.set(lx, WATER_LEVEL + 0.025, lz);
+    const pad = new T.Mesh(padGeo, padMat);
+    g.add(pad);
+
+    const coreMat = coreMatBase.clone();
+    const core = new T.Mesh(coreGeo, coreMat);
+    core.position.y = 0.14;
+    g.add(core);
+
+    for (let p = 0; p < 6; p++) {
+      const a = (p / 6) * Math.PI * 2;
+      const pet = new T.Mesh(petalGeo, petalMat);
+      pet.position.set(Math.cos(a) * 0.20, 0.12, Math.sin(a) * 0.20);
+      pet.rotation.z = -Math.cos(a) * 0.65;
+      pet.rotation.x = Math.sin(a) * 0.65;
+      g.add(pet);
+    }
+
+    const haloMat = new T.MeshBasicMaterial({
+      color: '#ffd670',
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false
+    });
+    const halo = new T.Mesh(haloGeo, haloMat);
+    halo.position.y = 0.02;
+    g.add(halo);
+
+    lanternGroup.add(g);
+    return {
+      idx,
+      x: lx,
+      z: lz,
+      group: g,
+      coreMat,
+      halo,
+      haloMat,
+      cooldown: 0,
+      pulse: 0
+    };
+  });
+
+  // Zero-allocation reusable vectors/helpers
+  function isHullWaterValid(cx, cz, cyaw) {
+    if (!isSwanBoatWaterValid(cx, cz)) return false;
+    const fwdX = Math.sin(cyaw) * 1.45;
+    const fwdZ = Math.cos(cyaw) * 1.45;
+    const sideX = Math.cos(cyaw) * 0.72;
+    const sideZ = -Math.sin(cyaw) * 0.72;
+    return (
+      isSwanBoatWaterValid(cx + fwdX, cz + fwdZ) &&
+      isSwanBoatWaterValid(cx - fwdX, cz - fwdZ) &&
+      isSwanBoatWaterValid(cx + sideX, cz + sideZ) &&
+      isSwanBoatWaterValid(cx - sideX, cz - sideZ)
+    );
+  }
+
+  function getSeatWorldTransform(seatIdx) {
+    const idx = seatIdx === 1 ? 1 : 0;
+    const off = SEAT_LOCAL_OFFSETS[idx];
+    const cosY = Math.cos(state.yaw);
+    const sinY = Math.sin(state.yaw);
+    const wx = state.x + off.x * cosY + off.z * sinY;
+    const wz = state.z - off.x * sinY + off.z * cosY;
+    return {
+      x: wx,
+      y: boatRoot.position.y + off.y,
+      z: wz,
+      yaw: state.yaw
+    };
+  }
+
+  function canLocalBoard(px, pz) {
+    if (state.localSeat !== -1) return false;
+    const distBoat = Math.hypot(px - state.x, pz - state.z);
+    const nearDocked =
+      isOnSwanPier(px, pz, 0.35, 0.35) &&
+      px >= SWAN_LAKE.pierX1 - 2.3 &&
+      distBoat <= 5.8;
+    const nearIsland =
+      Math.hypot(px - SWAN_LAKE.islandX, pz - SWAN_LAKE.islandZ) <= SWAN_LAKE.islandR + 0.8 &&
+      distBoat <= 6.2;
+    return nearDocked || nearIsland || distBoat <= 3.6;
+  }
+
+  function pickAvailableSeat() {
+    if (state.partnerSeat !== 0) return 0;
+    if (state.partnerSeat !== 1) return 1;
+    return -1;
+  }
+
+  function boardLocal(px, pz) {
+    if (!canLocalBoard(px, pz)) return false;
+    const seat = pickAvailableSeat();
+    if (seat < 0) {
+      toast?.('Both Swan Boat seats are occupied!');
+      return false;
+    }
+    state.localSeat = seat;
+    net?.sendEvent?.('boatBoard', { seat });
+    const roleLabel = seat === 0 ? 'Driver Seat (WASD / Stick to steer)' : 'Cozy Passenger Seat';
+    toast?.(`🦢 Boarded Swan Boat · ${roleLabel}`);
+    chime?.([587.33]);
+    return true;
+  }
+
+  function findDisembarkSpot() {
+    // Near Moonlight Pier -> step smoothly onto pier deck
+    if (Math.hypot(state.x - SWAN_LAKE.pierX1, state.z - SWAN_LAKE.pierZ) <= 5.4) {
+      return {
+        x: SWAN_LAKE.pierX1 - 0.75,
+        y: SWAN_LAKE.pierY,
+        z: SWAN_LAKE.pierZ
+      };
+    }
+    // Near Moon Island -> step onto Moon Island shore facing center
+    const dIsland = Math.hypot(state.x - SWAN_LAKE.islandX, state.z - SWAN_LAKE.islandZ);
+    if (dIsland <= SWAN_LAKE.islandR + 4.0) {
+      const dx = (state.x - SWAN_LAKE.islandX) / Math.max(0.01, dIsland);
+      const dz = (state.z - SWAN_LAKE.islandZ) / Math.max(0.01, dIsland);
+      const ix = SWAN_LAKE.islandX + dx * (SWAN_LAKE.islandR - 1.15);
+      const iz = SWAN_LAKE.islandZ + dz * (SWAN_LAKE.islandR - 1.15);
+      return { x: ix, y: getGroundHeight(ix, iz), z: iz };
+    }
+    // Deep lake: gently return Swan Boat to pier & step ashore together safely
+    state.x = SWAN_LAKE.dockBoatX;
+    state.z = SWAN_LAKE.dockBoatZ;
+    state.yaw = SWAN_LAKE.dockBoatYaw;
+    state.speed = 0;
+    return {
+      x: SWAN_LAKE.pierX1 - 0.75,
+      y: SWAN_LAKE.pierY,
+      z: SWAN_LAKE.pierZ
+    };
+  }
+
+  function leaveLocal() {
+    if (state.localSeat === -1) return null;
+    state.localSeat = -1;
+    state.speed = 0;
+    const spot = findDisembarkSpot();
+    net?.sendEvent?.('boatLeave', { x: state.x, z: state.z, yaw: state.yaw });
+    net?.sendShared?.('swanBoat', {
+      x: Number(state.x.toFixed(3)),
+      z: Number(state.z.toFixed(3)),
+      yaw: Number(state.yaw.toFixed(3)),
+      speed: 0,
+      ts: Date.now()
+    });
+    toast?.(
+      Math.hypot(spot.x - SWAN_LAKE.islandX, spot.z - SWAN_LAKE.islandZ) < 5
+        ? '🏝️ Stepped onto Moon Island!'
+        : '🦢 Docked gently back at the Pier'
+    );
+    chime?.([440]);
+    return spot;
+  }
+
+  function swapSeat() {
+    if (state.localSeat === -1) return false;
+    const other = state.localSeat === 0 ? 1 : 0;
+    if (state.partnerSeat === other) {
+      toast?.('Your companion is in that seat — sail together!');
+      return false;
+    }
+    state.localSeat = other;
+    state.speed = 0;
+    net?.sendEvent?.('boatBoard', { seat: other });
+    toast?.(other === 0 ? '🦢 Switched to Driver Seat' : '💐 Switched to Passenger Seat');
+    return true;
+  }
+
+  function summonToDock() {
+    if (state.localSeat !== -1 || state.partnerSeat !== -1) return false;
+    state.x = SWAN_LAKE.dockBoatX;
+    state.z = SWAN_LAKE.dockBoatZ;
+    state.yaw = SWAN_LAKE.dockBoatYaw;
+    state.speed = 0;
+    net?.sendShared?.('swanBoat', {
+      x: Number(state.x.toFixed(3)),
+      z: Number(state.z.toFixed(3)),
+      yaw: Number(state.yaw.toFixed(3)),
+      speed: 0,
+      ts: Date.now()
+    });
+    return true;
+  }
+
+  function applyRemoteState(payload) {
+    if (!payload || typeof payload.x !== 'number') return;
+    if (state.localSeat === 0) return; // local driver is authoritative
+    state.remoteTarget = {
+      x: payload.x,
+      z: payload.z,
+      yaw: typeof payload.yaw === 'number' ? payload.yaw : state.yaw,
+      speed: typeof payload.speed === 'number' ? payload.speed : 0
+    };
+  }
+
+  function update(dt, t, driveInput = null, pond = null) {
+    const isDriver = state.localSeat === 0;
+    if (isDriver && driveInput) {
+      const throttle = T.MathUtils.clamp(driveInput.throttle || 0, -1, 1);
+      const steerIn = T.MathUtils.clamp(driveInput.steer || 0, -1, 1);
+      const boost = driveInput.boost ? 1.38 : 1.0;
+
+      const targetSpeed = (throttle >= 0 ? throttle * 4.5 : throttle * 1.9) * boost;
+      state.speed += (targetSpeed - state.speed) * Math.min(1, dt * 3.4);
+      const steerScale = Math.abs(state.speed) > 0.25 ? 1.15 : 0.72;
+      const steerSign = state.speed < -0.2 ? -1 : 1;
+      state.steer += (steerIn - state.steer) * Math.min(1, dt * 6.5);
+      state.yaw += state.steer * steerScale * steerSign * dt;
+
+      if (Math.abs(state.speed) > 0.02) {
+        const vx = Math.sin(state.yaw) * state.speed * dt;
+        const vz = Math.cos(state.yaw) * state.speed * dt;
+        const nx = state.x + vx;
+        const nz = state.z + vz;
+        if (isHullWaterValid(nx, nz, state.yaw)) {
+          state.x = nx;
+          state.z = nz;
+        } else if (isHullWaterValid(nx, state.z, state.yaw)) {
+          state.x = nx;
+          state.speed *= 0.65;
+        } else if (isHullWaterValid(state.x, nz, state.yaw)) {
+          state.z = nz;
+          state.speed *= 0.65;
+        } else {
+          state.speed *= -0.15;
+        }
+      }
+
+      // Broadcast swan boat transform at ~12 Hz when moving
+      state.syncTimer += dt;
+      if (
+        state.syncTimer >= 0.08 &&
+        (Math.hypot(state.x - state.lastSyncX, state.z - state.lastSyncZ) > 0.02 ||
+          Math.abs(state.yaw - state.lastSyncYaw) > 0.015 ||
+          Math.abs(state.speed) > 0.05)
+      ) {
+        state.syncTimer = 0;
+        state.lastSyncX = state.x;
+        state.lastSyncZ = state.z;
+        state.lastSyncYaw = state.yaw;
+        net?.sendShared?.('swanBoat', {
+          x: Number(state.x.toFixed(3)),
+          z: Number(state.z.toFixed(3)),
+          yaw: Number(state.yaw.toFixed(3)),
+          speed: Number(state.speed.toFixed(2)),
+          ts: Date.now()
+        });
+      }
+    } else if (state.remoteTarget) {
+      // Smoothly follow remote driver
+      const lerpAlpha = Math.min(1, dt * 8.0);
+      state.x += (state.remoteTarget.x - state.x) * lerpAlpha;
+      state.z += (state.remoteTarget.z - state.z) * lerpAlpha;
+      const diffYaw = Math.atan2(
+        Math.sin(state.remoteTarget.yaw - state.yaw),
+        Math.cos(state.remoteTarget.yaw - state.yaw)
+      );
+      state.yaw += diffYaw * lerpAlpha;
+      state.speed += (state.remoteTarget.speed - state.speed) * lerpAlpha;
+      state.steer *= Math.max(0, 1 - dt * 6);
+    } else {
+      state.speed *= Math.max(0, 1 - dt * 3.0);
+      state.steer *= Math.max(0, 1 - dt * 5.0);
+    }
+
+    // Gentle floating bob + turn lean + pedal animation
+    const bob = Math.sin(t * 2.1 + state.x * 0.4) * 0.026;
+    boatRoot.position.set(state.x, BOAT_WATER_Y + bob, state.z);
+    boatRoot.rotation.set(
+      T.MathUtils.clamp(-state.speed * 0.012, -0.05, 0.05),
+      state.yaw,
+      T.MathUtils.clamp(state.steer * 0.042, -0.06, 0.06)
+    );
+
+    if (pedalPivot) {
+      state.pedalPhase += dt * (1.2 + Math.abs(state.speed) * 2.2);
+      if (Math.abs(state.speed) > 0.15) {
+        pedalPivot.rotation.x = state.pedalPhase;
+      }
+    }
+
+    // Soft wake ripples behind boat while cruising
+    if (pond && Math.abs(state.speed) > 0.55) {
+      state.wakeTimer += dt;
+      if (state.wakeTimer >= 0.28) {
+        state.wakeTimer = 0;
+        const backX = state.x - Math.sin(state.yaw) * 1.4;
+        const backZ = state.z - Math.cos(state.yaw) * 1.4;
+        if (lakeSignedDistance(backX, backZ) < -0.2) {
+          pond.spawnRipple(backX, backZ);
+        }
+      }
+    }
+
+    // Animate & detect pass-through for all 8 Floating Lotus Lanterns
+    for (let i = 0; i < lanterns.length; i++) {
+      const l = lanterns[i];
+      if (l.cooldown > 0) l.cooldown = Math.max(0, l.cooldown - dt);
+      if (l.pulse > 0) l.pulse = Math.max(0, l.pulse - dt * 1.8);
+
+      const bobL = Math.sin(t * 1.7 + i * 0.9) * 0.024;
+      l.group.position.y = WATER_LEVEL + 0.025 + bobL;
+      l.group.rotation.y = t * 0.22 + i;
+
+      if (state.localSeat !== -1 && l.cooldown <= 0) {
+        const dist = Math.hypot(state.x - l.x, state.z - l.z);
+        if (dist <= 2.35) {
+          l.cooldown = 18.0;
+          l.pulse = 1.0;
+          onLanternLit?.(l);
+        }
+      }
+
+      const readyFactor = l.cooldown <= 0 ? 1.0 : 0.35;
+      l.coreMat.emissiveIntensity = (1.35 * readyFactor) + l.pulse * 2.2;
+      const sc = 1.0 + Math.sin(t * 2.6 + i) * 0.08 + l.pulse * 0.35;
+      l.halo.scale.set(sc, sc, sc);
+      l.haloMat.opacity = (0.36 * readyFactor) + l.pulse * 0.45;
+    }
+  }
+
+  function getPrompt(px, pz) {
+    if (state.localSeat !== -1) {
+      const nearPier = Math.hypot(state.x - SWAN_LAKE.pierX1, state.z - SWAN_LAKE.pierZ) <= 5.4;
+      const nearIsland =
+        Math.hypot(state.x - SWAN_LAKE.islandX, state.z - SWAN_LAKE.islandZ) <= SWAN_LAKE.islandR + 4.0;
+      if (nearPier) return 'Press [F] to dock at Pier · [WASD] steer · [Tab] swap seat';
+      if (nearIsland) return 'Press [F] to step onto Moon Island · [WASD] steer · [Tab] swap seat';
+      return state.localSeat === 0
+        ? 'Cruising Moonlight Lake · [WASD] steer · [F] return to Pier · [Tab] swap seat'
+        : 'Relaxing in Swan Boat · [F] return to Pier · [Tab] swap seat';
+    }
+    if (canLocalBoard(px, pz)) {
+      return 'Press [E] to board 2-Seater Swan Boat';
+    }
+    return '';
+  }
+
+  return {
+    state,
+    boatRoot,
+    lanterns,
+    canLocalBoard,
+    boardLocal,
+    leaveLocal,
+    swapSeat,
+    summonToDock,
+    applyRemoteState,
+    setPartnerSeat(seatIdx) {
+      state.partnerSeat = typeof seatIdx === 'number' ? seatIdx : -1;
+    },
+    isLocalAboard() {
+      return state.localSeat !== -1;
+    },
+    getLocalSeat() {
+      return state.localSeat;
+    },
+    getPartnerSeat() {
+      return state.partnerSeat;
+    },
+    getSeatWorldTransform,
+    getPrompt,
+    update
+  };
+}

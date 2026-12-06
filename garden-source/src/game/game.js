@@ -13,6 +13,7 @@ import { createHud } from './hud.js';
 import { createFx } from './fx.js';
 import { createRemotePlayer } from './remote.js';
 import { createHangout } from './hangout.js';
+import { createSwanBoat } from './swanBoat.js';
 
 export function createGame(ctx) {
   const { scene, camera, player, keys } = ctx;
@@ -220,6 +221,7 @@ export function createGame(ctx) {
     },
     onPeerLeave: (id) => {
       if (id !== partnerId) return;
+      swanBoat.setPartnerSeat(-1);
       const who = remote?.name || 'Your friend';
       remote?.dispose();
       remote = null;
@@ -235,6 +237,7 @@ export function createGame(ctx) {
     },
     onShared: (key, v) => {
       if (key === 'sprites' && isGuest()) combat.applySnapshot(v || []);
+      if (key === 'swanBoat') swanBoat.applyRemoteState(v);
     },
     onEvent: (type, p, from) => handleEvent(type, p || {}, from)
   });
@@ -261,6 +264,45 @@ export function createGame(ctx) {
     chime: ctx.chime,
     onRefreshHud: () => refreshHud()
   });
+
+  const swanBoat = createSwanBoat({
+    scene,
+    lib: ctx.lib,
+    net,
+    onLanternLit: (lantern) => {
+      ctx.chime([783.99, 987.77]);
+      progress.addXp(10);
+      fx.ring(lantern.x, lantern.group.position.y + 0.12, lantern.z, 1.35, {
+        colors: ['#ffd670', '#ff9ec9'],
+        count: 42
+      });
+      ctx.toast('🪷 Lotus Lantern lit · +10 Bloom', 2600);
+    },
+    toast: ctx.toast,
+    chime: ctx.chime
+  });
+
+  function tryBoardOrLeaveBoat() {
+    if (swanBoat.isLocalAboard()) {
+      const spot = swanBoat.leaveLocal();
+      if (spot) {
+        player.position.set(spot.x, spot.y, spot.z);
+        ctx.getAvatarApi?.()?.setEmote?.('stop');
+      }
+      refreshHud();
+      return true;
+    }
+    if (swanBoat.canLocalBoard(player.position.x, player.position.z)) {
+      const ok = swanBoat.boardLocal(player.position.x, player.position.z);
+      if (ok) {
+        ctx.clearSeated?.();
+        ctx.getAvatarApi?.()?.setEmote?.('sit');
+        refreshHud();
+      }
+      return ok;
+    }
+    return false;
+  }
 
   function sendHello() {
     net.sendEvent('hello', {
@@ -341,6 +383,13 @@ export function createGame(ctx) {
       case 'finale':
         triggerFinale(false);
         break;
+      case 'boatBoard':
+        swanBoat.setPartnerSeat(p.seat);
+        break;
+      case 'boatLeave':
+        swanBoat.setPartnerSeat(-1);
+        if (typeof p.x === 'number') swanBoat.applyRemoteState(p);
+        break;
       default:
         break;
     }
@@ -389,6 +438,8 @@ export function createGame(ctx) {
     onStartStarfall: () => hangout.startStarfall(),
     onStartRace: () => hangout.startParkourRace(true),
     onStartTrial: () => hangout.startGuardianTrial(true),
+    onGoSwanLake: () => ctx.goToSwanPier?.(),
+    onBoardOrLeaveSwanBoat: () => tryBoardOrLeaveBoat(),
     onToggleSpirit: () => ctx.toggleSpiritFollow?.(),
     onEmote: (id) => hangout.triggerEmote(id, true),
     onCreate: async () => {
@@ -461,7 +512,8 @@ export function createGame(ctx) {
       room,
       counts: collect.counts(),
       chatHistory: hangout.chatHistory,
-      spiritFollowing: ctx.isSpiritFollowing?.() || false
+      spiritFollowing: ctx.isSpiritFollowing?.() || false,
+      inSwanBoat: swanBoat.isLocalAboard()
     });
   }
 
@@ -488,14 +540,17 @@ export function createGame(ctx) {
   let hudTimer = 0;
 
   return {
-    debug: { coop, combat, collect, hangout, patches, updraftSites, isGuest },
+    debug: { coop, combat, collect, hangout, swanBoat, patches, updraftSites, isGuest },
     abilities,
     combat,
     hangout,
+    swanBoat,
     progress,
     hud,
     net,
     refreshHud,
+    isInSwanBoat: () => swanBoat.isLocalAboard(),
+    boardOrLeaveSwanBoat: tryBoardOrLeaveBoat,
     get role() {
       return role;
     },
@@ -507,7 +562,19 @@ export function createGame(ctx) {
     },
     onKeyDown(e) {
       if (hangout.onKeyDown(e)) return true;
+      if (swanBoat.isLocalAboard()) {
+        if (e.code === 'KeyF' && !e.repeat) {
+          tryBoardOrLeaveBoat();
+          return true;
+        }
+        if (e.code === 'Tab' && !e.repeat) {
+          e.preventDefault();
+          swanBoat.swapSeat();
+          return true;
+        }
+      }
       if (e.code === 'Space') {
+        if (swanBoat.isLocalAboard()) return true;
         abilities.requestJump();
         return true;
       }
@@ -530,6 +597,7 @@ export function createGame(ctx) {
       return castLocal('basic');
     },
     interact() {
+      if (tryBoardOrLeaveBoat()) return true;
       if (coop.tryInteract(player.position.x, player.position.z, net.myId || 'me', performance.now() / 1000)) {
         return true;
       }
@@ -540,6 +608,8 @@ export function createGame(ctx) {
       return false;
     },
     interactPrompt() {
+      const boatPrompt = swanBoat.getPrompt(player.position.x, player.position.z);
+      if (boatPrompt) return boatPrompt;
       if (coop.nearLantern(player.position.x, player.position.z)) return 'Light the paired lantern';
       if (hangout.nearTeaHouse(player.position.x, player.position.z)) return '🍵 Draw a Tea & Talk card';
       return null;
@@ -570,13 +640,40 @@ export function createGame(ctx) {
     updateVertical(dt, t, groundY) {
       return abilities.update(dt, t, groundY);
     },
-    update(dt, t, localSpeed) {
+    update(dt, t, localSpeed, stickInput) {
       fx.update(dt);
       combat.update(dt, t);
       coop.update(dt, t);
       collect.update(dt, t, player.position.x, player.position.y, player.position.z);
       remote?.update(dt, t);
       hangout.update(dt, t);
+
+      let boatInput = null;
+      if (swanBoat.isLocalAboard() && !hud.adventureOpen && !hangout.chatOpen) {
+        const keyFwd = Number(keys.has('KeyW') || keys.has('ArrowUp')) - Number(keys.has('KeyS') || keys.has('ArrowDown'));
+        const keyTurn = Number(keys.has('KeyA') || keys.has('ArrowLeft')) - Number(keys.has('KeyD') || keys.has('ArrowRight'));
+        boatInput = {
+          throttle: Math.max(-1, Math.min(1, keyFwd - (stickInput?.y || 0))),
+          steer: Math.max(-1, Math.min(1, keyTurn - (stickInput?.x || 0))),
+          boost: keys.has('ShiftLeft') || keys.has('ShiftRight')
+        };
+      }
+      swanBoat.update(dt, t, boatInput, ctx.pond);
+
+      if (swanBoat.isLocalAboard()) {
+        const ls = swanBoat.getSeatWorldTransform(swanBoat.getLocalSeat());
+        player.position.set(ls.x, ls.y, ls.z);
+        player.rotation.y = ls.yaw;
+        if (ctx.getAvatarApi?.()?.activeEmote !== 'sit') {
+          ctx.getAvatarApi?.()?.setEmote?.('sit');
+        }
+      }
+      if (remote && swanBoat.getPartnerSeat() >= 0) {
+        const ps = swanBoat.getSeatWorldTransform(swanBoat.getPartnerSeat());
+        remote.position.set(ps.x, ps.y, ps.z);
+        remote.avatar.player.rotation.y = ps.yaw;
+        remote.setEmote?.('sit');
+      }
       if (net.connected) {
         net.sendState([
           +player.position.x.toFixed(2),

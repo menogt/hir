@@ -3,12 +3,15 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createRng, batchStaticGroup } from './materials.js';
 import {
   WATER_LEVEL,
+  SWAN_LAKE,
   PATH_CURVES,
   PATH_HALF_WIDTH,
   FOREGROUND_STEPPING_STONES,
   HERO_SITES,
   KEEP_OUT_ZONES,
   pondSignedDistance,
+  lakeSignedDistance,
+  waterSignedDistance,
   pathCorridorSignedDistance,
   getGroundHeight,
   getWalkableHeight,
@@ -437,8 +440,8 @@ export function buildTerrainAndFoliage(scene, lib) {
   const { materials } = lib;
   const dummy = new T.Object3D();
 
-  // 1. Sculpted mossy Korean spring terrain mesh (single draw call)
-  const gGeo = new T.PlaneGeometry(86, 86, 132, 132);
+  // 1. Sculpted mossy Korean spring terrain mesh (single draw call covering main garden + Moonlight Swan Lake)
+  const gGeo = new T.PlaneGeometry(132, 102, 168, 136);
   gGeo.rotateX(-Math.PI / 2);
   const pos = gGeo.attributes.position;
   const col = new Float32Array(pos.count * 3);
@@ -450,13 +453,14 @@ export function buildTerrainAndFoliage(scene, lib) {
   const tmp = new T.Color();
 
   for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
+    const x = pos.getX(i) + 14.0;
     const z = pos.getZ(i) - 2.0;
+    pos.setX(i, x);
     pos.setZ(i, z);
     const y = getGroundHeight(x, z);
     pos.setY(i, y);
 
-    const dPond = pondSignedDistance(x, z);
+    const dPond = waterSignedDistance(x, z);
     const dPath = pathCorridorSignedDistance(x, z);
     const n = (Math.sin(x * 0.35 + z * 0.28) * 0.5 + 0.5) * 0.55 + (Math.cos(x * 0.7 - z * 0.55) * 0.5 + 0.5) * 0.45;
     tmp.lerpColors(cBank, cMossLight, n);
@@ -523,9 +527,10 @@ export function buildTerrainAndFoliage(scene, lib) {
     0.04
   );
   const northRibbon = buildPathRibbonGeometry(PATH_CURVES.northSpur, 14, 1.15, 0.036);
+  const pierRibbon = buildPathRibbonGeometry(PATH_CURVES.pierSpur, 22, 1.16, 0.036);
 
-  const gravelGeo = mergeGeometries([leftRibbon, rightRibbon, westApproach, eastApproach, northRibbon], false);
-  [leftRibbon, rightRibbon, westApproach, eastApproach, northRibbon].forEach((g) => g.dispose());
+  const gravelGeo = mergeGeometries([leftRibbon, rightRibbon, westApproach, eastApproach, northRibbon, pierRibbon], false);
+  [leftRibbon, rightRibbon, westApproach, eastApproach, northRibbon, pierRibbon].forEach((g) => g.dispose());
   const gravelMat = materials.gravelMat || materials.stoneMat;
   const gravelMesh = new T.Mesh(gravelGeo, gravelMat);
   gravelMesh.receiveShadow = true;
@@ -644,6 +649,69 @@ export function buildTerrainAndFoliage(scene, lib) {
       });
     }
   }
+  // Trace outer shoreline boulders around Moonlight Swan Lake + Moon Island
+  for (let i = 0; i < 48; i++) {
+    const theta = (i / 48) * Math.PI * 2 + (rng() - 0.5) * 0.06;
+    let r = 8.0;
+    for (let step = 0; step < 50; step++) {
+      const d = lakeSignedDistance(
+        SWAN_LAKE.cx + Math.cos(theta) * r,
+        SWAN_LAKE.cz + Math.sin(theta) * r
+      );
+      if (Math.abs(d) < 0.05) break;
+      r = Math.max(6.0, r - d * 0.75);
+    }
+    const offset = 0.28 + rng() * 0.9;
+    const bx = SWAN_LAKE.cx + Math.cos(theta) * (r + offset);
+    const bz = SWAN_LAKE.cz + Math.sin(theta) * (r + offset);
+    const rad = 0.45 + rng() * 0.36;
+    if (
+      registerPlacement(bx, bz, rad, 'boulder', {
+        allowBankEdge: true,
+        minPondMargin: 0.08,
+        minPathMargin: 0.3
+      })
+    ) {
+      const by = getGroundHeight(bx, bz);
+      boulderData.push({
+        x: bx,
+        y: by + rad * 0.18,
+        z: bz,
+        rx: (rng() - 0.5) * 0.25,
+        ry: rng() * Math.PI * 2,
+        rz: (rng() - 0.5) * 0.25,
+        sx: rad * (0.95 + rng() * 0.35),
+        sy: rad * (0.55 + rng() * 0.35),
+        sz: rad * (0.9 + rng() * 0.35)
+      });
+    }
+  }
+  for (let i = 0; i < 6; i++) {
+    const theta = (i / 6) * Math.PI * 2 + 0.35;
+    const bx = SWAN_LAKE.islandX + Math.cos(theta) * 2.55;
+    const bz = SWAN_LAKE.islandZ + Math.sin(theta) * 2.45;
+    const rad = 0.38 + rng() * 0.2;
+    if (
+      registerPlacement(bx, bz, rad, 'boulder', {
+        allowBankEdge: true,
+        minPondMargin: 0.06,
+        ignoreKeepOutKinds: ['island']
+      })
+    ) {
+      const by = getGroundHeight(bx, bz);
+      boulderData.push({
+        x: bx,
+        y: by + rad * 0.16,
+        z: bz,
+        rx: (rng() - 0.5) * 0.2,
+        ry: rng() * Math.PI * 2,
+        rz: (rng() - 0.5) * 0.2,
+        sx: rad * 1.05,
+        sy: rad * 0.55,
+        sz: rad * 0.95
+      });
+    }
+  }
   // A few natural accent garden rocks along outer lawn clearings
   for (let i = 0; i < 40; i++) {
     const bx = (rng() - 0.5) * 38;
@@ -733,9 +801,9 @@ export function buildTerrainAndFoliage(scene, lib) {
   });
 
   // Additional outer garden rounded cushions passing strict canPlace()
-  for (let i = 0; i < 85; i++) {
-    const sx = (rng() - 0.5) * 40;
-    const sz = -22 + rng() * 38;
+  for (let i = 0; i < 95; i++) {
+    const sx = -22 + rng() * 76;
+    const sz = -23 + rng() * 41;
     const srad = 0.78 + rng() * 0.42;
     if (registerPlacement(sx, sz, srad, 'shrub')) {
       shrubData.push({
@@ -745,6 +813,29 @@ export function buildTerrainAndFoliage(scene, lib) {
         sx: srad * (1.05 + rng() * 0.25),
         sy: srad * (0.64 + rng() * 0.24),
         sz: srad * (0.98 + rng() * 0.25),
+        rot: rng() * Math.PI * 2
+      });
+    }
+  }
+  for (let i = 0; i < 4; i++) {
+    const theta = (i / 4) * Math.PI * 2 + 0.8;
+    const sx = SWAN_LAKE.islandX + Math.cos(theta) * 1.75;
+    const sz = SWAN_LAKE.islandZ + Math.sin(theta) * 1.75;
+    const srad = 0.62 + rng() * 0.18;
+    if (
+      registerPlacement(sx, sz, srad, 'shrub', {
+        allowBankEdge: true,
+        minPondMargin: 0.12,
+        ignoreKeepOutKinds: ['island']
+      })
+    ) {
+      shrubData.push({
+        x: sx,
+        y: getGroundHeight(sx, sz) - 0.04,
+        z: sz,
+        sx: srad * 1.15,
+        sy: srad * 0.68,
+        sz: srad * 1.05,
         rot: rng() * Math.PI * 2
       });
     }
