@@ -279,17 +279,20 @@ dynamicSkipList.forEach((o) => {
 setEntryProgress(68, 'Lighting lanterns & garden pond…');
 
 const avatarApi = buildPlayerOrb(scene, lib);
+let currentAvatar = avatarApi;
 const { player, body, wings, aura, starRing } = avatarApi;
 let { updateAvatar, applyWardrobe, getWardrobe } = avatarApi;
 let localRole = 'girl';
 let avatarParts = [...player.children]; // the skinned mesh(es) that belong to the current character
 let game = null;
+let spiritFollowing = false;
 
 /** Swap the local character (girl ⇄ boy) in place, keeping the same player group & everything attached to it. */
 function setLocalRole(role) {
   if (role === localRole) return;
   localRole = role;
   const next = (role === 'boy' ? buildDetailedBoyAvatar : buildDetailedGirlAvatar)(scene);
+  currentAvatar = next;
   avatarParts.forEach((c) => player.remove(c));
   avatarParts = [...next.player.children];
   avatarParts.forEach((c) => {
@@ -2004,8 +2007,26 @@ $('saveMoodBtn')?.addEventListener('click', () => {
 
 renderTodayDrawer();
 
+function toggleSpiritFollow() {
+  spiritFollowing = !spiritFollowing;
+  ghostShyTimer = 1.6;
+  triggerDiscoveryBurst(ghost.position.x, ghost.position.y + 0.2, ghost.position.z);
+  chime(spiritFollowing ? [523.25, 659.25, 783.99] : [523.25, 392.0]);
+  showStatusToast(
+    spiritFollowing
+      ? '👻 The little spirit floats along beside you! (Press H or E near it to rest)'
+      : '👻 The little spirit drifts back to its quiet spot',
+    3400
+  );
+  game?.refreshHud?.();
+}
+
 function interact() {
   if (!$('message').hidden || $('note').open) return;
+  if (nearLivingAction === 'spirit') {
+    toggleSpiritFollow();
+    return;
+  }
   if (game?.interact()) return;
   if (nearLivingAction === 'envelope') {
     collectDailyEnvelopeNow();
@@ -2082,7 +2103,8 @@ $('openLightbox').onclick = () => {
 };
 $('closeLightbox').onclick = () => $('lightbox').close();
 
-$('begin').onclick = () => {
+function enterGardenNow() {
+  if (started) return;
   started = true;
   visitCount += 1;
   try {
@@ -2091,12 +2113,25 @@ $('begin').onclick = () => {
     // ignore storage issues
   }
   document.body.classList.add('playing');
-  $('entry').classList.add('leaving');
-  setTimeout(() => ($('entry').hidden = true), 950);
+  if ($('entry')) {
+    $('entry').classList.add('leaving');
+    setTimeout(() => ($('entry').hidden = true), 480);
+  }
+  setTimeout(() => game?.openTogetherIfInvited(), 650);
+}
+
+$('begin').onclick = () => {
+  enterGardenNow();
   if (sound) ensureAudio();
   chime([392, 523.25, 659.25]);
-  setTimeout(() => game?.openTogetherIfInvited(), 1000);
 };
+
+// Unlock Web Audio cleanly on first click or keypress since we enter the 3D garden immediately
+function unlockAudioOnFirstGesture() {
+  if (sound && started) ensureAudio();
+}
+addEventListener('pointerdown', unlockAudioOnFirstGesture, { once: true, passive: true });
+addEventListener('keydown', unlockAudioOnFirstGesture, { once: true, passive: true });
 
 $('sound').onclick = () => {
   sound = !sound;
@@ -2186,7 +2221,11 @@ let last = performance.now();
 
 addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
-    if (e.code === 'Escape') closeTodayDrawer();
+    if (e.code === 'Escape') {
+      closeTodayDrawer();
+      game?.hangout?.closeChat?.();
+      e.target.blur?.();
+    }
     return;
   }
   if (e.target.tagName === 'BUTTON' && [' ', 'Enter'].includes(e.key)) return;
@@ -2670,9 +2709,11 @@ function frame(now) {
 
   const dEnv = Math.hypot(dailyEnvelope.x - player.position.x, dailyEnvelope.z - player.position.z);
   const dVis = Math.hypot(dailyVisitor.x - player.position.x, dailyVisitor.z - player.position.z);
+  const dGhostNow = Math.hypot(ghost.position.x - player.position.x, ghost.position.z - player.position.z);
   const dPondKoi = pondSignedDistance(player.position.x, player.position.z);
   if (dEnv < 2.25 && !dailyEnvelope.collected) nearLivingAction = 'envelope';
   else if (dVis < 2.15) nearLivingAction = 'visitor';
+  else if (dGhostNow < 2.75 && (spiritFollowing || foundDiscoveries.has('discovery-03'))) nearLivingAction = 'spirit';
   else if (nearest < 0 && dPondKoi < 2.1) nearLivingAction = 'koi';
   else if (nearest < 0 && dEnv < 2.25) nearLivingAction = 'envelope';
 
@@ -2686,6 +2727,9 @@ function frame(now) {
   } else if (nearLivingAction === 'visitor') {
     $('interact').textContent = `Say hi to ${dailyVisitor.visitor.name}${mobile ? '' : ' · E'}`;
     $('place').textContent = dailyVisitor.visitor.name.toUpperCase();
+  } else if (nearLivingAction === 'spirit') {
+    $('interact').textContent = `${spiritFollowing ? 'Let the little spirit rest' : 'Call the little spirit'}${mobile ? '' : ' · E'}`;
+    $('place').textContent = 'LITTLE GARDEN SPIRIT';
   } else if (nearest >= 0) {
     const node = allInteractiveNodes[nearest];
     $('interact').textContent = `${node.interactLabel}${mobile ? '' : ' · E'}`;
@@ -2778,8 +2822,8 @@ function frame(now) {
     body.position.y = 0.56 + (reduced ? 0 : Math.sin(t * 3.0) * 0.055);
   }
 
-  // Shy Spirit animation + Companion Follow Mode once discovered!
-  if (foundDiscoveries.has('discovery-03') && started) {
+  // Shy Spirit animation — stays peacefully at its home spot unless called by the player!
+  if (spiritFollowing && started) {
     const followX = player.position.x + Math.cos(yaw) * 1.25 + Math.sin(yaw) * 1.15;
     const followZ = player.position.z - Math.sin(yaw) * 1.25 + Math.cos(yaw) * 1.15;
     ghost.position.x = T.MathUtils.lerp(ghost.position.x, followX, 1 - Math.exp(-dt * 1.9));
@@ -2789,7 +2833,11 @@ function frame(now) {
     if (spiritShadow) spiritShadow.position.set(ghost.position.x, gTerrain + 0.02, ghost.position.z);
     ghost.rotation.y = Math.atan2(player.position.x - ghost.position.x, player.position.z - ghost.position.z);
   } else {
-    ghost.position.y = ghostBaseY + 0.78 + (reduced ? 0 : Math.sin(t * 2.0) * 0.11);
+    ghost.position.x = T.MathUtils.lerp(ghost.position.x, HERO_SITES.shySpirit.x, 1 - Math.exp(-dt * 1.8));
+    ghost.position.z = T.MathUtils.lerp(ghost.position.z, HERO_SITES.shySpirit.z, 1 - Math.exp(-dt * 1.8));
+    const gHomeY = getTerrainHeight(ghost.position.x, ghost.position.z);
+    ghost.position.y = gHomeY + 0.78 + (reduced ? 0 : Math.sin(t * 2.0) * 0.11);
+    if (spiritShadow) spiritShadow.position.set(ghost.position.x, gHomeY + 0.02, ghost.position.z);
     ghost.rotation.y = Math.sin(t * 0.6) * 0.28;
   }
   const distToGhost = Math.hypot(player.position.x - ghost.position.x, player.position.z - ghost.position.z);
@@ -3115,6 +3163,9 @@ game = createGame({
   findFree: findFreeSpot,
   heroSites: HERO_SITES,
   getYaw: () => yaw,
+  getAvatarApi: () => currentAvatar,
+  toggleSpiritFollow,
+  isSpiritFollowing: () => spiritFollowing,
   avatarFactories: { girl: buildDetailedGirlAvatar, boy: buildDetailedBoyAvatar },
   setLocalRole,
   getWardrobe: () => (getWardrobe ? getWardrobe() : null),
@@ -3141,6 +3192,7 @@ let shadersWarm = false;
 function markGardenReady() {
   setEntryProgress(100, 'Garden ready');
   $('entryLoader')?.classList.add('ready');
+  enterGardenNow();
 }
 async function prewarmShaders() {
   const revealed = [];

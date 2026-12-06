@@ -7,6 +7,7 @@ import {
   applyCharacterSurfaceShader,
   buildCharacterFaceTexture
 } from './characterGirl.js';
+import { buildKoreanPrinceAvatar } from './hanbokGirlAvatar.js';
 
 /**
  * Player-two companion: an original cozy winter-garden boy in a padded duffle jacket with a
@@ -15,9 +16,10 @@ import {
  */
 export const BOY_WARDROBE_OUTFITS = [
   {
-    id: 'navy-duffle',
-    name: 'Navy Duffle',
-    swatch: '#34466f',
+    id: 'royal-prince',
+    name: 'Royal Sapphire Gonryongpo',
+    swatch: '#3a4f9a',
+    robeTint: null,
     coatTop: '#45598a',
     coatBot: '#2f3e64',
     coatShadow: '#26324f',
@@ -25,19 +27,20 @@ export const BOY_WARDROBE_OUTFITS = [
     furBot: '#d8cbb4',
     scarfTop: '#e9b85c',
     scarfBot: '#c9923c',
-    trouserTop: '#6a5646',
-    trouserBot: '#4c3d32',
-    bootTop: '#6b4330',
-    bootBot: '#432819',
+    trouserTop: '#323244',
+    trouserBot: '#242434',
+    bootTop: '#3e3552',
+    bootBot: '#2a2238',
     toggle: '#e2cfa8'
   },
   {
-    id: 'forest-puffer',
-    name: 'Forest Puffer',
-    swatch: '#4f7a5a',
-    coatTop: '#5d8b66',
-    coatBot: '#3f6449',
-    coatShadow: '#33523c',
+    id: 'crimson-king',
+    name: 'Imperial Crimson Robe',
+    swatch: '#b83c48',
+    robeTint: '#b83c48',
+    coatTop: '#b83c48',
+    coatBot: '#8c2834',
+    coatShadow: '#681c26',
     furTop: '#f6f1e6',
     furBot: '#ddd3c1',
     scarfTop: '#f3ece0',
@@ -49,12 +52,13 @@ export const BOY_WARDROBE_OUTFITS = [
     toggle: '#e8d7b3'
   },
   {
-    id: 'oat-cream',
-    name: 'Oatmeal Coat',
-    swatch: '#e0d2b8',
-    coatTop: '#ece0c9',
-    coatBot: '#cdbb9b',
-    coatShadow: '#b5a283',
+    id: 'jade-scholar',
+    name: 'Emerald Jade Robe',
+    swatch: '#3e8c78',
+    robeTint: '#3e8c78',
+    coatTop: '#3e8c78',
+    coatBot: '#2b6858',
+    coatShadow: '#1f4e42',
     furTop: '#fffaf1',
     furBot: '#e6dccb',
     scarfTop: '#a9c3e0',
@@ -66,9 +70,10 @@ export const BOY_WARDROBE_OUTFITS = [
     toggle: '#8a6448'
   },
   {
-    id: 'plum-parka',
-    name: 'Plum Parka',
-    swatch: '#6c4f78',
+    id: 'midnight-violet',
+    name: 'Starlight Indigo Robe',
+    swatch: '#6352ad',
+    robeTint: '#6352ad',
     coatTop: '#7d5d8a',
     coatBot: '#594063',
     coatShadow: '#4a3453',
@@ -84,7 +89,7 @@ export const BOY_WARDROBE_OUTFITS = [
   }
 ];
 
-const BOY_WARDROBE_KEY = 'hir_garden_wardrobe_boy_v1';
+const BOY_WARDROBE_KEY = 'hir_garden_wardrobe_prince_v1';
 
 export function loadSavedBoyWardrobe() {
   try {
@@ -95,6 +100,10 @@ export function loadSavedBoyWardrobe() {
 }
 
 export function buildDetailedBoyAvatar(scene) {
+  return buildKoreanPrinceAvatar(scene, BOY_WARDROBE_OUTFITS, loadSavedBoyWardrobe);
+}
+
+function buildProceduralBoyAvatarLegacy(scene) {
   const player = new T.Group();
   scene.add(player);
 

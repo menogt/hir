@@ -3,26 +3,30 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { WARDROBE_OUTFITS, WARDROBE_HEADBANDS, loadSavedWardrobe } from './characterGirl.js';
 
-const MODEL_URL = './assets/models/hanbok_girl.glb';
+const GIRL_MODEL_URL = './assets/models/hanbok_girl.glb';
+const PRINCE_MODEL_URL = './assets/models/korean_prince.glb';
 
-let cachedGltfPromise = null;
-function loadHanbokGltf() {
-  if (!cachedGltfPromise) {
-    const loader = new GLTFLoader();
-    cachedGltfPromise = loader.loadAsync(MODEL_URL).catch((err) => {
-      cachedGltfPromise = null;
+const gltfCache = new Map();
+function loadCachedGltf(url) {
+  if (!gltfCache.has(url)) {
+    const p = new GLTFLoader().loadAsync(url).catch((err) => {
+      gltfCache.delete(url);
       throw err;
     });
+    gltfCache.set(url, p);
   }
-  return cachedGltfPromise;
+  return gltfCache.get(url);
 }
 
+// Pre-allocated scratch vector for world hand position queries (zero per-frame GC!)
+const _handWorldTmp = new T.Vector3();
+
 /**
- * Enhances the painted Hanbok material with soft anime rim lighting and an optional
- * skirt-only hue tint so the player's Wardrobe switcher works seamlessly while keeping
- * her face, hair, white jeogori, red goreum ribbon, and white skirt blossoms 100% pure!
+ * Enhances painted Hanbok / Royal Gonryongpo PBR material with soft anime rim light
+ * and optional blue-fabric-only hue recoloring for live Wardrobe switching (keeps
+ * porcelain skin, eyes, gold dragon emblems, white blossoms, red ribbons, and dark hair untouched!).
  */
-function enhanceHanbokMaterial(origMat) {
+function enhanceRiggedMaterial(origMat, cacheKey) {
   const mat = origMat.clone();
   if (mat.map) {
     mat.map.colorSpace = T.SRGBColorSpace;
@@ -30,40 +34,37 @@ function enhanceHanbokMaterial(origMat) {
     mat.map.needsUpdate = true;
   }
   mat.roughness = 0.78;
-  mat.metalness = 0.02;
-  // Soft self-lit warmth keeps her pastel face & Hanbok luminous in both sunlit day and lantern twilight
+  mat.metalness = 0.03;
   mat.emissiveMap = mat.map || null;
   mat.emissive = new T.Color('#ffffff');
-  mat.emissiveIntensity = 0.16;
+  mat.emissiveIntensity = 0.15;
 
   const uniforms = {
-    uSkirtTint: { value: new T.Color('#6c96cf') },
-    uSkirtMix: { value: 0.0 }
+    uFabricTint: { value: new T.Color('#6c96cf') },
+    uFabricMix: { value: 0.0 }
   };
 
-  mat.customProgramCacheKey = () => 'hanbok-girl-pbr-v1';
+  mat.customProgramCacheKey = () => cacheKey;
   mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uSkirtTint = uniforms.uSkirtTint;
-    shader.uniforms.uSkirtMix = uniforms.uSkirtMix;
+    shader.uniforms.uFabricTint = uniforms.uFabricTint;
+    shader.uniforms.uFabricMix = uniforms.uFabricMix;
 
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
-        uniform vec3 uSkirtTint;
-        uniform float uSkirtMix;`
+        uniform vec3 uFabricTint;
+        uniform float uFabricMix;`
       )
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
-        if (uSkirtMix > 0.01) {
-          // Detect the periwinkle-blue chima pixels (blue clearly higher than red, low-to-mid luminance)
-          // while leaving white blossoms, porcelain face, white jeogori, dark hair, and red ribbon untouched!
+        if (uFabricMix > 0.01) {
           float blueDom = diffuseColor.b - max(diffuseColor.r, diffuseColor.g * 0.92);
           float luma = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
-          float skirtMask = smoothstep(0.055, 0.145, blueDom) * (1.0 - smoothstep(0.68, 0.85, luma));
-          vec3 recolored = uSkirtTint * clamp(luma * 1.48, 0.22, 1.15);
-          diffuseColor.rgb = mix(diffuseColor.rgb, recolored, skirtMask * uSkirtMix);
+          float fabricMask = smoothstep(0.055, 0.145, blueDom) * (1.0 - smoothstep(0.68, 0.85, luma));
+          vec3 recolored = uFabricTint * clamp(luma * 1.52, 0.20, 1.18);
+          diffuseColor.rgb = mix(diffuseColor.rgb, recolored, fabricMask * uFabricMix);
         }`
       )
       .replace(
@@ -73,7 +74,7 @@ function enhanceHanbokMaterial(origMat) {
           vec3 vd = normalize(vViewPosition);
           float facing = clamp(dot(normal, vd), 0.0, 1.0);
           float fres = pow(1.0 - facing, 2.8);
-          totalEmissiveRadiance += vec3(1.0, 0.90, 0.84) * fres * 0.16 * (0.45 + 0.55 * diffuseColor.rgb);
+          totalEmissiveRadiance += vec3(1.0, 0.90, 0.84) * fres * 0.15 * (0.45 + 0.55 * diffuseColor.rgb);
         }`
       );
   };
@@ -83,40 +84,52 @@ function enhanceHanbokMaterial(origMat) {
 }
 
 /**
- * Builds the custom painted & 17-bone rigged Korean Hanbok Girl avatar from hanbok_girl.glb.
- * Returns the exact same synchronous public API expected by main.js, landmarks.js, and remote.js:
- *   { player, body, wings, aura, starRing, updateAvatar, applyWardrobe, getWardrobe }
+ * Shared 17-bone Rigged Chibi Avatar Factory for both Hanbok Girl & Korean Prince.
+ * Supports smooth walking/running, breathing idle, sitting anywhere, and synced RPG emotes
+ * ('wave', 'cheer', 'dance', 'laugh', 'sparkler', 'sit') with zero per-frame allocations!
  */
-export function buildHanbokGirlAvatar(scene) {
+export function createRiggedCharacterAvatar(scene, {
+  modelUrl,
+  shaderKey,
+  armRelaxZ = 0.44,
+  sitDropY = 0.34,
+  outfits,
+  headbands = null,
+  storageKey,
+  loadWardrobeFn
+}) {
   const player = new T.Group();
   scene.add(player);
 
-  // Persistent child group so main.js's setLocalRole() and remote.js's layer setup always track it cleanly
   const avatarHolder = new T.Group();
-  avatarHolder.name = 'HanbokGirlHolder';
+  avatarHolder.name = 'RiggedAvatarHolder';
   player.add(avatarHolder);
 
-  let currentWardrobe = loadSavedWardrobe();
+  let currentWardrobe = loadWardrobeFn();
   let riggedRoot = null;
   let skinnedMesh = null;
-  let hanbokMat = null;
+  let charMat = null;
   let bones = {};
-  let rest = {};
+  let rest = { pelvisY: 0.76, lFootY: -0.30, rFootY: -0.30 };
+
+  // Emote & Sitting state
+  let activeEmote = null; // { id: 'wave'|'cheer'|'dance'|'laugh'|'sparkler'|'sit', timer: number, elapsed: number, persistent: boolean }
+  let sitBlend = 0;
 
   function applyTintToMaterial() {
-    if (!hanbokMat?.userData?.hanbokUniforms) return;
-    const outfit = WARDROBE_OUTFITS.find((o) => o.id === currentWardrobe.outfitId) || WARDROBE_OUTFITS[0];
-    const u = hanbokMat.userData.hanbokUniforms;
-    if (outfit.skirtTint) {
-      u.uSkirtTint.value.set(outfit.skirtTint);
-      u.uSkirtMix.value = 0.88;
+    if (!charMat?.userData?.hanbokUniforms) return;
+    const outfit = outfits.find((o) => o.id === currentWardrobe.outfitId) || outfits[0];
+    const u = charMat.userData.hanbokUniforms;
+    const tint = outfit.skirtTint || outfit.robeTint || null;
+    if (tint) {
+      u.uFabricTint.value.set(tint);
+      u.uFabricMix.value = 0.88;
     } else {
-      u.uSkirtMix.value = 0.0;
+      u.uFabricMix.value = 0.0;
     }
   }
 
-  // Load & mount the painted 17-bone rigged GLB asynchronously
-  loadHanbokGltf()
+  loadCachedGltf(modelUrl)
     .then((gltf) => {
       const clone = SkeletonUtils.clone(gltf.scene);
       riggedRoot = clone;
@@ -124,9 +137,7 @@ export function buildHanbokGirlAvatar(scene) {
       const boneMap = {};
       clone.traverse((obj) => {
         obj.layers.set(1);
-        if (obj.isBone) {
-          boneMap[obj.name] = obj;
-        }
+        if (obj.isBone) boneMap[obj.name] = obj;
         if (obj.isSkinnedMesh) {
           skinnedMesh = obj;
           if (obj.geometry) obj.geometry = obj.geometry.clone();
@@ -134,45 +145,75 @@ export function buildHanbokGirlAvatar(scene) {
           obj.receiveShadow = true;
           obj.frustumCulled = false;
           if (obj.material) {
-            hanbokMat = enhanceHanbokMaterial(obj.material);
-            obj.material = hanbokMat;
+            charMat = enhanceRiggedMaterial(obj.material, shaderKey);
+            obj.material = charMat;
           }
         }
       });
 
       bones = boneMap;
       rest = {
-        pelvisY: bones.Pelvis ? bones.Pelvis.position.y : 0.78,
-        lFootY: bones.LeftFoot ? bones.LeftFoot.position.y : -0.305,
-        rFootY: bones.RightFoot ? bones.RightFoot.position.y : -0.305
+        pelvisY: bones.Pelvis ? bones.Pelvis.position.y : 0.76,
+        lFootY: bones.LeftFoot ? bones.LeftFoot.position.y : -0.30,
+        rFootY: bones.RightFoot ? bones.RightFoot.position.y : -0.30
       };
 
       avatarHolder.add(clone);
       applyTintToMaterial();
-      // Apply initial relaxed idle pose immediately so there is never an A-pose flash
       updateAvatar(0.016, 0, 0, false);
     })
     .catch((err) => {
-      console.error('Failed to load hanbok_girl.glb:', err);
+      console.error(`Failed to load ${modelUrl}:`, err);
     });
 
-  // ============================================================================
-  // EXPRESSIVE 17-BONE ANIMATION CONTROLLER
-  // Drives arms, forearms, hands/wrists, thighs, feet/shoes, flowing chima skirt,
-  // spine, neck, head, and pelvis with fluid counter-phase walking & idle gestures!
-  // ============================================================================
   let walkPhase = 0;
   let smoothSpeed = 0;
 
-  // Bind pose is A-pose (~37 deg out). These relax angles lower her arms smoothly beside the Hanbok skirt.
-  const ARM_RELAX_Z = 0.44;
+  function setEmote(id, duration = 3.2) {
+    if (!id || id === 'stop') {
+      activeEmote = null;
+      return;
+    }
+    if (id === 'sit') {
+      // Toggle sitting if already sitting!
+      if (activeEmote?.id === 'sit') {
+        activeEmote = null;
+      } else {
+        activeEmote = { id: 'sit', timer: 999999, elapsed: 0, persistent: true };
+      }
+      return;
+    }
+    const persistent = id === 'sparkler';
+    activeEmote = { id, timer: persistent ? 12.0 : duration, elapsed: 0, persistent };
+  }
+
+  function getRightHandWorldPos(outVec = _handWorldTmp) {
+    if (bones.RightHand) {
+      bones.RightHand.updateWorldMatrix(true, false);
+      return outVec.setFromMatrixPosition(bones.RightHand.matrixWorld);
+    }
+    return outVec.set(player.position.x - 0.28, player.position.y + 0.95, player.position.z + 0.25);
+  }
 
   function updateAvatar(dt, time, speed, reducedMotion = false) {
     if (!riggedRoot || !bones.Pelvis) return;
 
+    // Moving cancels sitting or non-sparkler emotes smoothly
+    if (speed > 0.35 && activeEmote && activeEmote.id !== 'sparkler') {
+      activeEmote = null;
+    }
+    if (activeEmote) {
+      activeEmote.elapsed += dt;
+      activeEmote.timer -= dt;
+      if (activeEmote.timer <= 0) activeEmote = null;
+    }
+
+    const isSitting = activeEmote?.id === 'sit' && speed <= 0.35;
+    sitBlend = T.MathUtils.lerp(sitBlend, isSitting ? 1 : 0, 1 - Math.exp(-dt * 9));
+
     const targetNorm = T.MathUtils.clamp(speed / 3.2, 0, 1);
     smoothSpeed = T.MathUtils.lerp(smoothSpeed, targetNorm, 1 - Math.exp(-dt * 11));
-    const idleW = 1 - smoothSpeed;
+    const idleW = (1 - smoothSpeed) * (1 - sitBlend);
 
     const {
       Pelvis,
@@ -193,16 +234,21 @@ export function buildHanbokGirlAvatar(scene) {
       SkirtBack
     } = bones;
 
-    if (reducedMotion) {
+    // Reset avatarHolder spin (used by dance twirl)
+    if (activeEmote?.id !== 'dance') {
+      avatarHolder.rotation.y = T.MathUtils.lerp(avatarHolder.rotation.y, 0, 1 - Math.exp(-dt * 10));
+    }
+
+    if (reducedMotion && !activeEmote) {
       Pelvis.position.y = rest.pelvisY;
       Pelvis.rotation.set(0, 0, 0);
       Spine?.rotation.set(0, 0, 0);
       Neck?.rotation.set(0, 0, 0);
       Head?.rotation.set(0, 0, 0);
-      LeftUpperArm?.rotation.set(0, -0.06, -ARM_RELAX_Z);
+      LeftUpperArm?.rotation.set(0, -0.06, -armRelaxZ);
       LeftForearm?.rotation.set(0, -0.14, 0.06);
       LeftHand?.rotation.set(0, -0.06, 0.08);
-      RightUpperArm?.rotation.set(0, 0.06, ARM_RELAX_Z);
+      RightUpperArm?.rotation.set(0, 0.06, armRelaxZ);
       RightForearm?.rotation.set(0, 0.14, -0.06);
       RightHand?.rotation.set(0, 0.06, -0.08);
       LeftThigh?.rotation.set(0, 0, 0);
@@ -220,139 +266,191 @@ export function buildHanbokGirlAvatar(scene) {
       return;
     }
 
-    // Advance stride phase proportional to actual walking/running velocity
     walkPhase += dt * (2.4 + smoothSpeed * 8.4);
     const s = Math.sin(walkPhase);
     const c = Math.cos(walkPhase);
     const doubleStep = Math.abs(s);
-
-    // 1. PELVIS — lively double-step walk bounce, graceful hip sway & gentle breathing
     const breath = Math.sin(time * 2.15);
-    Pelvis.position.y = rest.pelvisY + doubleStep * 0.038 * smoothSpeed + breath * 0.008 * idleW;
+
+    // 1. BASE WALK + IDLE POSE
+    Pelvis.position.y =
+      rest.pelvisY -
+      sitBlend * sitDropY +
+      doubleStep * 0.038 * smoothSpeed +
+      breath * 0.008 * (1 - smoothSpeed);
     Pelvis.rotation.z = s * 0.048 * smoothSpeed + Math.sin(time * 1.1) * 0.012 * idleW;
     Pelvis.rotation.y = s * 0.085 * smoothSpeed;
+    Pelvis.rotation.x = -sitBlend * 0.08;
 
-    // 2. SPINE — forward walk lean, counter-twist against hips & soft breathing
     if (Spine) {
-      Spine.rotation.x = 0.075 * smoothSpeed + breath * 0.016 * idleW;
+      Spine.rotation.x = 0.075 * smoothSpeed + breath * 0.016 * (1 - smoothSpeed) + sitBlend * 0.06;
       Spine.rotation.y = -s * 0.105 * smoothSpeed;
       Spine.rotation.z = -s * 0.028 * smoothSpeed;
     }
-
-    // 3. NECK & HEAD — keeps gaze steady while walking + cute curious idle tilt & glance
     if (Neck) {
       Neck.rotation.x = -0.025 * smoothSpeed;
-      Neck.rotation.y = Math.sin(time * 0.65) * 0.06 * idleW;
+      Neck.rotation.y = Math.sin(time * 0.65) * 0.06 * (1 - smoothSpeed);
     }
     if (Head) {
-      Head.rotation.x = -0.045 * smoothSpeed + Math.sin(time * 1.45) * 0.028 * idleW - doubleStep * 0.02 * smoothSpeed;
-      Head.rotation.y = Math.sin(time * 0.72) * 0.13 * idleW + s * 0.03 * smoothSpeed;
-      Head.rotation.z = Math.cos(time * 0.92) * 0.045 * idleW - s * 0.025 * smoothSpeed;
+      Head.rotation.x = -0.045 * smoothSpeed + Math.sin(time * 1.45) * 0.028 * (1 - smoothSpeed) - doubleStep * 0.02 * smoothSpeed;
+      Head.rotation.y = Math.sin(time * 0.72) * 0.12 * (1 - smoothSpeed) + s * 0.03 * smoothSpeed;
+      Head.rotation.z = Math.cos(time * 0.92) * 0.042 * (1 - smoothSpeed) - s * 0.025 * smoothSpeed;
     }
 
-    // 4. LEFT & RIGHT ARMS, FOREARMS & HANDS
-    // Right-hand rule notes (character faces +Z, Left=+X, Right=-X):
-    //   LeftUpperArm:  rotation.z < 0 lowers arm; rotation.y < 0 swings FORWARD (+Z)
-    //   RightUpperArm: rotation.z > 0 lowers arm; rotation.y > 0 swings FORWARD (+Z)
-    const idleArmBreath = Math.sin(time * 2.15 - 0.5) * 0.038 * idleW;
-    const idleSway = Math.sin(time * 1.55) * 0.055 * idleW;
-    // Periodic cute gentle hand wave / flutter when idling peacefully
-    const waveCycle = (time % 9.5);
-    const waveEnv =
-      idleW *
-      T.MathUtils.smoothstep(waveCycle, 6.2, 6.75) *
-      (1 - T.MathUtils.smoothstep(waveCycle, 8.2, 8.85));
-    const waveOsc = Math.sin(time * 6.8);
-
-    // Counter-phase arm swing: when s > 0 (Left leg swings forward), Right arm swings forward & Left arm swings back
+    const idleArmBreath = Math.sin(time * 2.15 - 0.5) * 0.035 * idleW;
+    const idleSway = Math.sin(time * 1.55) * 0.05 * idleW;
     const armSwing = 0.54 * smoothSpeed;
     const armLiftWalk = 0.10 * smoothSpeed + doubleStep * 0.06 * smoothSpeed;
 
     if (LeftUpperArm) {
-      LeftUpperArm.rotation.z = -ARM_RELAX_Z + armLiftWalk + idleArmBreath + Math.max(0, -s) * 0.07 * smoothSpeed;
-      LeftUpperArm.rotation.y = s * armSwing - 0.08 * idleW + idleSway;
+      LeftUpperArm.rotation.z = -armRelaxZ + armLiftWalk + idleArmBreath + Math.max(0, -s) * 0.07 * smoothSpeed + sitBlend * 0.06;
+      LeftUpperArm.rotation.y = s * armSwing - 0.08 * idleW + idleSway - sitBlend * 0.28;
       LeftUpperArm.rotation.x = -s * 0.12 * smoothSpeed;
     }
     if (LeftForearm) {
-      // Natural elbow bend increases smoothly as the left arm swings forward (-s > 0)
       const fwdBendL = Math.max(0, -s) * 0.44 * smoothSpeed;
-      LeftForearm.rotation.y = -0.18 - fwdBendL - 0.05 * idleW + Math.sin(time * 1.9) * 0.04 * idleW;
-      LeftForearm.rotation.z = 0.08 + fwdBendL * 0.18;
+      LeftForearm.rotation.y = -0.18 - fwdBendL - 0.05 * idleW - sitBlend * 0.38;
+      LeftForearm.rotation.z = 0.08 + fwdBendL * 0.18 + sitBlend * 0.12;
       LeftForearm.rotation.x = -0.05 * smoothSpeed;
     }
     if (LeftHand) {
-      // Silky trailing wrist/hand wave & follow-through on stride
-      LeftHand.rotation.y = -0.06 - c * 0.24 * smoothSpeed + Math.sin(time * 2.4) * 0.09 * idleW;
-      LeftHand.rotation.z = 0.10 + s * 0.14 * smoothSpeed + Math.cos(time * 2.1) * 0.08 * idleW;
+      LeftHand.rotation.y = -0.06 - c * 0.24 * smoothSpeed + Math.sin(time * 2.4) * 0.08 * idleW;
+      LeftHand.rotation.z = 0.10 + s * 0.14 * smoothSpeed + Math.cos(time * 2.1) * 0.07 * idleW;
       LeftHand.rotation.x = c * 0.10 * smoothSpeed;
     }
 
     if (RightUpperArm) {
-      // Right arm does counter-phase walk swing + occasional adorable idle greeting wave!
-      RightUpperArm.rotation.z =
-        ARM_RELAX_Z - armLiftWalk - idleArmBreath - Math.max(0, s) * 0.07 * smoothSpeed - waveEnv * 0.56;
-      RightUpperArm.rotation.y = s * armSwing + 0.08 * idleW - idleSway + waveEnv * 0.34;
-      RightUpperArm.rotation.x = s * 0.12 * smoothSpeed - waveEnv * 0.18;
+      RightUpperArm.rotation.z = armRelaxZ - armLiftWalk - idleArmBreath - Math.max(0, s) * 0.07 * smoothSpeed - sitBlend * 0.06;
+      RightUpperArm.rotation.y = s * armSwing + 0.08 * idleW - idleSway + sitBlend * 0.28;
+      RightUpperArm.rotation.x = s * 0.12 * smoothSpeed;
     }
     if (RightForearm) {
       const fwdBendR = Math.max(0, s) * 0.44 * smoothSpeed;
-      RightForearm.rotation.y =
-        0.18 + fwdBendR + 0.05 * idleW - Math.sin(time * 1.9 + 0.7) * 0.04 * idleW + waveEnv * (0.38 + waveOsc * 0.14);
-      RightForearm.rotation.z = -0.08 - fwdBendR * 0.18 - waveEnv * (0.28 + waveOsc * 0.16);
+      RightForearm.rotation.y = 0.18 + fwdBendR + 0.05 * idleW + sitBlend * 0.38;
+      RightForearm.rotation.z = -0.08 - fwdBendR * 0.18 - sitBlend * 0.12;
       RightForearm.rotation.x = -0.05 * smoothSpeed;
     }
     if (RightHand) {
-      RightHand.rotation.y =
-        0.06 - c * 0.24 * smoothSpeed - Math.sin(time * 2.4 + 0.5) * 0.09 * idleW + waveEnv * waveOsc * 0.28;
-      RightHand.rotation.z =
-        -0.10 + s * 0.14 * smoothSpeed - Math.cos(time * 2.1) * 0.08 * idleW - waveEnv * (0.14 + waveOsc * 0.22);
+      RightHand.rotation.y = 0.06 - c * 0.24 * smoothSpeed - Math.sin(time * 2.4 + 0.5) * 0.08 * idleW;
+      RightHand.rotation.z = -0.10 + s * 0.14 * smoothSpeed - Math.cos(time * 2.1) * 0.07 * idleW;
       RightHand.rotation.x = -c * 0.10 * smoothSpeed;
     }
 
-    // 5. LEFT & RIGHT LEGS AND FEET (clear stepping stride + ankle heel-strike & toe push-off!)
-    // Since legs hang along -Y, negative rotation.x swings a leg FORWARD (+Z)!
+    // Legs & Feet (including peaceful forward-bent seated legs!)
     const legSwing = 0.64 * smoothSpeed;
     const liftL = Math.max(0, c) * 0.036 * smoothSpeed;
     const liftR = Math.max(0, -c) * 0.036 * smoothSpeed;
 
     if (LeftThigh) {
-      LeftThigh.rotation.x = -s * legSwing;
-      LeftThigh.rotation.z = -0.02 * smoothSpeed;
+      LeftThigh.rotation.x = -s * legSwing * (1 - sitBlend) - sitBlend * 1.18;
+      LeftThigh.rotation.z = -0.02 * smoothSpeed + sitBlend * 0.08;
     }
     if (LeftFoot) {
-      // Heel strike when swinging forward (toes lift slightly), toe point on push-off
-      LeftFoot.rotation.x = (-s * 0.18 + c * 0.28) * smoothSpeed;
-      LeftFoot.position.y = rest.lFootY + liftL;
+      LeftFoot.rotation.x = (-s * 0.18 + c * 0.28) * smoothSpeed * (1 - sitBlend) + sitBlend * 0.35;
+      LeftFoot.position.y = rest.lFootY + liftL * (1 - sitBlend);
     }
-
     if (RightThigh) {
-      RightThigh.rotation.x = s * legSwing;
-      RightThigh.rotation.z = 0.02 * smoothSpeed;
+      RightThigh.rotation.x = s * legSwing * (1 - sitBlend) - sitBlend * 1.18;
+      RightThigh.rotation.z = 0.02 * smoothSpeed - sitBlend * 0.08;
     }
     if (RightFoot) {
-      RightFoot.rotation.x = (s * 0.18 - c * 0.28) * smoothSpeed;
-      RightFoot.position.y = rest.rFootY + liftR;
+      RightFoot.rotation.x = (s * 0.18 - c * 0.28) * smoothSpeed * (1 - sitBlend) + sitBlend * 0.35;
+      RightFoot.position.y = rest.rFootY + liftR * (1 - sitBlend);
     }
 
-    // 6. FLOWING CHIMA SKIRT (graceful breeze & stride flutter so red shoes step clearly below!)
     const breeze = Math.sin(time * 2.1) * 0.025 + Math.cos(time * 1.3) * 0.015;
     if (SkirtFront) {
-      SkirtFront.rotation.x = -0.03 - smoothSpeed * 0.14 - doubleStep * 0.075 * smoothSpeed + breeze * 0.6;
+      SkirtFront.rotation.x = -0.03 - smoothSpeed * 0.14 - doubleStep * 0.075 * smoothSpeed + breeze * 0.6 - sitBlend * 0.42;
       SkirtFront.rotation.z = -s * 0.055 * smoothSpeed + breeze;
     }
     if (SkirtBack) {
-      SkirtBack.rotation.x = 0.03 + smoothSpeed * 0.18 + doubleStep * 0.085 * smoothSpeed - breeze * 0.5;
+      SkirtBack.rotation.x = 0.03 + smoothSpeed * 0.18 + doubleStep * 0.085 * smoothSpeed - breeze * 0.5 + sitBlend * 0.16;
       SkirtBack.rotation.z = -s * 0.055 * smoothSpeed + breeze * 0.8;
+    }
+
+    // 2. EXPRESSIVE EMOTE OVERLAYS
+    if (activeEmote && activeEmote.id !== 'sit') {
+      const et = activeEmote.elapsed;
+      const eid = activeEmote.id;
+      const fadeOut = activeEmote.persistent ? 1 : T.MathUtils.clamp(activeEmote.timer / 0.35, 0, 1);
+      const env = T.MathUtils.clamp(et / 0.22, 0, 1) * fadeOut;
+
+      if (eid === 'wave' && RightUpperArm && RightForearm && RightHand) {
+        const w = Math.sin(et * 8.5);
+        RightUpperArm.rotation.z = T.MathUtils.lerp(RightUpperArm.rotation.z, -0.38, env);
+        RightUpperArm.rotation.y = T.MathUtils.lerp(RightUpperArm.rotation.y, 0.36, env);
+        RightForearm.rotation.z = T.MathUtils.lerp(RightForearm.rotation.z, -0.45 - w * 0.22, env);
+        RightForearm.rotation.y = T.MathUtils.lerp(RightForearm.rotation.y, 0.32, env);
+        RightHand.rotation.z = T.MathUtils.lerp(RightHand.rotation.z, -0.18 - w * 0.32, env);
+        if (Head) Head.rotation.z += 0.11 * env;
+      } else if (eid === 'cheer') {
+        const hop = Math.abs(Math.sin(et * 6.4));
+        Pelvis.position.y += hop * 0.085 * env;
+        if (LeftUpperArm) {
+          LeftUpperArm.rotation.z = T.MathUtils.lerp(LeftUpperArm.rotation.z, 0.58 + hop * 0.16, env);
+          LeftUpperArm.rotation.y = T.MathUtils.lerp(LeftUpperArm.rotation.y, -0.25, env);
+        }
+        if (RightUpperArm) {
+          RightUpperArm.rotation.z = T.MathUtils.lerp(RightUpperArm.rotation.z, -0.58 - hop * 0.16, env);
+          RightUpperArm.rotation.y = T.MathUtils.lerp(RightUpperArm.rotation.y, 0.25, env);
+        }
+        if (LeftForearm) LeftForearm.rotation.z = T.MathUtils.lerp(LeftForearm.rotation.z, 0.32, env);
+        if (RightForearm) RightForearm.rotation.z = T.MathUtils.lerp(RightForearm.rotation.z, -0.32, env);
+        if (Head) Head.rotation.x -= 0.12 * env;
+      } else if (eid === 'dance') {
+        const d = Math.sin(et * 5.2);
+        const dc = Math.cos(et * 5.2);
+        avatarHolder.rotation.y = et * 2.6 * env;
+        Pelvis.position.y += Math.abs(d) * 0.045 * env;
+        Pelvis.rotation.z += d * 0.09 * env;
+        if (LeftUpperArm) {
+          LeftUpperArm.rotation.z = T.MathUtils.lerp(LeftUpperArm.rotation.z, 0.12 + d * 0.32, env);
+          LeftUpperArm.rotation.y = T.MathUtils.lerp(LeftUpperArm.rotation.y, -0.35 + dc * 0.25, env);
+        }
+        if (RightUpperArm) {
+          RightUpperArm.rotation.z = T.MathUtils.lerp(RightUpperArm.rotation.z, -0.12 + d * 0.32, env);
+          RightUpperArm.rotation.y = T.MathUtils.lerp(RightUpperArm.rotation.y, 0.35 + dc * 0.25, env);
+        }
+        if (LeftHand) LeftHand.rotation.z += dc * 0.35 * env;
+        if (RightHand) RightHand.rotation.z += dc * 0.35 * env;
+        if (LeftThigh) LeftThigh.rotation.x -= Math.max(0, d) * 0.38 * env;
+        if (RightThigh) RightThigh.rotation.x -= Math.max(0, -d) * 0.38 * env;
+        if (SkirtFront) SkirtFront.rotation.x -= 0.14 * env;
+        if (SkirtBack) SkirtBack.rotation.x += 0.16 * env;
+      } else if (eid === 'laugh') {
+        const g = Math.sin(et * 12.0);
+        if (Spine) Spine.rotation.x += (0.08 + g * 0.035) * env;
+        if (Head) {
+          Head.rotation.x += (-0.08 + g * 0.05) * env;
+          Head.rotation.z += Math.sin(et * 4.5) * 0.08 * env;
+        }
+        if (LeftUpperArm) {
+          LeftUpperArm.rotation.z = T.MathUtils.lerp(LeftUpperArm.rotation.z, -0.22, env);
+          LeftUpperArm.rotation.y = T.MathUtils.lerp(LeftUpperArm.rotation.y, -0.58, env);
+        }
+        if (RightUpperArm) {
+          RightUpperArm.rotation.z = T.MathUtils.lerp(RightUpperArm.rotation.z, 0.22, env);
+          RightUpperArm.rotation.y = T.MathUtils.lerp(RightUpperArm.rotation.y, 0.58, env);
+        }
+        if (LeftForearm) LeftForearm.rotation.y = T.MathUtils.lerp(LeftForearm.rotation.y, -0.68, env);
+        if (RightForearm) RightForearm.rotation.y = T.MathUtils.lerp(RightForearm.rotation.y, 0.68, env);
+      } else if (eid === 'sparkler' && RightUpperArm && RightForearm && RightHand) {
+        const sw = Math.sin(et * 2.6) * 0.14;
+        RightUpperArm.rotation.z = T.MathUtils.lerp(RightUpperArm.rotation.z, 0.05, env);
+        RightUpperArm.rotation.y = T.MathUtils.lerp(RightUpperArm.rotation.y, 0.56 + sw, env);
+        RightForearm.rotation.y = T.MathUtils.lerp(RightForearm.rotation.y, 0.35 + sw * 0.6, env);
+        RightHand.rotation.z = T.MathUtils.lerp(RightHand.rotation.z, -0.15 + Math.cos(et * 3.4) * 0.12, env);
+      }
     }
   }
 
   function applyWardrobe(outfitId = currentWardrobe.outfitId, headbandId = currentWardrobe.headbandId, persist = true) {
-    const outfit = WARDROBE_OUTFITS.find((o) => o.id === outfitId) || WARDROBE_OUTFITS[0];
-    const hb = WARDROBE_HEADBANDS.find((h) => h.id === headbandId) || WARDROBE_HEADBANDS[0];
-    currentWardrobe = { outfitId: outfit.id, headbandId: hb.id };
-    if (persist) {
+    const outfit = outfits.find((o) => o.id === outfitId) || outfits[0];
+    const hb = headbands ? headbands.find((h) => h.id === headbandId) || headbands[0] : null;
+    currentWardrobe = { outfitId: outfit.id, headbandId: hb ? hb.id : headbandId ?? null };
+    if (persist && storageKey) {
       try {
-        localStorage.setItem('hir_garden_wardrobe_v2', JSON.stringify(currentWardrobe));
+        localStorage.setItem(storageKey, JSON.stringify(currentWardrobe));
       } catch {}
     }
     applyTintToMaterial();
@@ -369,6 +467,37 @@ export function buildHanbokGirlAvatar(scene) {
     starRing: null,
     updateAvatar,
     applyWardrobe,
-    getWardrobe: () => ({ ...currentWardrobe })
+    getWardrobe: () => ({ ...currentWardrobe }),
+    setEmote,
+    get activeEmote() {
+      return activeEmote?.id || null;
+    },
+    getRightHandWorldPos
   };
+}
+
+export function buildHanbokGirlAvatar(scene) {
+  return createRiggedCharacterAvatar(scene, {
+    modelUrl: GIRL_MODEL_URL,
+    shaderKey: 'hanbok-girl-pbr-v2',
+    armRelaxZ: 0.44,
+    sitDropY: 0.34,
+    outfits: WARDROBE_OUTFITS,
+    headbands: WARDROBE_HEADBANDS,
+    storageKey: 'hir_garden_wardrobe_v2',
+    loadWardrobeFn: loadSavedWardrobe
+  });
+}
+
+export function buildKoreanPrinceAvatar(scene, boyOutfits, loadBoyWardrobeFn) {
+  return createRiggedCharacterAvatar(scene, {
+    modelUrl: PRINCE_MODEL_URL,
+    shaderKey: 'korean-prince-pbr-v2',
+    armRelaxZ: 0.38,
+    sitDropY: 0.33,
+    outfits: boyOutfits,
+    headbands: null,
+    storageKey: 'hir_garden_wardrobe_prince_v1',
+    loadWardrobeFn: loadBoyWardrobeFn
+  });
 }

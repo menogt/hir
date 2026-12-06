@@ -7,8 +7,8 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='24' font-size='24'>✿</text></svg>">
   <title>A Little Place — The Memory Garden</title>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-  <script type="module" crossorigin src="./assets/index-BdT5nL3E.js"></script>
-  <link rel="modulepreload" crossorigin href="./assets/three-vendor-CMnVl285.js">
+  <script type="module" crossorigin src="./assets/index-Wy6N17AE.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/three-vendor-NA5ljhhi.js">
   <link rel="stylesheet" crossorigin href="./assets/index-Wk9fE86D.css">
 </head>
 <body>
@@ -60,28 +60,15 @@
     <span class="banner-ornament">✦</span>
   </div>
 
-  <!-- Entry Title Screen -->
+  <!-- Minimal Fast Loading Overlay (auto-enters 3D garden immediately when ready) -->
   <section id="entry">
-    <div class="entry-card">
-      <p id="entryEyebrow" class="eyebrow">✦ THE MEMORY GARDEN ✦</p>
-      <h1 id="entryHeading">A Little <em>Place</em></h1>
-      <div class="ornate-divider" aria-hidden="true"><span>✿</span></div>
-      <p id="entryLead" class="entry-lead">A quiet sanctuary beneath the cherry blossoms—holding warm stone lanterns, ten small moments along the path, and a lotus flower waiting to bloom at the end.</p>
-      <div class="entry-status-pills" aria-label="Garden status">
-        <span id="entryStatusTrail" class="entry-pill">✿ 0 / 13 Memories</span>
-        <span id="entryStatusSky" class="entry-pill">☾ Twilight</span>
-        <span id="entryStatusExtra" class="entry-pill">❀ Lotus Budding</span>
-      </div>
-      <div id="entryLoader" class="entry-loader" aria-live="polite">
-        <span id="entryLoaderText">Preparing lanterns &amp; blossoms…</span>
+    <div class="entry-card" style="padding: 26px 32px; max-width: 380px;">
+      <p id="entryEyebrow" class="eyebrow">✦ BLOSSOM REALM · MEMORY GARDEN ✦</p>
+      <div id="entryLoader" class="entry-loader" aria-live="polite" style="margin-top: 10px;">
+        <span id="entryLoaderText">Preparing garden &amp; lanterns…</span>
         <div class="loader-track"><i id="entryLoaderBar"></i></div>
       </div>
-      <button class="primary" id="begin" type="button">step into the garden →</button>
-      <small>
-        Walk with <strong>WASD</strong> or <strong>Arrow keys</strong> · Drag to look around · Press <strong>E</strong> near a landmark<br>
-        Press <strong>M</strong> for Map · <strong>L</strong> to release a Wish Lantern · <strong>T</strong> for Guided Tour<br>
-        <strong>Space</strong> jump &amp; glide · <strong>Shift</strong> sprint · <strong>Q R X</strong> skills · <strong>B</strong> Adventure book (play together)
-      </small>
+      <button class="primary" id="begin" type="button" hidden>Enter</button>
     </div>
   </section>
 

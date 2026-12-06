@@ -1,5 +1,5 @@
 // ============================================================================
-// PARTNER AVATAR — spawns the other player's character and smooths their network state
+// PARTNER AVATAR — spawns the other player's character, custom name tag, speech bubble & emotes
 // ============================================================================
 import * as T from 'three';
 import { buildUmbrella, UMBRELLA_COLORS } from './abilities.js';
@@ -7,7 +7,7 @@ import { buildUmbrella, UMBRELLA_COLORS } from './abilities.js';
 /**
  * factories: { girl(scene) => avatarApi, boy(scene) => avatarApi }
  */
-export function createRemotePlayer(scene, camera, factories, role, { reduced = false } = {}) {
+export function createRemotePlayer(scene, camera, factories, role, { reduced = false, name = '' } = {}) {
   const avatar = (factories[role] || factories.girl)(scene);
   const root = avatar.player;
   root.traverse((o) => o.layers.set(1));
@@ -18,10 +18,27 @@ export function createRemotePlayer(scene, camera, factories, role, { reduced = f
   umbrella.traverse((o) => o.layers.set(1));
   root.add(umbrella);
 
+  let partnerName = (name || '').trim();
+
   const tag = document.createElement('div');
   tag.className = 'partner-tag';
-  tag.innerHTML = `<span>♡</span> ${role === 'boy' ? 'Him' : 'Her'}`;
   document.body.appendChild(tag);
+
+  const bubble = document.createElement('div');
+  bubble.className = 'rpg-chat-bubble';
+  bubble.hidden = true;
+  document.body.appendChild(bubble);
+  let bubbleTimer = 0;
+
+  function renderNameTag() {
+    const label = partnerName || (role === 'boy' ? 'Prince' : 'Traveler');
+    tag.textContent = '';
+    const star = document.createElement('span');
+    star.textContent = '✦ ';
+    tag.appendChild(star);
+    tag.appendChild(document.createTextNode(label));
+  }
+  renderNameTag();
 
   const target = { x: 0, y: 0, z: 0, ry: 0, speed: 0, flags: 0 };
   let hasState = false;
@@ -30,11 +47,28 @@ export function createRemotePlayer(scene, camera, factories, role, { reduced = f
   return {
     role,
     avatar,
+    get name() {
+      return partnerName || (role === 'boy' ? 'Prince' : 'Traveler');
+    },
     get position() {
       return root.position;
     },
     get flags() {
       return target.flags;
+    },
+    setName(n) {
+      partnerName = String(n || '').trim().slice(0, 20);
+      renderNameTag();
+    },
+    showBubble(text, duration = 7.5) {
+      const clean = String(text || '').trim().slice(0, 140);
+      if (!clean) return;
+      bubble.textContent = clean;
+      bubble.hidden = false;
+      bubbleTimer = duration;
+    },
+    setEmote(id) {
+      avatar.setEmote?.(id);
     },
     setState(s) {
       const [x, y, z, ry, speed, flags] = s;
@@ -62,6 +96,7 @@ export function createRemotePlayer(scene, camera, factories, role, { reduced = f
       if (!hasState) {
         root.visible = false;
         tag.style.display = 'none';
+        bubble.hidden = true;
         return;
       }
       root.visible = true;
@@ -79,16 +114,29 @@ export function createRemotePlayer(scene, camera, factories, role, { reduced = f
       umbrella.visible = s > 0.05;
       umbrella.rotation.y += dt * 1.4;
 
-      v.set(root.position.x, root.position.y + 1.85, root.position.z).project(camera);
+      if (bubbleTimer > 0) {
+        bubbleTimer -= dt;
+        if (bubbleTimer <= 0) bubble.hidden = true;
+      }
+
+      v.set(root.position.x, root.position.y + 1.82, root.position.z).project(camera);
       if (v.z > 1 || Math.abs(v.x) > 1.2 || Math.abs(v.y) > 1.2) {
         tag.style.display = 'none';
+        if (bubbleTimer > 0) bubble.style.display = 'none';
       } else {
+        const sx = (v.x * 0.5 + 0.5) * innerWidth;
+        const sy = (-v.y * 0.5 + 0.5) * innerHeight;
         tag.style.display = '';
-        tag.style.transform = `translate(-50%, -100%) translate(${(v.x * 0.5 + 0.5) * innerWidth}px, ${(-v.y * 0.5 + 0.5) * innerHeight}px)`;
+        tag.style.transform = `translate(-50%, -100%) translate(${sx}px, ${sy}px)`;
+        if (bubbleTimer > 0 && !bubble.hidden) {
+          bubble.style.display = '';
+          bubble.style.transform = `translate(-50%, -100%) translate(${sx}px, ${sy - 28}px)`;
+        }
       }
     },
     dispose() {
       tag.remove();
+      bubble.remove();
       scene.remove(root);
       root.traverse((o) => {
         if (o.isMesh) o.geometry?.dispose();

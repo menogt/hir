@@ -6,14 +6,14 @@ import { UMBRELLA_COLORS } from './abilities.js';
 const KEY = 'hir_garden_game_v1';
 
 export const QUEST_STEPS = [
-  { id: 'meet', title: 'Find each other', hint: 'Press B → Together, create a room and share the code', coop: true },
-  { id: 'motes', title: 'Gather Blossom Motes', goal: 10, hint: 'Pink motes drift all over the garden' },
+  { id: 'meet', title: 'Form a party in the realm', hint: 'Press B → Party, enter your name & share a room code', coop: true },
+  { id: 'motes', title: 'Gather Blossom Motes', goal: 10, hint: 'Glowing motes drift across the garden paths' },
   { id: 'sprites', title: 'Calm the Snow Sprites', goal: 6, hint: 'Frost patches sit in the east & west meadows' },
-  { id: 'reaction', title: 'Spark a Firefly Bloom together', hint: 'Hit the same sprite with petals and lantern light', coop: true },
-  { id: 'stones', title: 'Wake the Twin Stones', hint: 'Stand on both glowing stones at the same time', coop: true },
-  { id: 'lanterns', title: 'Light the Paired Lanterns', goal: 3, hint: 'Each of you lights one lantern of a pair (E)', coop: true },
-  { id: 'crystal', title: 'Glide to a Frost Crystal', hint: 'Jump, press Space again to glide, ride a petal updraft', coop: false },
-  { id: 'finale', title: 'Release a lantern together at the Blossom Shrine', hint: 'Both press L near the shrine within a few seconds', coop: true }
+  { id: 'reaction', title: 'Trigger a Starlight Combo', hint: 'Combine Petal magic and Royal Lantern light on a sprite', coop: true },
+  { id: 'stones', title: 'Awaken the Twin Stones', hint: 'Stand on both glowing rune stones at the same time', coop: true },
+  { id: 'lanterns', title: 'Light the Paired Lanterns', goal: 3, hint: 'Each traveler lights one lantern of a pair (E)', coop: true },
+  { id: 'crystal', title: 'Glide to a Sky Crystal', hint: 'Jump, press Space again to glide, ride a petal updraft', coop: false },
+  { id: 'finale', title: 'Send Sky Lanterns at the Blossom Shrine', hint: 'Both press L near the shrine within a few seconds', coop: true }
 ];
 
 const DAILY_POOL = [
@@ -49,6 +49,7 @@ function pickDailies(dateKey) {
 
 function defaults() {
   return {
+    playerName: '',
     role: null,
     xp: 0,
     level: 1,
@@ -144,7 +145,7 @@ export function createProgress(hooks = {}) {
       addXp(70, `Quest: ${step.title}`);
       if (st.quest.step >= QUEST_STEPS.length) {
         st.quest.done = true;
-        addXp(150, 'A Garden for Two');
+        addXp(150, 'Blossom Realm');
       }
       hooks.onQuestStep?.(st.quest.step, st.quest.done);
     }
@@ -164,10 +165,14 @@ export function createProgress(hooks = {}) {
     },
     questEvent,
     currentQuest() {
-      if (st.quest.done) return { title: 'A Garden for Two — complete ♡', hint: 'Keep exploring together', progress: '' };
+      if (st.quest.done) return { title: 'Blossom Realm — complete ✦', hint: 'Try Hangout games & Guardian Trials!', progress: '' };
       const step = QUEST_STEPS[st.quest.step];
       const have = Math.min(step.goal || 1, st.achieved[step.id] || 0);
       return { ...step, progress: step.goal ? `${have} / ${step.goal}` : '', index: st.quest.step };
+    },
+    setPlayerName(name) {
+      st.playerName = String(name || '').trim().slice(0, 20);
+      save();
     },
     setRole(role) {
       st.role = role;

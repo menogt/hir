@@ -26,7 +26,7 @@ export const KITS = {
 };
 
 const SPRITE_HP = 5;
-const MAX_SPRITES = 8;
+const MAX_SPRITES = 14;
 
 function buildSpriteMeshes(scene) {
   // Fluffy snowball body with a little frosty topknot
@@ -108,6 +108,10 @@ export function createCombat(ctx) {
   const dummy = new T.Object3D();
   const flashCol = new T.Color();
   const white = new T.Color('#ffffff');
+  const markBloomCol = new T.Color('#ffb3d1');
+  const markGlowCol = new T.Color('#ffd98a');
+  const hitFlashCol = new T.Color('#ff9ec4');
+  const bossTintCol = new T.Color('#b8dcff');
 
   // ------------------------------------------------------------ simulation (host / solo)
   function spawnIn(pi) {
@@ -116,9 +120,23 @@ export function createCombat(ctx) {
     const r = Math.random() * p.r * 0.8;
     const x = p.x + Math.cos(a) * r;
     const z = p.z + Math.sin(a) * r;
-    const s = { id: nextId++, x, z, y: ctx.getGround(x, z) + 0.45, vx: 0, vz: 0, hp: SPRITE_HP, state: 'wander', timer: 1 + Math.random() * 2, target: null, mark: null, flash: 0, patch: pi, tx: x, tz: z, born: 0.6 };
+    const s = { id: nextId++, x, z, y: ctx.getGround(x, z) + 0.45, vx: 0, vz: 0, hp: SPRITE_HP, maxHp: SPRITE_HP, scale: 1, boss: false, trial: false, state: 'wander', timer: 1 + Math.random() * 2, target: null, mark: null, flash: 0, patch: pi, tx: x, tz: z, born: 0.6 };
     sprites.push(s);
     fx.burst(x, s.y, z, { count: 18, colors: ['#ffffff', '#cfe6ff'], speed: 1.6, up: 1.4, life: 0.8, size: 0.2 });
+    return s;
+  }
+
+  function spawnCustom({ x, z, hp = SPRITE_HP, scale = 1, boss = false, trial = true }) {
+    if (sprites.length >= MAX_SPRITES) return null;
+    const y = ctx.getGround(x, z) + 0.42 * scale;
+    const s = {
+      id: nextId++, x, z, y, vx: 0, vz: 0,
+      hp, maxHp: hp, scale, boss: !!boss, trial: !!trial,
+      state: 'chase', timer: 0.8, target: null, mark: null, flash: 0,
+      patch: 0, tx: x, tz: z, born: 0.6, homeX: x, homeZ: z
+    };
+    sprites.push(s);
+    fx.burst(x, y, z, { count: boss ? 55 : 24, colors: boss ? ['#ffd27a', '#9fc4ff', '#ffffff'] : ['#ffffff', '#cfe6ff'], speed: boss ? 3.2 : 1.8, up: 1.8, life: 0.9, size: boss ? 0.3 : 0.22 });
     return s;
   }
 
@@ -155,28 +173,31 @@ export function createCombat(ctx) {
       s.born = Math.max(0, s.born - dt);
       if (s.mark && t - s.mark.t > 3) s.mark = null;
       const patch = ctx.patches[s.patch];
-      const near = nearestPlayer(s, 8);
+      const anchorX = s.trial ? (s.homeX ?? patch.x) : patch.x;
+      const anchorZ = s.trial ? (s.homeZ ?? patch.z) : patch.z;
+      const leashR = s.trial ? 18 : patch.r + 7;
+      const near = nearestPlayer(s, s.trial ? 18 : 8);
       if (s.state === 'wander') {
         if (near) {
           s.state = 'chase';
         } else if (s.timer <= 0) {
           const a = Math.random() * Math.PI * 2;
-          const r = Math.random() * patch.r * 0.8;
-          s.tx = patch.x + Math.cos(a) * r;
-          s.tz = patch.z + Math.sin(a) * r;
+          const r = Math.random() * (s.trial ? 4.5 : patch.r * 0.8);
+          s.tx = anchorX + Math.cos(a) * r;
+          s.tz = anchorZ + Math.sin(a) * r;
           s.timer = 2 + Math.random() * 2;
         }
         steer(s, s.tx, s.tz, 0.9, dt);
       } else if (s.state === 'chase') {
-        if (!near || Math.hypot(s.x - patch.x, s.z - patch.z) > patch.r + 7) {
+        if (!near || Math.hypot(s.x - anchorX, s.z - anchorZ) > leashR) {
           s.state = 'wander';
           s.timer = 0;
-        } else if (near.d < 1.35) {
+        } else if (near.d < 1.35 * (s.scale || 1)) {
           s.state = 'windup';
-          s.timer = 0.65;
+          s.timer = s.boss ? 0.8 : 0.65;
           s.target = near.pl.id;
         } else {
-          steer(s, near.pl.x, near.pl.z, 1.75, dt);
+          steer(s, near.pl.x, near.pl.z, s.boss ? 1.55 : 1.75, dt);
         }
       } else if (s.state === 'windup') {
         s.vx *= 0.9;
@@ -207,7 +228,7 @@ export function createCombat(ctx) {
       s.z += s.vz * dt;
       s.vx *= Math.exp(-dt * 2.5);
       s.vz *= Math.exp(-dt * 2.5);
-      s.y = ctx.getGround(s.x, s.z) + 0.42 + Math.sin(t * 3 + s.id) * 0.07;
+      s.y = ctx.getGround(s.x, s.z) + 0.42 * (s.scale || 1) + Math.sin(t * 3 + s.id) * 0.07;
     }
   }
 
@@ -269,11 +290,11 @@ export function createCombat(ctx) {
   function applySnapshot(arr) {
     snapshot = arr;
     const seen = new Set();
-    for (const [id, x, y, z, hp, flash] of arr) {
+    for (const [id, x, y, z, hp, flash, sc = 1, maxHp = SPRITE_HP, boss = 0] of arr) {
       seen.add(id);
       const m = mirror.get(id);
-      if (m) Object.assign(m, { tx: x, ty: y, tz: z, hp, flash: Math.max(m.flash, flash) });
-      else mirror.set(id, { id, x, y, z, tx: x, ty: y, tz: z, hp, flash });
+      if (m) Object.assign(m, { tx: x, ty: y, tz: z, hp, maxHp, scale: sc, boss: !!boss, flash: Math.max(m.flash, flash) });
+      else mirror.set(id, { id, x, y, z, tx: x, ty: y, tz: z, hp, maxHp, scale: sc, boss: !!boss, flash });
     }
     for (const [id, m] of mirror) {
       if (!seen.has(id)) {
@@ -459,22 +480,34 @@ export function createCombat(ctx) {
         m.flash = Math.max(0, m.flash - dt * 3);
       }
     }
+    const pls = ctx.getPlayers();
+    const nowMs = performance.now();
     const n = Math.min(list.length, MAX_SPRITES);
     for (let i = 0; i < n; i++) {
       const s = list[i];
-      const sq = 1 + Math.sin(performance.now() * 0.006 + s.id) * 0.05 + (s.state === 'windup' ? 0.18 : 0);
-      const grow = 1 - (s.born || 0) / 0.6;
+      const sc = s.scale || 1;
+      const sq = 1 + Math.sin(nowMs * 0.006 + s.id) * 0.05 + (s.state === 'windup' ? 0.18 : 0);
+      const grow = (1 - (s.born || 0) / 0.6) * sc;
       dummy.position.set(s.x, s.y, s.z);
-      // face the nearest player
-      const near = ctx.getPlayers().reduce((a, p) => (!a || Math.hypot(p.x - s.x, p.z - s.z) < Math.hypot(a.x - s.x, a.z - s.z) ? p : a), null);
+      let near = null;
+      let bestD = Infinity;
+      for (let pIdx = 0; pIdx < pls.length; pIdx++) {
+        const p = pls[pIdx];
+        const pd = Math.hypot(p.x - s.x, p.z - s.z);
+        if (pd < bestD) {
+          bestD = pd;
+          near = p;
+        }
+      }
       dummy.rotation.set(0, near ? Math.atan2(near.x - s.x, near.z - s.z) : 0, 0);
       dummy.scale.set(sq * grow, (2 - sq) * grow, sq * grow);
       dummy.updateMatrix();
       meshes.bodies.setMatrixAt(i, dummy.matrix);
       meshes.faces.setMatrixAt(i, dummy.matrix);
       meshes.knots.setMatrixAt(i, dummy.matrix);
-      flashCol.set('#f4f8ff').lerp(s.mark ? (s.mark.el === 'bloom' ? new T.Color('#ffb3d1') : new T.Color('#ffd98a')) : white, s.mark ? 0.55 : 0);
-      flashCol.lerp(new T.Color('#ff9ec4'), s.flash || 0);
+      flashCol.copy(s.boss ? bossTintCol : white);
+      if (s.mark) flashCol.lerp(s.mark.el === 'bloom' ? markBloomCol : markGlowCol, 0.55);
+      if (s.flash) flashCol.lerp(hitFlashCol, s.flash);
       meshes.bodies.setColorAt(i, flashCol);
     }
     meshes.bodies.count = meshes.faces.count = meshes.knots.count = n;
@@ -491,6 +524,14 @@ export function createCombat(ctx) {
     cast,
     applyDamage,
     applySnapshot,
+    spawnCustom,
+    trialCount() {
+      return visibleSprites().filter((s) => s.trial || s.boss || (s.maxHp && s.maxHp > SPRITE_HP)).length;
+    },
+    getBossInfo() {
+      const b = visibleSprites().find((s) => s.boss);
+      return b ? { hp: Math.max(0, b.hp), maxHp: b.maxHp || 32 } : null;
+    },
     get spriteCount() {
       return visibleSprites().length;
     },
@@ -506,7 +547,7 @@ export function createCombat(ctx) {
         snapTimer -= dt;
         if (snapTimer <= 0 && ctx.net.isOnline()) {
           snapTimer = 0.15;
-          ctx.net.sendSnapshot(sprites.map((s) => [s.id, +s.x.toFixed(2), +s.y.toFixed(2), +s.z.toFixed(2), s.hp, +s.flash.toFixed(2)]));
+          ctx.net.sendSnapshot(sprites.map((s) => [s.id, +s.x.toFixed(2), +s.y.toFixed(2), +s.z.toFixed(2), s.hp, +s.flash.toFixed(2), +(s.scale || 1).toFixed(2), s.maxHp || SPRITE_HP, s.boss ? 1 : 0]));
         }
       }
       render(dt);

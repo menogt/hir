@@ -1,26 +1,19 @@
 // ============================================================================
-// GAME ORCHESTRATOR — wires abilities, combat, collectibles, co-op puzzles, progression,
-// HUD and two-player networking into the existing garden.
+// GAME ORCHESTRATOR — wires abilities, combat, collectibles, co-op puzzles,
+// hangout RPG activities, progression, HUD and two-player Firebase networking.
 // ============================================================================
 import * as T from 'three';
 import { createNet, makeRoomCode, normalizeRoomCode, onlineAvailable } from './net.js';
 import { createAbilities, UMBRELLA_COLORS, STAMINA_MAX } from './abilities.js';
-import { createCombat, KITS } from './combat.js';
+import { createCombat } from './combat.js';
 import { createCollectibles, LETTER_NOTES } from './collect.js';
 import { createCoop } from './coop.js';
 import { createProgress } from './progress.js';
 import { createHud } from './hud.js';
 import { createFx } from './fx.js';
 import { createRemotePlayer } from './remote.js';
+import { createHangout } from './hangout.js';
 
-/**
- * ctx (from main.js):
- *  scene, camera, player, keys, lib, textures, reduced, mobile,
- *  getGround(x,z), getWalkable(x,z), isFree(x,z), findFree(x,z,r), isBlocked(x,z),
- *  heroSites, getYaw(), getAvatarApi(), setLocalRole(role), avatarFactories {girl,boy},
- *  onKnockback(vx,vz), spawnSkyLantern(x,y,z), toast(text,ms), banner(sub,title), chime(freqs),
- *  closeOtherPanels(), getWardrobe()
- */
 export function createGame(ctx) {
   const { scene, camera, player, keys } = ctx;
   const progress = createProgress({
@@ -29,16 +22,16 @@ export function createGame(ctx) {
       refreshHud();
     },
     onLevelUp: (level, unlocks) => {
-      ctx.banner('BLOOM LEVEL UP', `Bloom Level ${level}${unlocks.length ? ` · ${unlocks[0].name} umbrella` : ''}`);
+      ctx.banner('BLOOM LEVEL UP', `Level ${level}${unlocks.length ? ` · ${unlocks[0].name} umbrella` : ''}`);
       ctx.chime([523.25, 659.25, 783.99, 1046.5]);
-      fx.ring(player.position.x, player.position.y + 0.2, player.position.z, 1.6, { colors: ['#f5d292', '#ffd6e8', '#c99eff'], count: 80 });
+      fx.ring(player.position.x, player.position.y + 0.2, player.position.z, 1.6, { colors: ['#f5d292', '#8be9fd', '#c99eff'], count: 80 });
     },
-    onDailyDone: (task) => ctx.toast(`✦ Daily task done: ${task.text}`, 3200),
-    onAllDailies: () => ctx.banner('ALL DAILY TASKS DONE', 'See you tomorrow, little garden'),
+    onDailyDone: (task) => ctx.toast(`✦ Daily challenge complete: ${task.text}`, 3200),
+    onAllDailies: () => ctx.banner('ALL DAILIES CLEARED', '+80 Bonus XP earned!'),
     onQuestStep: (step, done) => {
       ctx.chime([440, 554.37, 659.25, 880]);
       if (done) finaleCelebration();
-      else ctx.toast(`♡ Quest step complete! Next: ${progress.currentQuest().title}`, 3800);
+      else ctx.toast(`✦ Quest step complete! Next: ${progress.currentQuest().title}`, 3800);
       refreshHud();
     }
   });
@@ -48,7 +41,6 @@ export function createGame(ctx) {
   const fx = createFx(scene, camera, { glowTex: null });
   fx.points.layers.set(1);
 
-  // ------------------------------------------------------------ world sites
   const updraftSites = [
     { ...ctx.findFree(14.5, -3.5, 1.6), height: 7.5 },
     { ...ctx.findFree(-15.5, 9.5, 1.6), height: 7 },
@@ -59,16 +51,20 @@ export function createGame(ctx) {
     { ...ctx.findFree(-18.5, -2, 2), r: 4.5, max: 3 }
   ];
 
+  let sprintHeld = false;
   const abilities = createAbilities({
     scene,
     player,
     keys,
     getGround: ctx.getWalkable,
     updraftSites,
-    onJump: () => ctx.chime([660]),
+    onJump: () => {
+      ctx.getAvatarApi?.()?.setEmote?.('stop');
+      ctx.chime([660]);
+    },
     onUpdraft: () => {
       progress.track('updraft');
-      fx.ring(player.position.x, player.position.y, player.position.z, 1.2, { colors: ['#ffd9ec', '#ffffff'], count: 40 });
+      fx.ring(player.position.x, player.position.y, player.position.z, 1.2, { colors: ['#8be9fd', '#ffffff'], count: 40 });
     },
     sprintHeld: () => sprintHeld,
     jumpHeld: () => false
@@ -79,9 +75,12 @@ export function createGame(ctx) {
     abilities.setUmbrellaColor(def);
   }
 
-  // ------------------------------------------------------------ partner
   let remote = null;
   let partnerId = null;
+
+  function getMyName() {
+    return progress.state.playerName || (role === 'boy' ? 'Prince' : 'Traveler');
+  }
 
   function players() {
     const list = [{ id: net.myId || 'me', x: player.position.x, y: player.position.y, z: player.position.z, local: true }];
@@ -94,7 +93,6 @@ export function createGame(ctx) {
   const isGuest = () => net.connected && !net.isHost && !!partnerId;
   const isOnline = () => net.connected && !!partnerId;
 
-  // ------------------------------------------------------------ combat
   const combat = createCombat({
     scene,
     fx,
@@ -103,9 +101,9 @@ export function createGame(ctx) {
     getPlayers: players,
     onLocalHit: (nx, nz) => playerHit(nx, nz),
     onRemoteHit: (id, nx, nz) => net.sendEvent('hitYou', { nx, nz }),
-    onKill: (s, byLocal) => {
-      rewardKill(s.x, s.z);
-      net.sendEvent('kill', { x: s.x, z: s.z });
+    onKill: (s) => {
+      rewardKill(s);
+      net.sendEvent('kill', { x: s.x, z: s.z, boss: !!s.boss });
     },
     onReaction: (x, y, z) => {
       celebrateReaction(x, y, z);
@@ -127,22 +125,21 @@ export function createGame(ctx) {
     hud.frostHit();
     ctx.chime([196, 174.61]);
   }
-  function rewardKill(x, z) {
-    progress.addXp(12, 'Snow Sprite');
+  function rewardKill(s) {
+    progress.addXp(s?.boss ? 45 : 12, s?.boss ? 'Frost Sovereign' : 'Snow Sprite');
     progress.track('sprites');
     progress.bumpStat('sprites');
   }
   function celebrateReaction(x, y, z) {
-    fx.burst(x, y, z, { count: 90, colors: ['#ffb3d6', '#ffd27a', '#fff6c8', '#ff8fbd'], speed: 5, up: 3, life: 1.4, size: 0.32 });
-    fx.ring(x, y - 0.3, z, 2.4, { colors: ['#ffd27a', '#ffb3d6'], count: 70 });
-    ctx.banner('✦ FIREFLY BLOOM ✦', 'Petals and lantern light, together');
+    fx.burst(x, y, z, { count: 90, colors: ['#8be9fd', '#ffd27a', '#fff6c8', '#ffb3d6'], speed: 5, up: 3, life: 1.4, size: 0.32 });
+    fx.ring(x, y - 0.3, z, 2.4, { colors: ['#ffd27a', '#8be9fd'], count: 70 });
+    ctx.banner('✦ STARLIGHT COMBO ✦', 'Petal magic & royal lantern light surge!');
     ctx.chime([523.25, 783.99, 1046.5]);
-    progress.addXp(20, 'Firefly Bloom');
+    progress.addXp(20, 'Starlight Combo');
     progress.track('reaction');
     progress.bumpStat('reactions');
   }
 
-  // ------------------------------------------------------------ collectibles
   const collect = createCollectibles({
     scene,
     fx,
@@ -158,14 +155,14 @@ export function createGame(ctx) {
         ctx.chime([880 + Math.random() * 120]);
       } else if (kind === 'crystal') {
         progress.markCrystal(id);
-        progress.addXp(30, 'Frost Crystal');
+        progress.addXp(30, 'Sky Crystal');
         progress.questEvent('crystal');
-        ctx.banner('FROST CRYSTAL', local ? 'Caught mid-air ✦' : 'Your partner caught one ✦');
+        ctx.banner('SKY CRYSTAL', local ? 'Caught mid-air ✦' : `${remote?.name || 'Party member'} caught one ✦`);
         ctx.chime([987.77, 1318.5]);
       } else if (kind === 'letter') {
         progress.markLetter(id);
-        progress.addXp(40, 'Lost Letter');
-        ctx.banner('LOST LETTER', LETTER_NOTES[id % LETTER_NOTES.length]);
+        progress.addXp(40, 'Lost Note');
+        ctx.banner('GARDEN NOTE', LETTER_NOTES[id % LETTER_NOTES.length]);
         ctx.chime([523.25, 659.25, 783.99]);
       }
       if (local) net.sendEvent('collect', { kind, id });
@@ -173,7 +170,6 @@ export function createGame(ctx) {
     }
   });
 
-  // ------------------------------------------------------------ co-op puzzles
   const coop = createCoop({
     scene,
     fx,
@@ -191,11 +187,11 @@ export function createGame(ctx) {
       if (kind === 'stones') {
         progress.questEvent('stones');
         progress.addXp(60, 'Twin Stones');
-        ctx.banner('TWIN STONES AWAKEN', 'A starlight chest rises between them');
+        ctx.banner('TWIN STONES AWAKEN', 'A starlight chest rises between them!');
       } else {
         progress.questEvent('lanterns');
         progress.addXp(35, 'Paired Lanterns');
-        ctx.banner('PAIRED LANTERNS', info.all ? 'Every pair glows tonight ♡' : 'One more pair shines');
+        ctx.banner('PAIRED LANTERNS', info.all ? 'Every lantern pair shines across the garden ✦' : 'Another lantern pair glows!');
       }
       ctx.chime([392, 523.25, 659.25, 783.99]);
       if (local && kind === 'lanternPair') net.sendEvent('solved', { kind, info });
@@ -203,8 +199,7 @@ export function createGame(ctx) {
   });
   coop.objects.forEach((o) => o.traverse?.((q) => q.layers.set(1)));
 
-  // ------------------------------------------------------------ networking
-  const room = { code: null, partner: false, mode: null, error: '', prefill: '', online: onlineAvailable() };
+  const room = { code: null, partner: false, partnerName: '', mode: null, error: '', prefill: '', online: onlineAvailable() };
   let myShrineWishAt = -99;
   let partnerShrineWishAt = -99;
 
@@ -216,20 +211,23 @@ export function createGame(ctx) {
       remote?.dispose();
       remote = createRemotePlayer(scene, camera, ctx.avatarFactories, pr || 'girl', { reduced: ctx.reduced });
       room.partner = true;
+      room.partnerName = remote.name;
       sendHello();
-      ctx.toast('♡ Your partner stepped into the garden', 3600);
+      ctx.toast('✦ Your friend stepped into the garden!', 3600);
       ctx.chime([523.25, 659.25, 783.99, 1046.5]);
       progress.questEvent('meet');
       refreshHud();
     },
     onPeerLeave: (id) => {
       if (id !== partnerId) return;
+      const who = remote?.name || 'Your friend';
       remote?.dispose();
       remote = null;
       partnerId = null;
       room.partner = false;
+      room.partnerName = '';
       combat.adoptMirror();
-      ctx.toast('Your partner left the garden for now', 3200);
+      ctx.toast(`${who} left the room for now`, 3200);
       refreshHud();
     },
     onPeerState: (id, s) => {
@@ -241,20 +239,69 @@ export function createGame(ctx) {
     onEvent: (type, p, from) => handleEvent(type, p || {}, from)
   });
 
+  // Hangout RPG systems (emotes, chat bubbles, Tea & Talk deck, Starfall, Race, Boss Trial)
+  const hangout = createHangout({
+    scene,
+    camera,
+    player,
+    fx,
+    combat,
+    progress,
+    net,
+    getWalkable: ctx.getWalkable,
+    findFree: ctx.findFree,
+    isGuest,
+    hasPartner: () => !!partnerId,
+    getPartner: () => remote,
+    getPartnerName: () => remote?.name || 'Friend',
+    getMyName,
+    getAvatarApi: ctx.getAvatarApi,
+    banner: ctx.banner,
+    toast: ctx.toast,
+    chime: ctx.chime,
+    onRefreshHud: () => refreshHud()
+  });
+
   function sendHello() {
-    net.sendEvent('hello', { role, wardrobe: ctx.getWardrobe(), umbrella: progress.state.umbrella });
+    net.sendEvent('hello', {
+      role,
+      name: progress.state.playerName || '',
+      wardrobe: ctx.getWardrobe(),
+      umbrella: progress.state.umbrella
+    });
   }
 
   function handleEvent(type, p, from) {
+    if (hangout.handleNetEvent(type, p)) {
+      if (p?.name && remote) {
+        remote.setName(p.name);
+        room.partnerName = remote.name;
+        refreshHud();
+      }
+      return;
+    }
     const now = performance.now() / 1000;
     switch (type) {
       case 'hello':
         if (remote && p.role && p.role !== remote.role) {
+          const prevName = p.name || remote.name;
           remote.dispose();
-          remote = createRemotePlayer(scene, camera, ctx.avatarFactories, p.role, { reduced: ctx.reduced });
+          remote = createRemotePlayer(scene, camera, ctx.avatarFactories, p.role, { reduced: ctx.reduced, name: prevName });
+        }
+        if (remote && typeof p.name === 'string') {
+          remote.setName(p.name);
+          room.partnerName = remote.name;
         }
         remote?.setWardrobe(p.wardrobe);
         remote?.setUmbrella(p.umbrella);
+        refreshHud();
+        break;
+      case 'name':
+        if (remote) {
+          remote.setName(p.name || '');
+          room.partnerName = remote.name;
+          refreshHud();
+        }
         break;
       case 'wardrobe':
         remote?.setWardrobe(p);
@@ -269,7 +316,7 @@ export function createGame(ctx) {
         if (!isGuest()) combat.applyDamage(p.id, p.dmg, p.el, false, now, p.knock);
         break;
       case 'kill':
-        rewardKill(p.x, p.z);
+        rewardKill(p);
         break;
       case 'reaction':
         celebrateReaction(p.x, p.y, p.z);
@@ -289,7 +336,7 @@ export function createGame(ctx) {
       case 'shrineWish':
         partnerShrineWishAt = now;
         if (now - myShrineWishAt < 8) triggerFinale(true);
-        else ctx.toast('🏮 Your partner released a lantern at the shrine — join them!', 4200);
+        else ctx.toast(`🏮 ${remote?.name || 'Your friend'} released a lantern at the shrine — press L to join!`, 4200);
         break;
       case 'finale':
         triggerFinale(false);
@@ -313,13 +360,13 @@ export function createGame(ctx) {
         ctx.spawnSkyLantern(s.x + Math.cos(a) * r, ctx.getGround(s.x, s.z) + 1, s.z + Math.sin(a) * r);
       }, i * 260);
     }
-    fx.ring(s.x, ctx.getGround(s.x, s.z) + 0.3, s.z, 4, { colors: ['#ffd27a', '#ffb3d6', '#fff6c8'], count: 140, size: 0.34, up: 3.2 });
-    ctx.banner('✦ TOGETHER ✦', 'Two lanterns, one wish');
+    fx.ring(s.x, ctx.getGround(s.x, s.z) + 0.3, s.z, 4, { colors: ['#ffd27a', '#8be9fd', '#fff6c8'], count: 140, size: 0.34, up: 3.2 });
+    ctx.banner('✦ SKY LANTERN FESTIVAL ✦', 'Ten golden lanterns rise over the Blossom Grove');
     setTimeout(() => (finaleDone = false), 15000);
   }
 
   function finaleCelebration() {
-    ctx.banner('A GARDEN FOR TWO', 'Quest complete ♡ The Aurora Silk umbrella is yours');
+    ctx.banner('BLOSSOM REALM', 'Realm Quest complete ✦ Aurora Silk umbrella unlocked!');
     const aurora = UMBRELLA_COLORS.find((u) => u.id === 'aurora');
     if (aurora) {
       progress.setUmbrella('aurora');
@@ -328,12 +375,22 @@ export function createGame(ctx) {
     }
   }
 
-  // ------------------------------------------------------------ HUD
   const hud = createHud({
     onOpen: () => ctx.closeOtherPanels(),
     onJump: () => abilities.requestJump(),
     onSkill: (which) => castLocal(which),
     onRole: (r) => setRole(r),
+    onNameChange: (name) => {
+      progress.setPlayerName(name);
+      net.sendEvent('name', { name: progress.state.playerName });
+      refreshHud();
+    },
+    onDrawTea: (deckKey) => hangout.drawTeaCard(deckKey, true),
+    onStartStarfall: () => hangout.startStarfall(),
+    onStartRace: () => hangout.startParkourRace(true),
+    onStartTrial: () => hangout.startGuardianTrial(true),
+    onToggleSpirit: () => ctx.toggleSpiritFollow?.(),
+    onEmote: (id) => hangout.triggerEmote(id, true),
     onCreate: async () => {
       hud.setError('');
       try {
@@ -368,6 +425,7 @@ export function createGame(ctx) {
       await net.disconnect();
       room.code = null;
       room.partner = false;
+      room.partnerName = '';
       partnerId = null;
       remote?.dispose();
       remote = null;
@@ -396,20 +454,27 @@ export function createGame(ctx) {
   }
 
   function refreshHud() {
-    hud.setData({ role, progress: progress.state, quest: progress.currentQuest(), room, counts: collect.counts() });
+    hud.setData({
+      role,
+      progress: progress.state,
+      quest: progress.currentQuest(),
+      room,
+      counts: collect.counts(),
+      chatHistory: hangout.chatHistory,
+      spiritFollowing: ctx.isSpiritFollowing?.() || false
+    });
   }
 
-  // join from ?room=CODE links
   const urlRoom = normalizeRoomCode(new URLSearchParams(location.search).get('room'));
   if (urlRoom.length === 5) room.prefill = urlRoom;
 
   function castLocal(which) {
+    ctx.getAvatarApi?.()?.setEmote?.('stop');
     const yaw = ctx.getYaw();
     const facing = { x: -Math.sin(yaw), z: -Math.cos(yaw) };
     const ok = combat.cast(role, which, player.position, facing, performance.now() / 1000);
     if (ok) {
       if (which !== 'basic') progress.track('skills');
-      // turn to face the attack direction
       player.rotation.y = Math.atan2(facing.x, facing.z);
       if (which === 'burst') ctx.chime([392, 523.25, 783.99]);
       else if (which === 'skill') ctx.chime([523.25, 659.25]);
@@ -417,27 +482,31 @@ export function createGame(ctx) {
     return ok;
   }
 
-  let sprintHeld = false;
   refreshHud();
 
   const v3 = new T.Vector3();
   let hudTimer = 0;
 
   return {
-    debug: { coop, combat, collect, patches, updraftSites, isGuest },
+    debug: { coop, combat, collect, hangout, patches, updraftSites, isGuest },
     abilities,
     combat,
+    hangout,
     progress,
     hud,
     net,
+    refreshHud,
     get role() {
       return role;
     },
     get partner() {
       return remote;
     },
-    /** keyboard: return true if the game consumed the key */
+    get chatOpen() {
+      return hangout.chatOpen;
+    },
     onKeyDown(e) {
+      if (hangout.onKeyDown(e)) return true;
       if (e.code === 'Space') {
         abilities.requestJump();
         return true;
@@ -450,17 +519,30 @@ export function createGame(ctx) {
         if (room.prefill && !room.code) hud.openAdventure('together');
         return true;
       }
+      if (e.code === 'KeyH') {
+        ctx.toggleSpiritFollow?.();
+        refreshHud();
+        return true;
+      }
       return false;
     },
     tapAttack() {
       return castLocal('basic');
     },
-    /** E pressed: puzzle lanterns first */
     interact() {
-      return coop.tryInteract(player.position.x, player.position.z, net.myId || 'me', performance.now() / 1000);
+      if (coop.tryInteract(player.position.x, player.position.z, net.myId || 'me', performance.now() / 1000)) {
+        return true;
+      }
+      if (hangout.nearTeaHouse(player.position.x, player.position.z)) {
+        hangout.drawTeaCard('icebreakers', true);
+        return true;
+      }
+      return false;
     },
     interactPrompt() {
-      return coop.nearLantern(player.position.x, player.position.z) ? 'Light the paired lantern' : null;
+      if (coop.nearLantern(player.position.x, player.position.z)) return 'Light the paired lantern';
+      if (hangout.nearTeaHouse(player.position.x, player.position.z)) return '🍵 Draw a Tea & Talk card';
+      return null;
     },
     onWishLantern(x, z) {
       progress.track('lantern');
@@ -470,7 +552,7 @@ export function createGame(ctx) {
         myShrineWishAt = now;
         net.sendEvent('shrineWish', {});
         if (now - partnerShrineWishAt < 8) triggerFinale(true);
-        else ctx.toast('🏮 Lantern released — your partner has a few seconds to release theirs!', 4200);
+        else ctx.toast('🏮 Lantern released — send another together within a few seconds!', 4200);
       }
     },
     onFeedKoi() {
@@ -494,6 +576,7 @@ export function createGame(ctx) {
       coop.update(dt, t);
       collect.update(dt, t, player.position.x, player.position.y, player.position.z);
       remote?.update(dt, t);
+      hangout.update(dt, t);
       if (net.connected) {
         net.sendState([
           +player.position.x.toFixed(2),
@@ -504,7 +587,6 @@ export function createGame(ctx) {
           abilities.flags()
         ]);
       }
-      // HUD: stamina ring beside the character
       v3.set(player.position.x, player.position.y + 1.25, player.position.z).project(camera);
       const sx = (v3.x * 0.5 + 0.5) * innerWidth + 46;
       const sy = (-v3.y * 0.5 + 0.5) * innerHeight;
