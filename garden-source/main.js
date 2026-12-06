@@ -1855,7 +1855,7 @@ function renderTodayDrawer() {
   }
 
   // Render Cozy Girl Wardrobe Swatches
-  const curW = getWardrobe ? getWardrobe() : { outfitId: 'blush-winter', headbandId: 'sakura-pink' };
+  const curW = getWardrobe ? getWardrobe() : { outfitId: 'royal-hanbok', headbandId: 'sakura-pink' };
   const outfitList = localRole === 'boy' ? BOY_WARDROBE_OUTFITS : WARDROBE_OUTFITS;
   const hbGrid = $('headbandGrid');
   if (hbGrid) {

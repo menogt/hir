@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { buildHanbokGirlAvatar } from './hanbokGirlAvatar.js';
 
 /**
  * Generates a crisp 512×512 hand-painted Albion / stylized anime portrait texture
@@ -285,43 +286,28 @@ export function createHairLockGeo(points, rStart, rEnd, flatZ = 0.52, tubSegs = 
 
 export const WARDROBE_OUTFITS = [
   {
-    id: 'blush-winter',
-    name: 'Blush Winter Coat',
-    swatch: '#eab6c6',
-    coatTop: '#f3c4d3',
-    coatBot: '#d998ae',
-    coatShadow: '#c7839b',
+    id: 'royal-hanbok',
+    name: 'Sky Blue Hanbok',
+    swatch: '#6c96cf',
+    skirtTint: null,
+    coatTop: '#fcf9f9',
+    coatBot: '#eef0f8',
+    coatShadow: '#d8dced',
     furTop: '#fdf7ee',
     furBot: '#e3d6c4',
-    scarfTop: '#fcf5e9',
-    scarfBot: '#dfd1be',
-    skirtTop: '#4c415e',
-    skirtBot: '#342c44',
-    belt: '#734555',
-    bootTop: '#5e3c30',
-    bootBot: '#3d241d'
-  },
-  {
-    id: 'snowy-sage',
-    name: 'Snowy Cream & Sage',
-    swatch: '#dce8dc',
-    coatTop: '#f6f2e8',
-    coatBot: '#dfd7c6',
-    coatShadow: '#c7bea9',
-    furTop: '#ffffff',
-    furBot: '#e5e2db',
-    scarfTop: '#a4c2a2',
-    scarfBot: '#7c9c7c',
-    skirtTop: '#4c6654',
-    skirtBot: '#354b3d',
-    belt: '#5d4a3c',
-    bootTop: '#523b2f',
-    bootBot: '#36261e'
+    scarfTop: '#d57876',
+    scarfBot: '#b65454',
+    skirtTop: '#78a4e1',
+    skirtBot: '#547cb8',
+    belt: '#c65050',
+    bootTop: '#9c3635',
+    bootBot: '#6b2525'
   },
   {
     id: 'pastel-hanbok',
-    name: 'Sakura Hanbok Palette',
-    swatch: '#f7d6e0',
+    name: 'Sakura Rose Hanbok',
+    swatch: '#f0a6be',
+    skirtTint: '#e895b4',
     coatTop: '#fff7ee',
     coatBot: '#f1e4d4',
     coatShadow: '#e0cfc0',
@@ -336,9 +322,28 @@ export const WARDROBE_OUTFITS = [
     bootBot: '#d4c4b0'
   },
   {
+    id: 'snowy-sage',
+    name: 'Jade Spring Hanbok',
+    swatch: '#8bc4a8',
+    skirtTint: '#79b89c',
+    coatTop: '#f6f2e8',
+    coatBot: '#dfd7c6',
+    coatShadow: '#c7bea9',
+    furTop: '#ffffff',
+    furBot: '#e5e2db',
+    scarfTop: '#a4c2a2',
+    scarfBot: '#7c9c7c',
+    skirtTop: '#4c6654',
+    skirtBot: '#354b3d',
+    belt: '#5d4a3c',
+    bootTop: '#523b2f',
+    bootBot: '#36261e'
+  },
+  {
     id: 'lavender-dusk',
-    name: 'Lavender Cardigan',
-    swatch: '#c4b8e2',
+    name: 'Lavender Twilight Hanbok',
+    swatch: '#b8a6e2',
+    skirtTint: '#a692da',
     coatTop: '#cdc2e8',
     coatBot: '#a99bc9',
     coatShadow: '#8e80b2',
@@ -355,20 +360,20 @@ export const WARDROBE_OUTFITS = [
 ];
 
 export const WARDROBE_HEADBANDS = [
-  { id: 'sakura-pink', name: 'Sakura Pink', swatch: '#e47fa0', bandTop: '#f3a4be', bandBot: '#e47fa0', bowTop: '#fff0f6', bowBot: '#fbe0ea' },
+  { id: 'sakura-pink', name: 'Royal Blossom', swatch: '#d86666', bandTop: '#f3a4be', bandBot: '#e47fa0', bowTop: '#fff0f6', bowBot: '#fbe0ea' },
   { id: 'cream-pearl', name: 'Warm Cream', swatch: '#f5ebd8', bandTop: '#fffbf2', bandBot: '#e8dbc3', bowTop: '#ffffff', bowBot: '#f2e6d0' },
   { id: 'mint-sage', name: 'Garden Sage', swatch: '#8ab896', bandTop: '#a8d1b2', bandBot: '#7ba688', bowTop: '#eaf7ec', bowBot: '#cde6d2' },
   { id: 'golden-star', name: 'Golden Ribbon', swatch: '#ebc476', bandTop: '#f7db98', bandBot: '#dfa954', bowTop: '#fff7de', bowBot: '#f2d99d' }
 ];
 
-const WARDROBE_KEY = 'hir_garden_wardrobe_v1';
+const WARDROBE_KEY = 'hir_garden_wardrobe_v2';
 
 export function loadSavedWardrobe() {
   try {
     const raw = localStorage.getItem(WARDROBE_KEY);
     if (raw) return JSON.parse(raw);
   } catch {}
-  return { outfitId: 'blush-winter', headbandId: 'sakura-pink' };
+  return { outfitId: 'royal-hanbok', headbandId: 'sakura-pink' };
 }
 
 /**
@@ -507,6 +512,13 @@ export function applyCharacterSurfaceShader(material) {
  * so all 100+ sculpted geometric details render in JUST 2 DRAW CALLS TOTAL!
  */
 export function buildDetailedGirlAvatar(scene) {
+  return buildHanbokGirlAvatar(scene);
+}
+
+/**
+ * Legacy procedural girl builder kept as reference fallback.
+ */
+function buildProceduralGirlAvatarLegacy(scene) {
   const player = new T.Group();
   scene.add(player);
 
