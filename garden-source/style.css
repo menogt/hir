@@ -2119,58 +2119,345 @@ body:not(.playing) #joystick {
 }
 
 
-/* ---------------------------------------------------------------------------
-   Panel layering: while a side panel or memory card is open, tuck away the
-   floating overlays (quest cards, skill buttons, controls hint) that would
-   otherwise show through or peek out around it.
---------------------------------------------------------------------------- */
-#todayDrawer,
-#adventure {
-  top: 148px !important;
-  max-height: calc(100vh - 228px) !important;
+/* ============================================================================
+   GENSHIN-INSPIRED OPEN-WORLD RPG HUD & ZERO-OVERLAP DRAWERS
+   ============================================================================ */
+header.rpg-hud {
+  justify-content: flex-start !important;
+  align-items: flex-start !important;
+  padding: 14px 18px !important;
+  gap: 12px !important;
+  right: auto !important;
 }
-body:has(#todayDrawer:not([hidden])) #questTracker,
-body:has(#map:not([hidden])) #questTracker,
-body:has(#journal:not([hidden])) #questTracker,
-body:has(#adventure:not([hidden])) #questTracker,
-body:has(#todayDrawer:not([hidden])) .gh-quest,
-body:has(#map:not([hidden])) .gh-quest,
-body:has(#journal:not([hidden])) .gh-quest,
-body:has(#adventure:not([hidden])) .gh-quest,
-body:has(#message:not([hidden])) .gh-quest,
+
+.minimap-area {
+  align-items: flex-start !important;
+  gap: 8px !important;
+}
+
+.minimap-wrap {
+  width: 108px !important;
+  height: 108px !important;
+  padding: 3px !important;
+  background: rgba(18, 24, 34, 0.56) !important;
+  border: 1.5px solid rgba(242, 229, 201, 0.44) !important;
+  box-shadow: 0 8px 24px rgba(10, 14, 22, 0.32), 0 0 0 2px rgba(255, 255, 255, 0.08) !important;
+}
+
+#minimapCanvas {
+  width: 98px !important;
+  height: 98px !important;
+}
+
+.minimap-tag {
+  bottom: -4px !important;
+  right: -2px !important;
+  left: auto !important;
+  transform: none !important;
+  padding: 1px 6px !important;
+  font-size: 9px !important;
+  border-radius: 999px !important;
+  background: rgba(22, 26, 36, 0.9) !important;
+  color: #f5d292 !important;
+  border: 1px solid rgba(245, 210, 146, 0.45) !important;
+}
+
+.rpg-crest {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  padding: 6px 0 0 2px !important;
+  gap: 0 !important;
+  pointer-events: none !important;
+}
+.rpg-crest::before,
+.rpg-crest::after,
+.crest-sigil {
+  display: none !important;
+}
+.rpg-crest .brand {
+  font-size: 9px;
+  letter-spacing: 0.2em;
+  color: rgba(248, 240, 226, 0.82);
+  text-shadow: 0 1px 6px rgba(12, 16, 26, 0.85);
+}
+.rpg-crest #place {
+  font-size: 14px;
+  letter-spacing: 0.1em;
+  color: #fff6e4;
+  text-shadow: 0 2px 10px rgba(10, 14, 24, 0.92);
+}
+.rpg-crest .trail-bar {
+  width: 86px;
+  height: 4px;
+  border: none !important;
+  background: rgba(255, 255, 255, 0.24) !important;
+}
+.rpg-crest #count {
+  font-size: 10.5px;
+  color: rgba(255, 250, 242, 0.9);
+  text-shadow: 0 1px 6px rgba(10, 14, 24, 0.9);
+}
+
+/* Unified single objective tracker lives in hud.js (.gh-quest) — hide duplicate */
+#questTracker {
+  display: none !important;
+}
+
+/* Frameless Top-Right Open-World Action Icon Bar */
+#hotbar.rpg-hotbar {
+  position: fixed !important;
+  top: 14px !important;
+  right: 18px !important;
+  left: auto !important;
+  bottom: auto !important;
+  transform: none !important;
+  z-index: 34 !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 7px !important;
+  padding: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  max-width: calc(100vw - 320px) !important;
+}
+
+#hotbar .hot-slot {
+  position: relative !important;
+  width: 36px !important;
+  height: 36px !important;
+  min-height: 36px !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  display: grid !important;
+  place-items: center !important;
+  background: rgba(20, 24, 34, 0.48) !important;
+  border: 1px solid rgba(242, 229, 201, 0.34) !important;
+  backdrop-filter: blur(8px) !important;
+  color: #fff7ea !important;
+  box-shadow: 0 4px 12px rgba(10, 14, 24, 0.25) !important;
+}
+#hotbar .hot-slot:hover,
+#hotbar .hot-slot[aria-expanded="true"],
+#hotbar .hot-slot[aria-pressed="true"]#tourButton {
+  background: rgba(245, 210, 146, 0.28) !important;
+  border-color: #f5d292 !important;
+  transform: translateY(-1px) scale(1.05);
+}
+#hotbar .hot-slot .slot-icon {
+  font-size: 15px !important;
+  line-height: 1 !important;
+  color: #fff5e2 !important;
+}
+#hotbar .hot-slot .slot-label {
+  display: none !important;
+}
+#hotbar .hot-slot kbd {
+  position: absolute !important;
+  bottom: -4px !important;
+  right: -3px !important;
+  min-width: 15px !important;
+  height: 15px !important;
+  padding: 0 3px !important;
+  font-size: 8.5px !important;
+  line-height: 13px !important;
+  border-radius: 4px !important;
+  background: rgba(18, 22, 32, 0.92) !important;
+  border: 1px solid rgba(245, 210, 146, 0.5) !important;
+  color: #f5d292 !important;
+}
+#hotbar .hot-slot .slot-badge {
+  position: absolute !important;
+  top: -5px !important;
+  right: -6px !important;
+  font-size: 8px !important;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 999px;
+  background: rgba(24, 28, 40, 0.92);
+  border: 1px solid rgba(241, 179, 200, 0.55);
+  color: #f9d5e2 !important;
+  margin: 0 !important;
+}
+#hotbar .hot-slot .new-dot {
+  position: absolute !important;
+  top: 0 !important;
+  right: 0 !important;
+  margin: 0 !important;
+}
+
+/* Remove permanent bottom clutter text — keycaps already guide cleanly */
+#hint {
+  display: none !important;
+}
+
+#interact {
+  bottom: 52px !important;
+  left: 50% !important;
+  transform: translateX(-50%) !important;
+  padding: 8px 18px !important;
+  font-size: 12.5px !important;
+  background: rgba(20, 24, 34, 0.72) !important;
+  border: 1px solid rgba(245, 210, 146, 0.62) !important;
+  color: #fff6e4 !important;
+  z-index: 33 !important;
+}
+
+#status {
+  bottom: 102px !important;
+  z-index: 35 !important;
+}
+
+/* Zero-Overlap Flex-Column Drawers (#todayDrawer, #map, #journal, #adventure) */
+#todayDrawer,
+#map,
+#journal,
+#adventure {
+  position: fixed !important;
+  top: 64px !important;
+  right: 18px !important;
+  width: min(390px, calc(100vw - 28px)) !important;
+  max-height: calc(100vh - 88px) !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  z-index: 44 !important;
+  border-radius: 16px !important;
+  border: 1px solid rgba(242, 229, 201, 0.28) !important;
+  background: rgba(22, 26, 36, 0.88) !important;
+  backdrop-filter: blur(18px) !important;
+  box-shadow: 0 22px 54px rgba(8, 12, 20, 0.52) !important;
+}
+#todayDrawer:not([hidden]),
+#map:not([hidden]),
+#journal:not([hidden]),
+#adventure:not([hidden]) {
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+#todayDrawer .panel-head,
+#map .panel-head,
+#journal .panel-head {
+  position: relative !important;
+  top: auto !important;
+  flex-shrink: 0 !important;
+  padding: 15px 18px 11px !important;
+  margin: 0 !important;
+  background: rgba(20, 24, 34, 0.96) !important;
+  border-bottom: 1px solid rgba(242, 229, 201, 0.16) !important;
+}
+
+#todayDrawer .today-tabs {
+  flex-shrink: 0 !important;
+  padding: 10px 18px 6px !important;
+  margin: 0 !important;
+  background: rgba(20, 24, 34, 0.5) !important;
+}
+
+.drawer-scroll {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+  padding: 10px 18px 18px !important;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(242, 229, 201, 0.32) transparent;
+}
+.drawer-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.drawer-scroll::-webkit-scrollbar-thumb {
+  background: rgba(242, 229, 201, 0.3);
+  border-radius: 3px;
+}
+
+body:has(#todayDrawer:not([hidden])) .gh-party-dock,
+body:has(#map:not([hidden])) .gh-party-dock,
+body:has(#journal:not([hidden])) .gh-party-dock,
+body:has(#adventure:not([hidden])) .gh-party-dock,
+body:has(#message:not([hidden])) .gh-party-dock,
 body:has(#todayDrawer:not([hidden])) .gh-skills,
 body:has(#map:not([hidden])) .gh-skills,
 body:has(#journal:not([hidden])) .gh-skills,
 body:has(#adventure:not([hidden])) .gh-skills,
 body:has(#message:not([hidden])) .gh-skills,
-body:has(#todayDrawer:not([hidden])) #hint,
-body:has(#map:not([hidden])) #hint,
-body:has(#journal:not([hidden])) #hint,
-body:has(#adventure:not([hidden])) #hint,
-body:has(#message:not([hidden])) #hint {
+body:has(#todayDrawer:not([hidden])) .gh-quest,
+body:has(#map:not([hidden])) .gh-quest,
+body:has(#journal:not([hidden])) .gh-quest,
+body:has(#adventure:not([hidden])) .gh-quest,
+body:has(#message:not([hidden])) .gh-quest {
   visibility: hidden !important;
 }
-@media (max-width: 720px) {
-  #todayDrawer,
-  #adventure {
-    top: 76px !important;
-    max-height: calc(100vh - 170px) !important;
-  }
-  body:has(#todayDrawer:not([hidden])) #minimapArea,
-  body:has(#adventure:not([hidden])) #minimapArea,
-  body:has(#map:not([hidden])) #minimapArea,
-  body:has(#journal:not([hidden])) #minimapArea {
-    visibility: hidden;
-  }
+
+.rpg-banner {
+  z-index: 36;
+  top: 62px;
 }
 
-/* Banner always above the game HUD; on phones it sits under the crest + level row and never wraps wide */
-.rpg-banner { z-index: 35; }
 @media (max-width: 720px) {
+  header.rpg-hud {
+    padding: 10px 10px !important;
+    gap: 8px !important;
+  }
+  .minimap-wrap {
+    width: 72px !important;
+    height: 72px !important;
+  }
+  #minimapCanvas {
+    width: 64px !important;
+    height: 64px !important;
+  }
+  .rpg-crest {
+    display: none !important;
+  }
+  #hotbar.rpg-hotbar {
+    top: 10px !important;
+    right: 10px !important;
+    gap: 5px !important;
+    max-width: calc(100vw - 100px) !important;
+    overflow-x: auto !important;
+    padding-bottom: 5px !important;
+    scrollbar-width: none;
+  }
+  #hotbar .hot-slot {
+    width: 32px !important;
+    height: 32px !important;
+    min-height: 32px !important;
+    flex-shrink: 0 !important;
+  }
+  #hotbar .hot-slot kbd {
+    display: none !important;
+  }
+  #todayDrawer,
+  #map,
+  #journal,
+  #adventure {
+    top: 56px !important;
+    right: 10px !important;
+    width: calc(100vw - 20px) !important;
+    max-height: calc(100vh - 76px) !important;
+  }
+  #joystick {
+    left: 12px !important;
+    bottom: 62px !important;
+    width: 78px !important;
+    height: 78px !important;
+  }
+  #interact {
+    bottom: 154px !important;
+    font-size: 11.5px !important;
+    max-width: 68vw !important;
+  }
+  #status {
+    bottom: 196px !important;
+    font-size: 11.5px !important;
+  }
   .rpg-banner {
-    top: 128px;
-    max-width: calc(100vw - 32px);
-    padding: 8px 16px;
+    top: 96px;
+    max-width: calc(100vw - 28px);
+    padding: 8px 14px;
     gap: 8px;
   }
   #rpgBannerTitle { font-size: 16px; }

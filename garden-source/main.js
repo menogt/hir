@@ -11,6 +11,8 @@ import {
   PATH_CURVES,
   BRIDGE_CONFIG,
   getWalkableHeight,
+  getCozySeats,
+  isInsideTeaHouse,
   isPlayerBlocked,
   pondSignedDistance,
   getRopeFenceRuns,
@@ -1745,7 +1747,11 @@ function openNodePanel(node, nodeIdx) {
 // ============================================================================
 // LIVING DAILY GARDEN UI CONTROLLER (Today's Letter · Stamps · Mood Jar · Style · Koi)
 // ============================================================================
-let nearLivingAction = null; // 'envelope' | 'visitor' | 'koi' | null
+let nearLivingAction = null; // 'envelope' | 'visitor' | 'spirit' | 'seat' | 'koi' | null
+let nearSeat = null;
+let seatedSpot = null;
+const cozySeats = getCozySeats();
+let indoorCamBlend = 0;
 let selectedMoodOption = MOOD_OPTIONS[0];
 
 function openTodayDrawer(tabName = 'daily') {
@@ -2027,13 +2033,30 @@ function interact() {
     toggleSpiritFollow();
     return;
   }
+  if (nearLivingAction === 'seat' && nearSeat) {
+    stopTour();
+    keys.clear();
+    velocity.x = velocity.z = 0;
+    seatedSpot = nearSeat;
+    player.position.set(nearSeat.x, getWalkableHeight(nearSeat.x, nearSeat.z) + (nearSeat.yOffset || 0), nearSeat.z);
+    player.rotation.y = Math.atan2(nearSeat.faceX - nearSeat.x, nearSeat.faceZ - nearSeat.z);
+    if (isInsideTeaHouse(nearSeat.x, nearSeat.z)) {
+      yaw = player.rotation.y + 0.55;
+    }
+    if (currentAvatar?.activeEmote !== 'sit') {
+      game?.hangout?.triggerEmote?.('sit', true);
+    }
+    chime([392.0, 493.88, 587.33]);
+    showStatusToast('🍵 Seated — walk with WASD to stand, or press B → Hangout for Tea & Talk cards', 3800);
+    return;
+  }
   if (game?.interact()) return;
   if (nearLivingAction === 'envelope') {
     collectDailyEnvelopeNow();
     return;
   }
   if (nearLivingAction === 'visitor') {
-    triggerDiscoveryBurst(dailyVisitor.x, getTerrainHeight(dailyVisitor.x, dailyVisitor.z) + 0.5, dailyVisitor.z);
+    triggerDiscoveryBurst(dailyVisitor.x, getWalkableHeight(dailyVisitor.x, dailyVisitor.z) + 0.5, dailyVisitor.z);
     chime([523.25, 659.25, 783.99]);
     showStatusToast(`✿ ${dailyVisitor.visitor.name}: ${dailyVisitor.visitor.note}`, 4600);
     return;
@@ -2142,6 +2165,13 @@ $('sound').onclick = () => {
   if (sound && started) ensureAudio();
   else audioCtx?.suspend();
 };
+
+$('partyBarBtn')?.addEventListener('click', () => {
+  closeTodayDrawer();
+  $('map').hidden = true;
+  $('journal').hidden = true;
+  game?.hud.toggleAdventure();
+});
 
 $('minimapWrap')?.addEventListener('click', () => $('mapButton').click());
 
@@ -2634,10 +2664,14 @@ function frame(now) {
       if (!blocked) {
         player.position.x = nx;
         player.position.z = nz;
-        if (speed > 0.65) movedWhileWalking = true;
+        if (speed > 0.65) {
+          movedWhileWalking = true;
+          seatedSpot = null;
+        }
       }
+      if (currentAvatar?.activeEmote !== 'sit') seatedSpot = null;
       // jump / glide / updraft vertical motion (falls back to ground-snapping without the game layer)
-      const groundY = getWalkableHeight(player.position.x, player.position.z);
+      const groundY = getWalkableHeight(player.position.x, player.position.z) + (seatedSpot?.yOffset || 0);
       player.position.y = game ? game.updateVertical(dt, t, groundY) : groundY;
       if (game?.abilities.airborne) movedWhileWalking = false;
       if (speed > 0.18) {
@@ -2694,9 +2728,10 @@ function frame(now) {
   moonHalo.visible = QUALITY_LEVELS[qualityIndex] !== 'low' && moonHalo.material.opacity > 0.02;
   curMoodLightScale = T.MathUtils.lerp(curMoodLightScale, targetMood.lightScale * moodLightBoost, moodLerp);
 
-  // Nearest interactive station + Living Daily Envelope / Visitor / Bridge Koi feeding
+  // Nearest interactive station + Living Daily Envelope / Visitor / Cozy Seat / Bridge Koi feeding
   nearest = -1;
   nearLivingAction = null;
+  nearSeat = null;
   let minDist = 3.6;
   allInteractiveNodes.forEach((node, idx) => {
     const radius = node.interactionRadius || 3.2;
@@ -2707,19 +2742,32 @@ function frame(now) {
     }
   });
 
+  let minSeatDist = 1.55;
+  for (let i = 0; i < cozySeats.length; i++) {
+    const seat = cozySeats[i];
+    const sd = Math.hypot(seat.x - player.position.x, seat.z - player.position.z);
+    if (sd < minSeatDist) {
+      minSeatDist = sd;
+      nearSeat = seat;
+    }
+  }
+
   const dEnv = Math.hypot(dailyEnvelope.x - player.position.x, dailyEnvelope.z - player.position.z);
   const dVis = Math.hypot(dailyVisitor.x - player.position.x, dailyVisitor.z - player.position.z);
   const dGhostNow = Math.hypot(ghost.position.x - player.position.x, ghost.position.z - player.position.z);
   const dPondKoi = pondSignedDistance(player.position.x, player.position.z);
   if (dEnv < 2.25 && !dailyEnvelope.collected) nearLivingAction = 'envelope';
-  else if (dVis < 2.15) nearLivingAction = 'visitor';
+  else if (dVis < 1.55 && (!nearSeat || dVis < minSeatDist)) nearLivingAction = 'visitor';
   else if (dGhostNow < 2.75 && (spiritFollowing || foundDiscoveries.has('discovery-03'))) nearLivingAction = 'spirit';
+  else if (nearSeat && currentAvatar?.activeEmote !== 'sit') nearLivingAction = 'seat';
   else if (nearest < 0 && dPondKoi < 2.1) nearLivingAction = 'koi';
   else if (nearest < 0 && dEnv < 2.25) nearLivingAction = 'envelope';
 
   const gamePrompt = nearest < 0 && nearLivingAction === null && game ? game.interactPrompt() : null;
   const hasPrompt = nearest >= 0 || nearLivingAction !== null || !!gamePrompt;
   $('interact').hidden = !started || !hasPrompt || !$('message').hidden || $('note').open;
+  if (isInsideTeaHouse(player.position.x, player.position.z)) $('place').textContent = 'TEA HOUSE INTERIOR';
+  else if (Math.hypot(player.position.x - HERO_SITES.jeongja.x, player.position.z - HERO_SITES.jeongja.z) < 2.2) $('place').textContent = 'JEONGJA PAVILION';
   if (gamePrompt) $('interact').textContent = `${gamePrompt}${mobile ? '' : ' · E'}`;
   if (nearLivingAction === 'envelope') {
     $('interact').textContent = `${dailyEnvelope.collected ? 'Reread' : 'Open'} today’s letter${mobile ? '' : ' · E'}`;
@@ -2730,6 +2778,9 @@ function frame(now) {
   } else if (nearLivingAction === 'spirit') {
     $('interact').textContent = `${spiritFollowing ? 'Let the little spirit rest' : 'Call the little spirit'}${mobile ? '' : ' · E'}`;
     $('place').textContent = 'LITTLE GARDEN SPIRIT';
+  } else if (nearLivingAction === 'seat' && nearSeat) {
+    $('interact').textContent = `${nearSeat.label}${mobile ? '' : ' · E'}`;
+    $('place').textContent = nearSeat.place;
   } else if (nearest >= 0) {
     const node = allInteractiveNodes[nearest];
     $('interact').textContent = `${node.interactLabel}${mobile ? '' : ' · E'}`;
@@ -2797,8 +2848,12 @@ function frame(now) {
     look.lerp(dLook, reduced ? 1 : 1 - Math.exp(-dt * 6.5));
     camera.lookAt(look);
   } else {
-    const camDist = 4.6;
-    const camH = 2.15;
+    const inIndoor = isInsideTeaHouse(player.position.x, player.position.z);
+    indoorCamBlend = T.MathUtils.lerp(indoorCamBlend, inIndoor ? 1 : 0, reduced ? 1 : 1 - Math.exp(-dt * 4.8));
+    const camDist = T.MathUtils.lerp(4.6, 2.25, indoorCamBlend);
+    const camH = T.MathUtils.lerp(2.15, 1.38, indoorCamBlend);
+    const lookY = T.MathUtils.lerp(1.42, 0.96, indoorCamBlend);
+    const lookFwd = T.MathUtils.lerp(3.8, 1.45, indoorCamBlend);
     camTarget.set(
       player.position.x + Math.sin(yaw) * camDist,
       player.position.y + camH,
@@ -2806,9 +2861,9 @@ function frame(now) {
     );
     camera.position.lerp(camTarget, reduced ? 1 : 1 - Math.exp(-dt * 5.2));
     look.set(
-      player.position.x - Math.sin(yaw) * 3.8,
-      player.position.y + 1.42,
-      player.position.z - Math.cos(yaw) * 3.8
+      player.position.x - Math.sin(yaw) * lookFwd,
+      player.position.y + lookY,
+      player.position.z - Math.cos(yaw) * lookFwd
     );
     camera.lookAt(look);
   }

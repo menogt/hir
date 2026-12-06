@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { getGroundHeight, getWalkableHeight, HERO_SITES } from '../../layout.js';
+import { getWalkableHeight, HERO_SITES, buildingLocalToWorld } from '../../layout.js';
 
 export const GARDEN_CONTENT_VERSION = '2026-12-living-v1';
 
@@ -10,10 +10,13 @@ const SEEN_NEW_KEY = 'hir_garden_seen_new_v1';
 
 export const NEW_FEATURE_MEMORY_IDS = ['memory-11', 'memory-12', 'memory-13'];
 
+const thStepSpot = buildingLocalToWorld(1.92, -1.35, HERO_SITES.teaHouse);
+const jjDeckSpot = buildingLocalToWorld(-0.92, -0.88, HERO_SITES.jeongja);
+
 export const DAILY_ENVELOPE_SPOTS = [
-  { id: 'teahouse-steps', label: 'by the Tea House lakeside steps', x: -3.9, z: -2.4 },
+  { id: 'teahouse-steps', label: 'on the Tea House wooden veranda', x: thStepSpot.x, z: thStepSpot.z },
   { id: 'bridge-crown', label: 'resting along the arched stone bridge', x: 0.0, z: 0.65 },
-  { id: 'jeongja-veranda', label: 'beside the Jeongja rest pavilion', x: 6.1, z: -4.2 },
+  { id: 'jeongja-veranda', label: 'on the Jeongja Pavilion wooden deck', x: jjDeckSpot.x, z: jjDeckSpot.z },
   { id: 'west-lantern', label: 'near the west bridge stone lantern', x: -5.4, z: 2.3 },
   { id: 'east-path', label: 'along the right-bank sakura walk', x: 7.4, z: 5.0 },
   { id: 'shrine-edge', label: 'near the Blossom Shrine lotus basin', x: 1.6, z: -13.2 },
@@ -156,34 +159,36 @@ export function getDailySurpriseData(now = new Date()) {
   const stamp = DAILY_STAMPS[seed % DAILY_STAMPS.length];
   const letter = SPECIAL_DATE_LETTERS[mmdd] || DAILY_LETTERS[seed % DAILY_LETTERS.length];
   const visitorIdx = seed % 4;
+  const catSpot = buildingLocalToWorld(1.92, 1.38, HERO_SITES.teaHouse);
+  const craneSpot = buildingLocalToWorld(-0.82, 0.92, HERO_SITES.jeongja);
   const visitors = [
     {
       id: 'cat',
       name: 'Sleepy Calico Cat',
-      note: 'A warm calico cat curled up on the Tea House lakeside steps, purring softly in the winter sun.',
-      x: HERO_SITES.teaHouse.x + 2.8,
-      z: HERO_SITES.teaHouse.z + 1.25
+      note: 'A warm calico cat curled up on the Tea House wooden veranda, purring softly in the winter sun.',
+      x: catSpot.x,
+      z: catSpot.z
     },
     {
       id: 'snowman',
       name: 'Tiny Garden Snowman',
-      note: 'Someone built a miniature snowman with a blush scarf right beside the west bridge landing.',
-      x: -4.75,
-      z: 1.55
+      note: 'Someone built a miniature snowman with a blush scarf right beside the left meadow trail.',
+      x: -10.6,
+      z: 3.4
     },
     {
       id: 'crane',
       name: 'Golden Origami Crane',
-      note: 'A freshly folded golden paper crane rests gently beside the Jeongja pavilion.',
-      x: HERO_SITES.jeongja.x - 1.35,
-      z: HERO_SITES.jeongja.z + 1.65
+      note: 'A freshly folded golden paper crane rests gently on the Jeongja pavilion wooden deck.',
+      x: craneSpot.x,
+      z: craneSpot.z
     },
     {
       id: 'fox',
       name: 'Little Lantern Fox',
       note: 'A sleepy cream-and-peach little fox tucked itself near the blossoms to watch the snow drift.',
       x: 4.9,
-      z: 3.1
+      z: -15.2
     }
   ];
   return {
@@ -368,7 +373,7 @@ export function buildDailyEnvelopeMesh(scene, dailyData) {
 export function buildDailyVisitorMesh(scene, dailyData) {
   const { visitor } = dailyData;
   const { x, z } = visitor;
-  const baseY = getGroundHeight(x, z);
+  const baseY = getWalkableHeight(x, z);
   const parts = [];
 
   if (visitor.id === 'cat') {

@@ -33,7 +33,7 @@ export const BRIDGE_CONFIG = {
 
 export const HERO_SITES = {
   spawn: { x: -5.2, z: 16.6, yaw: -0.24 },
-  teaHouse: { x: -8.0, z: -7.8, rotY: 0.34, footprintRadius: 4.2 },
+  teaHouse: { x: -9.8, z: -8.2, rotY: 0.30, footprintRadius: 4.2 },
   jeongja: { x: 8.2, z: -6.3, rotY: -0.26, footprintRadius: 3.8 },
   bridgeWest: { x: -4.8, z: 0.0, footprintRadius: 3.0 },
   bridgeEast: { x: 4.8, z: 0.0, footprintRadius: 3.0 },
@@ -289,23 +289,137 @@ export function getGroundHeight(x, z) {
   return Math.max(0.04, 0.06 + gentle * flatMask + perimeterRise);
 }
 
+export function worldToBuildingLocal(x, z, site) {
+  const dx = x - site.x;
+  const dz = z - site.z;
+  const c = Math.cos(site.rotY || 0);
+  const s = Math.sin(site.rotY || 0);
+  return {
+    lx: dx * c - dz * s,
+    lz: dx * s + dz * c
+  };
+}
+
+export function buildingLocalToWorld(lx, lz, site) {
+  const c = Math.cos(site.rotY || 0);
+  const s = Math.sin(site.rotY || 0);
+  return {
+    x: site.x + lx * c + lz * s,
+    z: site.z - lx * s + lz * c
+  };
+}
+
+export function isInsideTeaHouse(x, z) {
+  const { lx, lz } = worldToBuildingLocal(x, z, HERO_SITES.teaHouse);
+  return lx >= -2.1 && lx <= 2.35 && Math.abs(lz) <= 1.75;
+}
+
+export function getCozySeats() {
+  const th = HERO_SITES.teaHouse;
+  const jj = HERO_SITES.jeongja;
+  const thN = buildingLocalToWorld(-0.25, -0.92, th);
+  const thNFace = buildingLocalToWorld(-0.25, 0.25, th);
+  const thS = buildingLocalToWorld(-0.25, 0.92, th);
+  const thSFace = buildingLocalToWorld(-0.25, -0.25, th);
+  const jjN = buildingLocalToWorld(1.06, -0.56, jj);
+  const jjNFace = buildingLocalToWorld(-0.5, -0.56, jj);
+  const jjS = buildingLocalToWorld(1.06, 0.56, jj);
+  const jjSFace = buildingLocalToWorld(-0.5, 0.56, jj);
+
+  return [
+    {
+      id: 'teahouse-north',
+      ...thN,
+      yOffset: 0.07,
+      faceX: thNFace.x,
+      faceZ: thNFace.z,
+      label: 'Sit at the Tea Table',
+      place: 'TEA HOUSE INTERIOR'
+    },
+    {
+      id: 'teahouse-south',
+      ...thS,
+      yOffset: 0.07,
+      faceX: thSFace.x,
+      faceZ: thSFace.z,
+      label: 'Sit at the Tea Table',
+      place: 'TEA HOUSE INTERIOR'
+    },
+    {
+      id: 'jeongja-north',
+      ...jjN,
+      yOffset: 0.34,
+      faceX: jjNFace.x,
+      faceZ: jjNFace.z,
+      label: 'Sit in the Jeongja Pavilion',
+      place: 'JEONGJA PAVILION'
+    },
+    {
+      id: 'jeongja-south',
+      ...jjS,
+      yOffset: 0.34,
+      faceX: jjSFace.x,
+      faceZ: jjSFace.z,
+      label: 'Sit in the Jeongja Pavilion',
+      place: 'JEONGJA PAVILION'
+    }
+  ];
+}
+
+export function getBuildingDeckHeight(x, z, groundY) {
+  let h = groundY;
+
+  // Tea House raised wooden veranda, interior room floor & front granite steps
+  const th = HERO_SITES.teaHouse;
+  const thLocal = worldToBuildingLocal(x, z, th);
+  const thBase = getGroundHeight(th.x, th.z);
+  const thFloor = thBase + 0.785;
+  if (thLocal.lx >= -2.55 && thLocal.lx <= 2.65 && Math.abs(thLocal.lz) <= 2.15) {
+    h = Math.max(h, thFloor);
+  } else if (thLocal.lx > 2.65 && thLocal.lx <= 3.72 && Math.abs(thLocal.lz) <= 1.25) {
+    const t = 1 - T.MathUtils.smoothstep(thLocal.lx, 2.65, 3.72);
+    h = Math.max(h, T.MathUtils.lerp(groundY, thFloor, t));
+  }
+
+  // Right-bank Jeongja Pavilion raised wood deck & west/south entrance steps
+  const jj = HERO_SITES.jeongja;
+  const jjLocal = worldToBuildingLocal(x, z, jj);
+  const jjBase = getGroundHeight(jj.x, jj.z);
+  const jjFloor = jjBase + 0.52;
+  if (Math.abs(jjLocal.lx) <= 1.72 && Math.abs(jjLocal.lz) <= 1.72) {
+    h = Math.max(h, jjFloor);
+  } else {
+    if (jjLocal.lx < -1.72 && jjLocal.lx >= -2.58 && Math.abs(jjLocal.lz) <= 1.1) {
+      const tw = 1 - T.MathUtils.smoothstep(-jjLocal.lx, 1.72, 2.58);
+      h = Math.max(h, T.MathUtils.lerp(groundY, jjFloor, tw));
+    }
+    if (jjLocal.lz > 1.72 && jjLocal.lz <= 2.58 && Math.abs(jjLocal.lx) <= 1.1) {
+      const ts = 1 - T.MathUtils.smoothstep(jjLocal.lz, 1.72, 2.58);
+      h = Math.max(h, T.MathUtils.lerp(groundY, jjFloor, ts));
+    }
+  }
+
+  return h;
+}
+
 /**
  * Walkable elevation used by player, shy spirit, and camera ground-follow.
- * Seamlessly transitions onto the arched stone bridge when stepping onto the bridge deck.
+ * Seamlessly transitions onto the arched stone bridge, Tea House floor, and Jeongja deck.
  */
 export function getWalkableHeight(x, z) {
+  const groundY = getGroundHeight(x, z);
+  let h = groundY;
   if (isOnBridge(x, z, 0.35, 0.12)) {
     const bridgeY = getBridgeDeckHeight(x);
-    const groundY = getGroundHeight(x, z);
-    // Smooth blend at the very ends of the bridge landings
     const absX = Math.abs(x);
     if (absX > BRIDGE_CONFIG.spanHalfX - 0.35) {
       const blend = 1 - T.MathUtils.smoothstep(absX, BRIDGE_CONFIG.spanHalfX - 0.35, BRIDGE_CONFIG.spanHalfX + 0.35);
-      return T.MathUtils.lerp(groundY, bridgeY, blend);
+      h = Math.max(h, T.MathUtils.lerp(groundY, bridgeY, blend));
+    } else {
+      h = Math.max(h, bridgeY);
     }
-    return Math.max(groundY, bridgeY);
   }
-  return getGroundHeight(x, z);
+  return Math.max(h, getBuildingDeckHeight(x, z, groundY));
 }
 
 /**

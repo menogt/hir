@@ -4,6 +4,7 @@ import {
   WATER_LEVEL,
   BRIDGE_CONFIG,
   HERO_SITES,
+  buildingLocalToWorld,
   getGroundHeight,
   getBridgeDeckHeight,
   registerPlacement
@@ -301,13 +302,13 @@ export function buildKoreanTeaHouse(scene, lib) {
     }
   }
 
-  // Two-tier carved lakeside granite steps descending toward pond edge
-  const frontStepTop = new T.Mesh(new T.BoxGeometry(1.75, 0.26, 0.62), stone);
-  frontStepTop.position.set(2.96, 0.34, 0);
+  // Two-tier carved wide lakeside granite steps leading smoothly onto the open Tea House doorway
+  const frontStepTop = new T.Mesh(new T.BoxGeometry(0.68, 0.28, 2.24), stone);
+  frontStepTop.position.set(2.86, 0.44, 0);
   frontStepTop.castShadow = frontStepTop.receiveShadow = true;
   g.add(frontStepTop);
-  const frontStepBot = new T.Mesh(new T.BoxGeometry(1.96, 0.22, 0.56), stoneDark);
-  frontStepBot.position.set(3.26, 0.12, 0);
+  const frontStepBot = new T.Mesh(new T.BoxGeometry(0.64, 0.24, 2.42), stoneDark);
+  frontStepBot.position.set(3.30, 0.18, 0);
   frontStepBot.receiveShadow = true;
   g.add(frontStepBot);
 
@@ -359,20 +360,16 @@ export function buildKoreanTeaHouse(scene, lib) {
     });
   });
 
-  // Side center columns + knee-braces
-  for (const sx of [-2.35, 2.35]) {
-    const fPad = new T.Mesh(padGeo, stone);
-    fPad.position.set(sx, 0.83, 0);
-    g.add(fPad);
-
+  // Back center column only (front center kept wide open as the visitable entrance!)
+  {
     const col = new T.Mesh(colGeo, timberDark);
-    col.position.set(sx, 1.96, 0);
+    col.position.set(-2.35, 1.96, 0);
     col.castShadow = true;
     g.add(col);
 
     for (const dirZ of [-1, 1]) {
       const brace = new T.Mesh(braceGeo, timberDark);
-      brace.position.set(sx, 2.80, dirZ * 0.24);
+      brace.position.set(-2.35, 2.80, dirZ * 0.24);
       brace.rotation.x = dirZ * 0.78;
       g.add(brace);
     }
@@ -394,13 +391,22 @@ export function buildKoreanTeaHouse(scene, lib) {
   signPlaque.position.set(2.35, 2.26, 2.36);
   g.add(signPlaque);
 
-  // 4. Warm ivory hanji sliding doors (changhoji) recessed behind the lakeside veranda
+  // 4. Visitable Tea Room walls with wide slid-open front hanji doorway (lz in [-0.96, +0.96])
   const coreRoomW = 3.85;
   const coreRoomD = 3.1;
   const roomX = -0.35;
-  const frontHanji = new T.Mesh(new T.BoxGeometry(0.08, 2.05, coreRoomD - 0.12), hanji);
-  frontHanji.position.set(roomX + coreRoomW * 0.5, 1.80, 0);
-  g.add(frontHanji);
+  const doorX = roomX + coreRoomW * 0.5;
+  for (const sgn of [-1, 1]) {
+    const leaf = new T.Mesh(new T.BoxGeometry(0.08, 2.05, 0.86), hanji);
+    leaf.position.set(doorX, 1.80, sgn * 1.38);
+    g.add(leaf);
+    const jamb = new T.Mesh(new T.BoxGeometry(0.14, 2.16, 0.11), timberDark);
+    jamb.position.set(doorX + 0.02, 1.82, sgn * 0.96);
+    g.add(jamb);
+  }
+  const doorLintel = new T.Mesh(new T.BoxGeometry(0.16, 0.14, 2.04), timberDark);
+  doorLintel.position.set(doorX, 2.74, 0);
+  g.add(doorLintel);
 
   const southHanji = new T.Mesh(new T.BoxGeometry(coreRoomW - 0.16, 2.05, 0.08), hanji);
   southHanji.position.set(roomX, 1.80, coreRoomD * 0.5);
@@ -417,15 +423,74 @@ export function buildKoreanTeaHouse(scene, lib) {
   northWall.castShadow = true;
   g.add(northWall);
 
-  // Chunkier sliding door timber stiles & horizontal transom bars
-  for (let d = -1.1; d <= 1.15; d += 0.75) {
-    const stile = new T.Mesh(new T.BoxGeometry(0.13, 2.12, 0.09), timberDark);
-    stile.position.set(roomX + coreRoomW * 0.5 + 0.02, 1.80, d);
-    g.add(stile);
-  }
   const topTrack = new T.Mesh(new T.BoxGeometry(0.16, 0.14, coreRoomD + 0.14), timberDark);
-  topTrack.position.set(roomX + coreRoomW * 0.5, 2.88, 0);
+  topTrack.position.set(doorX, 2.88, 0);
   g.add(topTrack);
+
+  // 4b. Cozy Tea House Interior: Woven Mat, Low Korean Soban Tea Table, Tea Set, 2 Silk Cushions & Floor Lamp
+  const matMat = new T.MeshStandardMaterial({ color: '#c8b288', roughness: 0.92, metalness: 0.02 });
+  const celadonMat = new T.MeshStandardMaterial({ color: '#7fa898', roughness: 0.28, metalness: 0.12 });
+  const porcelainMat = new T.MeshStandardMaterial({ color: '#f7f1e6', roughness: 0.3, metalness: 0.05 });
+  const teaLiquidMat = new T.MeshStandardMaterial({ color: '#8f5e36', roughness: 0.22, metalness: 0.08 });
+  const cushionRoseMat = new T.MeshStandardMaterial({ color: '#c97c98', roughness: 0.82, metalness: 0.04 });
+  const cushionBlueMat = new T.MeshStandardMaterial({ color: '#5c78b8', roughness: 0.82, metalness: 0.04 });
+
+  const floorRug = new T.Mesh(new T.BoxGeometry(2.78, 0.026, 2.52), matMat);
+  floorRug.position.set(-0.22, 0.798, 0);
+  floorRug.receiveShadow = true;
+  g.add(floorRug);
+
+  // Low Soban wooden tea table
+  const tableTop = new T.Mesh(new T.BoxGeometry(0.96, 0.055, 0.66), timberDark);
+  tableTop.position.set(-0.25, 1.15, 0);
+  tableTop.castShadow = tableTop.receiveShadow = true;
+  g.add(tableTop);
+  for (const lx of [-0.62, 0.12]) {
+    for (const lz of [-0.24, 0.24]) {
+      const leg = new T.Mesh(new T.BoxGeometry(0.065, 0.34, 0.065), timberDark);
+      leg.position.set(lx, 0.96, lz);
+      g.add(leg);
+    }
+  }
+  const teapotBody = new T.Mesh(new T.SphereGeometry(0.11, 10, 8), celadonMat);
+  teapotBody.scale.set(1.1, 0.86, 1.1);
+  teapotBody.position.set(-0.26, 1.25, 0);
+  g.add(teapotBody);
+  const teapotLid = new T.Mesh(new T.SphereGeometry(0.032, 8, 6), celadonMat);
+  teapotLid.position.set(-0.26, 1.35, 0);
+  g.add(teapotLid);
+  for (const cz of [-0.19, 0.19]) {
+    const cup = new T.Mesh(new T.CylinderGeometry(0.046, 0.034, 0.064, 10), porcelainMat);
+    cup.position.set(-0.24, 1.21, cz);
+    g.add(cup);
+    const tea = new T.Mesh(new T.CylinderGeometry(0.04, 0.04, 0.01, 10), teaLiquidMat);
+    tea.position.set(-0.24, 1.236, cz);
+    g.add(tea);
+  }
+
+  // Two plush silk floor cushions (bangseok) facing the table
+  const cushN = new T.Mesh(new T.BoxGeometry(0.62, 0.09, 0.58), cushionRoseMat);
+  cushN.position.set(-0.25, 0.84, -0.92);
+  cushN.receiveShadow = true;
+  g.add(cushN);
+  const cushS = new T.Mesh(new T.BoxGeometry(0.62, 0.09, 0.58), cushionBlueMat);
+  cushS.position.set(-0.25, 0.84, 0.92);
+  cushS.receiveShadow = true;
+  g.add(cushS);
+
+  // Corner warm glowing hanji floor lamp & back calligraphy scroll
+  const lampFrame = new T.Mesh(new T.BoxGeometry(0.26, 0.68, 0.26), timberDark);
+  lampFrame.position.set(-1.55, 1.13, -1.16);
+  g.add(lampFrame);
+  const lampShade = new T.Mesh(new T.BoxGeometry(0.22, 0.58, 0.22), hanji);
+  lampShade.position.set(-1.55, 1.15, -1.16);
+  g.add(lampShade);
+  const scrollFrame = new T.Mesh(new T.BoxGeometry(0.04, 0.92, 0.64), timberWarm);
+  scrollFrame.position.set(roomX - coreRoomW * 0.5 + 0.11, 2.04, 0);
+  g.add(scrollFrame);
+  const scrollPaper = new T.Mesh(new T.BoxGeometry(0.05, 0.78, 0.50), porcelainMat);
+  scrollPaper.position.set(roomX - coreRoomW * 0.5 + 0.115, 2.04, 0);
+  g.add(scrollPaper);
 
   // 5. Chunky overhead timber tie beams, exposed protruding rafter tails & subtle muted dancheong eaves frieze
   const eavesBeam = new T.Mesh(new T.BoxGeometry(5.26, 0.22, 4.16), timberDark);
@@ -534,19 +599,43 @@ export function buildKoreanTeaHouse(scene, lib) {
   batchStaticGroup(g);
   scene.add(g);
 
+  const thColliders = [];
+  const addThCol = (lx, lz, r) => {
+    const w = buildingLocalToWorld(lx, lz, HERO_SITES.teaHouse);
+    thColliders.push({ x: w.x, z: w.z, r });
+  };
+  for (const lz of [-1.45, -0.5, 0.5, 1.45]) addThCol(-2.15, lz, 0.36);
+  for (const lx of [-1.45, -0.45, 0.55, 1.45]) {
+    addThCol(lx, -1.68, 0.34);
+    addThCol(lx, 1.68, 0.34);
+  }
+  addThCol(1.65, -1.42, 0.32);
+  addThCol(1.65, 1.42, 0.32);
+  addThCol(-0.25, 0, 0.36); // Low interior Soban tea table
+
   return {
     group: g,
-    collider: { x, z, r: 3.15 },
+    colliders: thColliders,
     fairyLights,
     lights: [
       {
-        x: x + Math.cos(rotY) * 1.4,
+        x: x + cosR * 1.4,
         y: y + 2.1,
-        z: z - Math.sin(rotY) * 1.4,
+        z: z - sinR * 1.4,
         color: PALETTE.lanternGlow,
         intensity: 2.5,
         baseIntensity: 2.5,
         distance: 9.0,
+        decay: 1.8
+      },
+      {
+        x: x + cosR * -0.4,
+        y: y + 2.45,
+        z: z - sinR * -0.4,
+        color: '#ffe2ad',
+        intensity: 1.05,
+        baseIntensity: 1.05,
+        distance: 5.8,
         decay: 1.8
       }
     ]
@@ -590,6 +679,44 @@ export function buildRightBankJeongja(scene, lib) {
   deck.position.y = 0.45;
   deck.receiveShadow = true;
   g.add(deck);
+
+  // Approach granite steps (west lakeside + south front trail) so Jeongja Pavilion is effortlessly walkable!
+  const stepWestTop = new T.Mesh(new T.BoxGeometry(0.46, 0.22, 1.86), stone);
+  stepWestTop.position.set(-2.02, 0.30, 0);
+  stepWestTop.receiveShadow = true;
+  g.add(stepWestTop);
+  const stepWestBot = new T.Mesh(new T.BoxGeometry(0.42, 0.18, 1.96), stoneDark);
+  stepWestBot.position.set(-2.36, 0.12, 0);
+  stepWestBot.receiveShadow = true;
+  g.add(stepWestBot);
+
+  const stepSouthTop = new T.Mesh(new T.BoxGeometry(1.86, 0.22, 0.46), stone);
+  stepSouthTop.position.set(0, 0.30, 2.02);
+  stepSouthTop.receiveShadow = true;
+  g.add(stepSouthTop);
+  const stepSouthBot = new T.Mesh(new T.BoxGeometry(1.96, 0.18, 0.42), stoneDark);
+  stepSouthBot.position.set(0, 0.12, 2.36);
+  stepSouthBot.receiveShadow = true;
+  g.add(stepSouthBot);
+
+  // Low Pavilion Tea Table with 2 warm porcelain cups facing the pond
+  const jjTableTop = new T.Mesh(new T.BoxGeometry(0.54, 0.055, 1.06), timberDark);
+  jjTableTop.position.set(0.32, 0.88, 0);
+  jjTableTop.castShadow = jjTableTop.receiveShadow = true;
+  g.add(jjTableTop);
+  for (const lx of [0.12, 0.52]) {
+    for (const lz of [-0.42, 0.42]) {
+      const tLeg = new T.Mesh(new T.BoxGeometry(0.06, 0.34, 0.06), timberDark);
+      tLeg.position.set(lx, 0.70, lz);
+      g.add(tLeg);
+    }
+  }
+  const jjCupMat = new T.MeshStandardMaterial({ color: '#f7f1e6', roughness: 0.32, metalness: 0.05 });
+  for (const cz of [-0.26, 0.26]) {
+    const cup = new T.Mesh(new T.CylinderGeometry(0.045, 0.034, 0.062, 10), jjCupMat);
+    cup.position.set(0.32, 0.94, cz);
+    g.add(cup);
+  }
 
   // Chunky lakeside wooden resting bench with carved armrests & dark timber legs
   const benchSeat = new T.Mesh(new T.BoxGeometry(0.62, 0.10, 2.42), timberWarm);
@@ -723,9 +850,19 @@ export function buildRightBankJeongja(scene, lib) {
   batchStaticGroup(g);
   scene.add(g);
 
+  const jjColliders = [];
+  const addJjCol = (lx, lz, r) => {
+    const w = buildingLocalToWorld(lx, lz, HERO_SITES.jeongja);
+    jjColliders.push({ x: w.x, z: w.z, r });
+  };
+  for (const sx of [-1.48, 1.48]) {
+    for (const sz of [-1.48, 1.48]) addJjCol(sx, sz, 0.24);
+  }
+  addJjCol(0.32, 0, 0.26);
+
   return {
     group: g,
-    collider: { x, z, r: 2.35 },
+    colliders: jjColliders,
     fairyLights,
     lights: [
       {
@@ -881,7 +1018,7 @@ export function buildGardenPavilion(scene, lib) {
     bridge,
     teaHouse,
     jeongja,
-    colliders: [teaHouse.collider, jeongja.collider],
+    colliders: [...teaHouse.colliders, ...jeongja.colliders],
     fairyLights: [...teaHouse.fairyLights, ...jeongja.fairyLights],
     lights: [...teaHouse.lights, ...jeongja.lights]
   };

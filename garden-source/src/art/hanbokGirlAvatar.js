@@ -22,11 +22,11 @@ function loadCachedGltf(url) {
 const _handWorldTmp = new T.Vector3();
 
 /**
- * Enhances painted Hanbok / Royal Gonryongpo PBR material with soft anime rim light
- * and optional blue-fabric-only hue recoloring for live Wardrobe switching (keeps
- * porcelain skin, eyes, gold dragon emblems, white blossoms, red ribbons, and dark hair untouched!).
+ * Enhances painted Hanbok / Royal Gonryongpo PBR material with soft anime rim light,
+ * animated facial expressions (blinking, gentle eye glance, joyful curved ^ ^ eyes & cheek blush),
+ * and optional blue-fabric-only hue recoloring for live Wardrobe switching.
  */
-function enhanceRiggedMaterial(origMat, cacheKey) {
+function enhanceRiggedMaterial(origMat, cacheKey, faceSpec) {
   const mat = origMat.clone();
   if (mat.map) {
     mat.map.colorSpace = T.SRGBColorSpace;
@@ -41,20 +41,51 @@ function enhanceRiggedMaterial(origMat, cacheKey) {
 
   const uniforms = {
     uFabricTint: { value: new T.Color('#6c96cf') },
-    uFabricMix: { value: 0.0 }
+    uFabricMix: { value: 0.0 },
+    uEyeParams: { value: new T.Vector4(faceSpec.eyeX, faceSpec.eyeY, faceSpec.eyeRx, faceSpec.eyeRy) },
+    uEyeMinZ: { value: faceSpec.eyeMinZ },
+    uSkinCol: { value: new T.Color(faceSpec.skinCol) },
+    uLashCol: { value: new T.Color(faceSpec.lashCol) },
+    uBlushCol: { value: new T.Color(faceSpec.blushCol) },
+    uBlink: { value: 0.0 },
+    uHappy: { value: 0.0 },
+    uRelax: { value: 0.0 },
+    uGlance: { value: new T.Vector2(0, 0) }
   };
 
-  mat.customProgramCacheKey = () => cacheKey;
+  mat.customProgramCacheKey = () => `${cacheKey}-v6`;
   mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uFabricTint = uniforms.uFabricTint;
-    shader.uniforms.uFabricMix = uniforms.uFabricMix;
+    Object.assign(shader.uniforms, uniforms);
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vBindPos;`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vBindPos = position;`
+      );
 
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
+        varying vec3 vBindPos;
         uniform vec3 uFabricTint;
-        uniform float uFabricMix;`
+        uniform float uFabricMix;
+        uniform vec4 uEyeParams;
+        uniform float uEyeMinZ;
+        uniform vec3 uSkinCol;
+        uniform vec3 uLashCol;
+        uniform vec3 uBlushCol;
+        uniform float uBlink;
+        uniform float uHappy;
+        uniform float uRelax;
+        uniform vec2 uGlance;
+        float _eyeCoverFactor = 0.0;`
       )
       .replace(
         '#include <map_fragment>',
@@ -65,11 +96,59 @@ function enhanceRiggedMaterial(origMat, cacheKey) {
           float fabricMask = smoothstep(0.055, 0.145, blueDom) * (1.0 - smoothstep(0.68, 0.85, luma));
           vec3 recolored = uFabricTint * clamp(luma * 1.52, 0.20, 1.18);
           diffuseColor.rgb = mix(diffuseColor.rgb, recolored, fabricMask * uFabricMix);
+        }
+        if (vBindPos.z > uEyeMinZ) {
+          vec2 eyeLocal = vec2((abs(vBindPos.x) - uEyeParams.x) / uEyeParams.z, (vBindPos.y - uEyeParams.y) / uEyeParams.w);
+          float eyeDist = length(eyeLocal);
+
+          // Soft warm cheek blush below outer eyes during happy expressions
+          if (uHappy > 0.01) {
+            vec2 blushD = vec2((abs(vBindPos.x) - (uEyeParams.x + 0.014)) / 0.036, (vBindPos.y - (uEyeParams.y - 0.044)) / 0.022);
+            float blush = exp(-dot(blushD, blushD) * 1.65) * 0.30 * uHappy;
+            diffuseColor.rgb = mix(diffuseColor.rgb, uBlushCol, blush);
+          }
+
+          if (eyeDist < 1.30) {
+            float eyeMask = 1.0 - smoothstep(0.96, 1.24, eyeDist);
+
+            // Subtle alive eye catchlight sparkle when awake
+            if (uBlink < 0.35 && uHappy < 0.35) {
+              float lumaEye = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+              float darkEye = (1.0 - smoothstep(0.18, 0.45, lumaEye)) * eyeMask;
+              vec2 hlOffset = vec2(-0.16, 0.16) + uGlance * 0.18;
+              float hl = exp(-dot(eyeLocal - hlOffset, eyeLocal - hlOffset) * 18.0) * darkEye * 0.48 * (1.0 - uBlink * 2.5);
+              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.99, 0.97), clamp(hl, 0.0, 0.65));
+            }
+
+            // Natural blink / relaxed eyelid drop
+            float lid = clamp(max(uBlink, uRelax * 0.44), 0.0, 1.0);
+            if (lid > 0.03) {
+              float lidY = mix(1.08, -0.95, lid) - 0.16 * eyeLocal.x * eyeLocal.x;
+              float lidMask = smoothstep(lidY - 0.16, lidY + 0.06, eyeLocal.y) * eyeMask;
+              float lashBand = exp(-pow((eyeLocal.y - lidY) / 0.15, 2.0)) * eyeMask * smoothstep(0.95, 0.62, abs(eyeLocal.x));
+              vec3 closedEye = mix(uSkinCol, uLashCol, lashBand * 0.92 * smoothstep(0.04, 0.22, lid));
+              diffuseColor.rgb = mix(diffuseColor.rgb, closedEye, lidMask);
+              _eyeCoverFactor = max(_eyeCoverFactor, lidMask * (1.0 - lashBand * 0.85));
+            }
+
+            // Joyful anime ^ ^ curved smiling eyes (seamless skin + crisp upturned crescent)
+            if (uHappy > 0.02) {
+              float arcY = 0.14 - 0.58 * eyeLocal.x * eyeLocal.x;
+              float arcLine = (1.0 - smoothstep(0.13, 0.25, abs(eyeLocal.y - arcY))) * smoothstep(0.86, 0.52, abs(eyeLocal.x));
+              vec3 happyEye = mix(uSkinCol, uLashCol, arcLine * 0.96);
+              float happyAlpha = clamp(uHappy * eyeMask, 0.0, 1.0);
+              diffuseColor.rgb = mix(diffuseColor.rgb, happyEye, happyAlpha);
+              _eyeCoverFactor = max(_eyeCoverFactor, happyAlpha * (1.0 - arcLine * 0.9));
+            }
+          }
         }`
       )
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
+        if (_eyeCoverFactor > 0.01) {
+          totalEmissiveRadiance = mix(totalEmissiveRadiance, uSkinCol * 0.15, _eyeCoverFactor);
+        }
         {
           vec3 vd = normalize(vViewPosition);
           float facing = clamp(dot(normal, vd), 0.0, 1.0);
@@ -91,6 +170,7 @@ function enhanceRiggedMaterial(origMat, cacheKey) {
 export function createRiggedCharacterAvatar(scene, {
   modelUrl,
   shaderKey,
+  faceSpec,
   armRelaxZ = 0.44,
   sitDropY = 0.34,
   outfits,
@@ -112,9 +192,14 @@ export function createRiggedCharacterAvatar(scene, {
   let bones = {};
   let rest = { pelvisY: 0.76, lFootY: -0.30, rFootY: -0.30 };
 
-  // Emote & Sitting state
+  // Emote, Sitting & Facial Expression state
   let activeEmote = null; // { id: 'wave'|'cheer'|'dance'|'laugh'|'sparkler'|'sit', timer: number, elapsed: number, persistent: boolean }
   let sitBlend = 0;
+  let blinkTimer = 1.6 + Math.random() * 2.2;
+  let blinkPhase = 0; // counts down 0.19s per blink
+  let happyBlend = 0;
+  let relaxBlend = 0;
+  let forcedExpr = null; // { mode: 'happy'|'relax'|'blink', timer: number }
 
   function applyTintToMaterial() {
     if (!charMat?.userData?.hanbokUniforms) return;
@@ -145,7 +230,7 @@ export function createRiggedCharacterAvatar(scene, {
           obj.receiveShadow = true;
           obj.frustumCulled = false;
           if (obj.material) {
-            charMat = enhanceRiggedMaterial(obj.material, shaderKey);
+            charMat = enhanceRiggedMaterial(obj.material, shaderKey, faceSpec);
             obj.material = charMat;
           }
         }
@@ -187,6 +272,14 @@ export function createRiggedCharacterAvatar(scene, {
     activeEmote = { id, timer: persistent ? 12.0 : duration, elapsed: 0, persistent };
   }
 
+  function setExpression(mode, duration = 2.4) {
+    if (!mode || mode === 'neutral') {
+      forcedExpr = null;
+      return;
+    }
+    forcedExpr = { mode, timer: duration };
+  }
+
   function getRightHandWorldPos(outVec = _handWorldTmp) {
     if (bones.RightHand) {
       bones.RightHand.updateWorldMatrix(true, false);
@@ -198,8 +291,37 @@ export function createRiggedCharacterAvatar(scene, {
   function updateAvatar(dt, time, speed, reducedMotion = false) {
     if (!riggedRoot || !bones.Pelvis) return;
 
-    // Moving cancels sitting or non-sparkler emotes smoothly
-    if (speed > 0.35 && activeEmote && activeEmote.id !== 'sparkler') {
+    // Animated Eyes & Facial Expression update (automatic blinking + glance + happy/relaxed blend)
+    if (forcedExpr) {
+      forcedExpr.timer -= dt;
+      if (forcedExpr.timer <= 0) forcedExpr = null;
+    }
+    if (!reducedMotion) {
+      if (blinkPhase > 0) {
+        blinkPhase = Math.max(0, blinkPhase - dt);
+      } else {
+        blinkTimer -= dt;
+        if (blinkTimer <= 0) {
+          blinkPhase = 0.19;
+          blinkTimer = Math.random() < 0.18 ? 0.28 : 2.6 + Math.random() * 2.6;
+        }
+      }
+    }
+    const eidNow = activeEmote?.id || null;
+    const targetHappy = (eidNow === 'laugh' || eidNow === 'cheer' || eidNow === 'wave' || eidNow === 'dance' || forcedExpr?.mode === 'happy') ? 1 : 0;
+    const targetRelax = (eidNow === 'sit' || forcedExpr?.mode === 'relax') ? 1 : 0;
+    happyBlend = T.MathUtils.lerp(happyBlend, targetHappy, 1 - Math.exp(-dt * 10));
+    relaxBlend = T.MathUtils.lerp(relaxBlend, targetRelax, 1 - Math.exp(-dt * 8));
+    if (charMat?.userData?.hanbokUniforms) {
+      const u = charMat.userData.hanbokUniforms;
+      u.uBlink.value = forcedExpr?.mode === 'blink' ? 1.0 : blinkPhase > 0 ? Math.sin((1 - blinkPhase / 0.19) * Math.PI) : 0.0;
+      u.uHappy.value = happyBlend;
+      u.uRelax.value = relaxBlend;
+      u.uGlance.value.set(Math.sin(time * 0.65) * 0.75, Math.cos(time * 0.42) * 0.35);
+    }
+
+    // Moving (after initial 0.12s trigger grace window) cancels sitting or non-sparkler emotes smoothly
+    if (speed > 0.45 && activeEmote && activeEmote.id !== 'sparkler' && activeEmote.elapsed > 0.12) {
       activeEmote = null;
     }
     if (activeEmote) {
@@ -469,6 +591,7 @@ export function createRiggedCharacterAvatar(scene, {
     applyWardrobe,
     getWardrobe: () => ({ ...currentWardrobe }),
     setEmote,
+    setExpression,
     get activeEmote() {
       return activeEmote?.id || null;
     },
@@ -479,9 +602,19 @@ export function createRiggedCharacterAvatar(scene, {
 export function buildHanbokGirlAvatar(scene) {
   return createRiggedCharacterAvatar(scene, {
     modelUrl: GIRL_MODEL_URL,
-    shaderKey: 'hanbok-girl-pbr-v2',
+    shaderKey: 'hanbok-girl-pbr',
+    faceSpec: {
+      eyeX: 0.091,
+      eyeY: 1.203,
+      eyeRx: 0.047,
+      eyeRy: 0.036,
+      eyeMinZ: 0.120,
+      skinCol: '#fbecef',
+      lashCol: '#241a22',
+      blushCol: '#f59eae'
+    },
     armRelaxZ: 0.44,
-    sitDropY: 0.34,
+    sitDropY: 0.27,
     outfits: WARDROBE_OUTFITS,
     headbands: WARDROBE_HEADBANDS,
     storageKey: 'hir_garden_wardrobe_v2',
@@ -492,9 +625,19 @@ export function buildHanbokGirlAvatar(scene) {
 export function buildKoreanPrinceAvatar(scene, boyOutfits, loadBoyWardrobeFn) {
   return createRiggedCharacterAvatar(scene, {
     modelUrl: PRINCE_MODEL_URL,
-    shaderKey: 'korean-prince-pbr-v2',
+    shaderKey: 'korean-prince-pbr',
+    faceSpec: {
+      eyeX: 0.072,
+      eyeY: 1.225,
+      eyeRx: 0.045,
+      eyeRy: 0.034,
+      eyeMinZ: 0.105,
+      skinCol: '#f2dad0',
+      lashCol: '#241a1e',
+      blushCol: '#ea988a'
+    },
     armRelaxZ: 0.38,
-    sitDropY: 0.33,
+    sitDropY: 0.27,
     outfits: boyOutfits,
     headbands: null,
     storageKey: 'hir_garden_wardrobe_prince_v1',

@@ -121,62 +121,98 @@ const HANGOUT_CSS = `
 }
 @keyframes rpgPop { from { opacity: 0; transform: translate(-50%, -88%) scale(0.86); } }
 
-#emoteBar {
-  position: fixed; left: 20px; bottom: 88px; z-index: 30; display: flex; gap: 6px;
-  padding: 6px 8px; border-radius: 999px; background: rgba(22, 18, 38, 0.76);
-  border: 1px solid rgba(214, 178, 255, 0.28); backdrop-filter: blur(10px);
-  pointer-events: auto;
+#rpgChatBox {
+  position: fixed; left: 18px; bottom: 16px; z-index: 34;
+  width: min(306px, calc(100vw - 260px)); display: flex; flex-direction: column; gap: 6px;
+  pointer-events: none; font-family: 'DM Sans', system-ui, sans-serif;
 }
-body:not(.playing) #emoteBar { visibility: hidden; }
+body:not(.playing) #rpgChatBox { visibility: hidden; }
+body.capturing-postcard #rpgChatBox { visibility: hidden !important; }
+
+#rpgChatFeed {
+  display: flex; flex-direction: column; gap: 3px; padding: 6px 10px;
+  border-radius: 10px; background: linear-gradient(180deg, rgba(16, 20, 30, 0.08), rgba(16, 20, 30, 0.46));
+  transition: opacity .4s ease; opacity: 0.92;
+}
+#rpgChatFeed:empty { display: none; }
+#rpgChatFeed.dimmed { opacity: 0.48; }
+#rpgChatBox:hover #rpgChatFeed,
+#rpgChatBox.typing #rpgChatFeed { opacity: 1; }
+#rpgChatFeed .chat-line {
+  font-size: 12px; line-height: 1.35; color: #f8f4ee;
+  text-shadow: 0 1px 4px rgba(8, 12, 22, 0.92); word-break: break-word;
+}
+#rpgChatFeed .chat-line b { color: #f5d292; font-weight: 600; margin-right: 4px; }
+#rpgChatFeed .chat-line.partner b { color: #9eeaff; }
+
+#emoteBar {
+  display: flex; gap: 5px; width: fit-content; padding: 5px 7px; border-radius: 999px;
+  background: rgba(18, 22, 34, 0.72); border: 1px solid rgba(242, 229, 201, 0.34);
+  backdrop-filter: blur(10px); pointer-events: auto;
+}
+#emoteBar[hidden] { display: none !important; }
 #emoteBar button {
-  width: 36px; height: 36px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.14);
-  background: rgba(255,255,255,0.06); color: #fff; font-size: 16px; cursor: pointer;
-  position: relative; display: grid; place-items: center; transition: transform .14s, border-color .14s;
+  width: 32px; height: 32px; min-height: 32px; padding: 0; border-radius: 50%;
+  border: 1px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.06);
+  color: #fff; font-size: 15px; cursor: pointer; position: relative; display: grid; place-items: center;
+  transition: transform .14s, border-color .14s;
 }
 #emoteBar button:hover, #emoteBar button.active {
-  transform: translateY(-2px) scale(1.06); border-color: #f5d292; background: rgba(245, 210, 146, 0.16);
+  transform: translateY(-2px) scale(1.06); border-color: #f5d292; background: rgba(245, 210, 146, 0.2);
 }
 #emoteBar button small {
-  position: absolute; bottom: -3px; right: -2px; font: 700 9px 'DM Sans', sans-serif;
-  background: rgba(24,18,40,0.92); color: #f5d292; border-radius: 5px; padding: 0 3.5px;
-  border: 1px solid rgba(245,210,146,0.35);
+  position: absolute; bottom: -3px; right: -2px; font: 700 8.5px 'DM Sans', sans-serif;
+  background: rgba(18,22,34,0.92); color: #f5d292; border-radius: 4px; padding: 0 3px;
+  border: 1px solid rgba(245,210,146,0.4);
 }
 
 #chatDock {
-  position: fixed; left: 50%; bottom: 86px; transform: translateX(-50%); z-index: 42;
-  display: flex; gap: 6px; width: min(420px, calc(100vw - 32px)); padding: 7px 9px;
-  border-radius: 999px; background: rgba(20, 16, 36, 0.92);
-  border: 1px solid rgba(245, 210, 146, 0.52); box-shadow: 0 12px 32px rgba(0,0,0,0.45);
-  backdrop-filter: blur(12px); pointer-events: auto;
+  display: flex; align-items: center; gap: 5px; width: 100%; padding: 4px 6px 4px 10px;
+  border-radius: 999px; background: rgba(18, 22, 34, 0.56);
+  border: 1px solid rgba(242, 229, 201, 0.32); backdrop-filter: blur(10px);
+  pointer-events: auto; transition: background .2s, border-color .2s;
 }
-#chatDock[hidden] { display: none !important; }
+#rpgChatBox.typing #chatDock {
+  background: rgba(18, 22, 34, 0.88); border-color: rgba(245, 210, 146, 0.68);
+}
+#chatDock .chat-key {
+  font: 600 9.5px 'DM Sans', sans-serif; padding: 2px 6px; border-radius: 6px;
+  background: rgba(255,255,255,0.12); color: #f5d292; flex-shrink: 0;
+}
 #chatDock input {
   flex: 1; min-width: 0; border: 0; outline: none; background: transparent;
-  color: #fff; font: 500 13.5px 'DM Sans', sans-serif; padding: 4px 10px;
+  color: #fff; font: 500 12.5px 'DM Sans', sans-serif; padding: 3px 4px;
 }
+#chatDock input::placeholder { color: rgba(246, 239, 228, 0.66); }
 #chatDock button {
-  border-radius: 999px; border: 1px solid #f5d292; background: rgba(245,210,146,0.18);
-  color: #f5d292; font: 600 12px 'DM Sans', sans-serif; padding: 5px 13px; cursor: pointer;
+  min-height: 28px; height: 28px; padding: 0 9px; border-radius: 999px;
+  border: 1px solid rgba(245,210,146,0.38); background: rgba(245,210,146,0.14);
+  color: #f5d292; font: 600 11.5px 'DM Sans', sans-serif; cursor: pointer; flex-shrink: 0;
 }
+#chatDock #toggleEmotesBtn {
+  width: 28px; padding: 0; display: grid; place-items: center; font-size: 14px;
+  border-color: rgba(255,255,255,0.2); background: rgba(255,255,255,0.06); color: #fff;
+}
+#chatDock #toggleEmotesBtn.open { border-color: #f5d292; background: rgba(245,210,146,0.22); }
 
 #minigameHud {
-  position: fixed; top: 82px; left: 50%; transform: translateX(-50%); z-index: 33;
-  min-width: 260px; max-width: min(500px, calc(100vw - 32px)); padding: 10px 18px;
-  border-radius: 16px; background: rgba(22, 18, 40, 0.86);
+  position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 33;
+  min-width: 250px; max-width: min(460px, calc(100vw - 32px)); padding: 9px 16px;
+  border-radius: 14px; background: rgba(18, 22, 34, 0.78);
   border: 1px solid rgba(245, 210, 146, 0.48); color: #fff8ee;
-  font: 600 13.5px 'DM Sans', sans-serif; text-align: center;
-  box-shadow: 0 12px 30px rgba(0,0,0,0.38); backdrop-filter: blur(12px); pointer-events: auto;
+  font: 600 13px 'DM Sans', sans-serif; text-align: center;
+  box-shadow: 0 12px 28px rgba(0,0,0,0.34); backdrop-filter: blur(12px); pointer-events: auto;
 }
 #minigameHud[hidden] { display: none !important; }
-#minigameHud .mg-title { font-family: 'Cinzel', serif; font-size: 11px; letter-spacing: .15em; color: #f5d292; display: block; margin-bottom: 3px; }
+#minigameHud .mg-title { font-family: 'Cinzel', serif; font-size: 10.5px; letter-spacing: .15em; color: #f5d292; display: block; margin-bottom: 3px; }
 #minigameHud .mg-bar { height: 7px; border-radius: 9px; background: rgba(255,255,255,0.14); overflow: hidden; margin-top: 6px; }
 #minigameHud .mg-bar i { display: block; height: 100%; background: linear-gradient(90deg, #ff7f9e, #f5d292); transition: width .18s; }
 
 #teaCardBanner {
-  position: fixed; top: 84px; left: 50%; transform: translateX(-50%); z-index: 34;
-  width: min(460px, calc(100vw - 28px)); padding: 14px 18px 13px; border-radius: 18px;
-  background: rgba(24, 20, 42, 0.9); border: 1px solid rgba(245, 210, 146, 0.45);
-  color: #f9f3ff; font-family: 'DM Sans', sans-serif; box-shadow: 0 16px 40px rgba(0,0,0,0.45);
+  position: fixed; top: 68px; left: 50%; transform: translateX(-50%); z-index: 34;
+  width: min(450px, calc(100vw - 28px)); padding: 14px 18px 13px; border-radius: 16px;
+  background: rgba(20, 24, 36, 0.88); border: 1px solid rgba(245, 210, 146, 0.45);
+  color: #f9f3ff; font-family: 'DM Sans', sans-serif; box-shadow: 0 16px 40px rgba(0,0,0,0.42);
   backdrop-filter: blur(14px); pointer-events: auto;
 }
 #teaCardBanner[hidden] { display: none !important; }
@@ -191,8 +227,11 @@ body:not(.playing) #emoteBar { visibility: hidden; }
 #teaCardBanner .tc-btn.ghost { border-color: rgba(255,255,255,0.2); color: #d8ccee; background: transparent; }
 
 @media (max-width: 720px) {
-  #emoteBar { left: 12px; bottom: 92px; gap: 4px; padding: 4px 6px; }
-  #emoteBar button { width: 32px; height: 32px; font-size: 14px; }
+  #rpgChatBox { left: 10px; bottom: 10px; width: min(172px, calc(100vw - 150px)); }
+  #chatDock .chat-key { display: none; }
+  #rpgChatBox:not(.typing) #rpgChatFeed { display: none; }
+  #rpgChatFeed { max-height: 62px; overflow: hidden; }
+  #emoteBar button { width: 28px; height: 28px; min-height: 28px; font-size: 13px; }
   #emoteBar button small { display: none; }
 }
 `;
@@ -227,24 +266,34 @@ export function createHangout(ctx) {
   let localBubbleTimer = 0;
   const chatHistory = []; // [{ from, text, self }]
 
-  // 2. Emote & Chat Bar DOM
+  // 2. Genshin-Style Bottom-Left RPG Chat Box + Collapsible Emote Pill Bar
+  const chatBox = document.createElement('div');
+  chatBox.id = 'rpgChatBox';
+
+  const chatFeed = document.createElement('div');
+  chatFeed.id = 'rpgChatFeed';
+  chatBox.appendChild(chatFeed);
+
   const emoteBar = document.createElement('div');
   emoteBar.id = 'emoteBar';
-  emoteBar.innerHTML =
-    EMOTES.map(
-      (e) => `<button type="button" data-emote="${e.id}" title="${e.label} (${e.key})">${e.icon}<small>${e.key}</small></button>`
-    ).join('') +
-    `<button type="button" id="openChatBtn" title="Say something (Enter)">💬<small>↵</small></button>`;
-  document.body.appendChild(emoteBar);
+  emoteBar.hidden = true;
+  emoteBar.innerHTML = EMOTES.map(
+    (e) => `<button type="button" data-emote="${e.id}" title="${e.label} (${e.key})">${e.icon}<small>${e.key}</small></button>`
+  ).join('');
+  chatBox.appendChild(emoteBar);
 
   const chatDock = document.createElement('form');
   chatDock.id = 'chatDock';
-  chatDock.hidden = true;
   chatDock.innerHTML = `
-    <input id="chatInput" type="text" maxlength="120" placeholder="Say something…" autocomplete="off" />
-    <button type="submit">Send</button>
-    <button type="button" id="chatCloseBtn" style="border-color:rgba(255,255,255,.22);color:#ddd;background:transparent">×</button>`;
-  document.body.appendChild(chatDock);
+    <span class="chat-key">↵</span>
+    <input id="chatInput" type="text" maxlength="120" placeholder="Press Enter to chat…" autocomplete="off" />
+    <button type="button" id="toggleEmotesBtn" title="Emotes & Sit (1–6)">😊</button>`;
+  chatBox.appendChild(chatDock);
+  document.body.appendChild(chatBox);
+
+  let chatDimTimer = null;
+  let chatFocusTimer = null;
+  let chatFocused = false;
 
   // 3. Mini-game & Boss HUD banner
   const mgHud = document.createElement('div');
@@ -274,9 +323,20 @@ export function createHangout(ctx) {
     localBubbleTimer = duration;
   }
 
+  function renderChatFeed() {
+    const recent = chatHistory.slice(-4);
+    chatFeed.innerHTML = recent
+      .map((m) => `<div class="chat-line ${m.self ? 'self' : 'partner'}"><b>${escapeHtml(m.from)}:</b>${escapeHtml(m.text)}</div>`)
+      .join('');
+    chatFeed.classList.remove('dimmed');
+    clearTimeout(chatDimTimer);
+    chatDimTimer = setTimeout(() => chatFeed.classList.add('dimmed'), 9000);
+  }
+
   function pushChat(from, text, self = false) {
     chatHistory.push({ from, text, self });
     if (chatHistory.length > 24) chatHistory.shift();
+    renderChatFeed();
     ctx.onRefreshHud?.();
   }
 
@@ -286,18 +346,36 @@ export function createHangout(ctx) {
     const myName = ctx.getMyName();
     showLocalBubble(text);
     pushChat(myName, text, true);
+    ctx.getAvatarApi?.()?.setExpression?.('happy', 2.4);
     ctx.chime([587.33, 783.99]);
     net.sendEvent('chat', { text, name: myName });
   }
 
   function openChat() {
-    chatDock.hidden = false;
-    setTimeout(() => chatInput.focus(), 20);
+    chatFocused = true;
+    chatBox.classList.add('typing');
+    chatFeed.classList.remove('dimmed');
+    clearTimeout(chatFocusTimer);
+    chatFocusTimer = setTimeout(() => {
+      if (chatFocused) chatInput.focus();
+    }, 10);
   }
   function closeChat() {
-    chatDock.hidden = true;
+    clearTimeout(chatFocusTimer);
+    chatFocused = false;
+    chatBox.classList.remove('typing');
     chatInput.blur();
   }
+
+  chatInput.addEventListener('focus', () => {
+    chatFocused = true;
+    chatBox.classList.add('typing');
+    chatFeed.classList.remove('dimmed');
+  });
+  chatInput.addEventListener('blur', () => {
+    chatFocused = false;
+    chatBox.classList.remove('typing');
+  });
 
   chatDock.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -305,10 +383,10 @@ export function createHangout(ctx) {
     chatInput.value = '';
     closeChat();
   });
-  chatDock.querySelector('#chatCloseBtn').onclick = () => closeChat();
-  emoteBar.querySelector('#openChatBtn').onclick = () => {
-    if (chatDock.hidden) openChat();
-    else closeChat();
+  const toggleEmotesBtn = chatDock.querySelector('#toggleEmotesBtn');
+  toggleEmotesBtn.onclick = () => {
+    emoteBar.hidden = !emoteBar.hidden;
+    toggleEmotesBtn.classList.toggle('open', !emoteBar.hidden);
   };
 
   function triggerEmote(id, announce = true) {
@@ -822,7 +900,7 @@ export function createHangout(ctx) {
   return {
     chatHistory,
     get chatOpen() {
-      return !chatDock.hidden;
+      return chatFocused;
     },
     openChat,
     closeChat,
@@ -835,7 +913,7 @@ export function createHangout(ctx) {
     handleNetEvent,
     nearTeaHouse,
     onKeyDown(e) {
-      if (!chatDock.hidden) {
+      if (chatFocused) {
         if (e.code === 'Escape') {
           closeChat();
           return true;
