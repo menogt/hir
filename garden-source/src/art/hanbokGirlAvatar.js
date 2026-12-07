@@ -627,7 +627,9 @@ export function createRiggedCharacterAvatar(scene, {
     setEmote,
     setExpression,
     setVehicleSit(on) {
-      vehicleSit = !!on;
+      const next = !!on;
+      if (vehicleSit === next) return;
+      vehicleSit = next;
       if (!vehicleSit && activeEmote?.id === 'sit') activeEmote = null;
     },
     setShadowVisible(visible) {

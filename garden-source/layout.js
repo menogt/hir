@@ -74,10 +74,10 @@ export const STATION_LAYOUT = {
 
   'memory-01': { x: -12.2, z: 13.0, footprintRadius: 3.0, kind: 'memory', label: '01 Headband' },
   'memory-02': { x: -13.8, z: 6.4, footprintRadius: 3.0, kind: 'memory', label: '02 First Photo' },
-  'memory-03': { x: -12.8, z: -0.2, footprintRadius: 3.0, kind: 'memory', label: '03 First Text' },
-  'memory-04': { x: -17.8, z: -6.4, footprintRadius: 3.0, kind: 'memory', label: '04 Little Book' },
-  'memory-05': { x: -16.2, z: -13.6, footprintRadius: 3.0, kind: 'memory', label: '05 Cupcake' },
-  'memory-06': { x: -9.4, z: -19.2, footprintRadius: 3.0, kind: 'memory', label: '06 Night Talk' },
+  'memory-03': { x: -15.0, z: 0.4, footprintRadius: 3.0, kind: 'memory', label: '03 First Text' },
+  'memory-04': { x: -21.6, z: -8.8, footprintRadius: 3.0, kind: 'memory', label: '04 Little Book' },
+  'memory-05': { x: -19.6, z: -17.2, footprintRadius: 3.0, kind: 'memory', label: '05 Cupcake' },
+  'memory-06': { x: -9.4, z: -20.2, footprintRadius: 3.0, kind: 'memory', label: '06 Night Talk' },
   'memory-07': { x: 9.6, z: -19.8, footprintRadius: 3.0, kind: 'memory', label: '07 Choir Organ' },
   'memory-08': { x: 16.8, z: -12.8, footprintRadius: 3.0, kind: 'memory', label: '08 Movies' },
   'memory-09': { x: 17.8, z: -5.6, footprintRadius: 3.0, kind: 'memory', label: '09 After Class' },
@@ -106,10 +106,12 @@ const LEFT_PATH_CONTROL_PTS = [
   new T.Vector3(-8.4, 0, 12.6),
   new T.Vector3(-10.1, 0, 6.8),
   new T.Vector3(-8.6, 0, 0.2),
-  new T.Vector3(-13.2, 0, -2.6),
-  new T.Vector3(-15.5, 0, -7.8),
-  new T.Vector3(-12.8, 0, -13.6),
-  new T.Vector3(-6.8, 0, -16.4),
+  new T.Vector3(-11.8, 0, -1.0),
+  new T.Vector3(-16.6, 0, -3.4),
+  new T.Vector3(-18.2, 0, -9.2),
+  new T.Vector3(-16.6, 0, -14.6),
+  new T.Vector3(-11.8, 0, -16.8),
+  new T.Vector3(-6.4, 0, -17.0),
   new T.Vector3(0.0, 0, -16.8)
 ];
 
