@@ -1159,19 +1159,112 @@ export function buildSwanBoatPier(scene, lib) {
   };
 }
 
+/**
+ * Southwest Meadow Hero: Octagonal raised timber Hot Air Balloon Launch Pad with glowing corner lanterns.
+ */
+export function buildBalloonLaunchPad(scene, lib) {
+  const { materials } = lib;
+  const g = new T.Group();
+  const timberDark = materials.darkTimberMat || materials.woodMat;
+  const timberWarm = materials.timberMat || materials.woodMat;
+  const stone = materials.stoneMat;
+  const ropeMat = materials.ropeMat || timberWarm;
+  const hanji = materials.hanjiMat || materials.shojiMat;
+  const goldTrimMat = new T.MeshStandardMaterial({ color: '#e6be6c', roughness: 0.35, metalness: 0.45 });
+
+  const bp = HERO_SITES.balloonPad;
+  const baseY = getGroundHeight(bp.x, bp.z);
+
+  const stoneBase = new T.Mesh(new T.CylinderGeometry(3.32, 3.62, 0.28, 8), stone);
+  stoneBase.position.set(bp.x, baseY + 0.04, bp.z);
+  stoneBase.castShadow = stoneBase.receiveShadow = true;
+  g.add(stoneBase);
+
+  const woodDeck = new T.Mesh(new T.CylinderGeometry(3.12, 3.18, 0.14, 8), timberWarm);
+  woodDeck.position.set(bp.x, baseY + 0.17, bp.z);
+  woodDeck.castShadow = woodDeck.receiveShadow = true;
+  g.add(woodDeck);
+
+  // Subtle brass compass ring inlaid on center launch pad
+  const brassRing = new T.Mesh(new T.RingGeometry(1.48, 1.66, 24), goldTrimMat);
+  brassRing.rotation.x = -Math.PI / 2;
+  brassRing.position.set(bp.x, baseY + 0.244, bp.z);
+  g.add(brassRing);
+
+  // East granite boarding step connecting smoothly from balloonSpur path
+  const eastStep = new T.Mesh(new T.BoxGeometry(0.82, 0.22, 1.95), stone);
+  eastStep.position.set(bp.x + 3.35, baseY + 0.10, bp.z);
+  eastStep.castShadow = eastStep.receiveShadow = true;
+  g.add(eastStep);
+
+  // 4 corner wooden lantern posts + mooring rope bollards
+  const padColliders = [];
+  const fairyLights = [];
+  const lights = [];
+  const postAngles = [Math.PI * 0.25, Math.PI * 0.75, Math.PI * 1.25, Math.PI * 1.75];
+  postAngles.forEach((ang, idx) => {
+    const px = bp.x + Math.cos(ang) * 2.84;
+    const pz = bp.z + Math.sin(ang) * 2.84;
+    const post = new T.Mesh(new T.BoxGeometry(0.11, 1.48, 0.11), timberDark);
+    post.position.set(px, baseY + 0.96, pz);
+    post.castShadow = true;
+    g.add(post);
+
+    const armX = px - Math.cos(ang) * 0.18;
+    const armZ = pz - Math.sin(ang) * 0.18;
+    const arm = new T.Mesh(new T.BoxGeometry(0.28, 0.07, 0.07), timberDark);
+    arm.position.set(armX, baseY + 1.65, armZ);
+    arm.rotation.y = -ang;
+    g.add(arm);
+
+    const lBox = new T.Mesh(new T.BoxGeometry(0.22, 0.30, 0.22), timberDark);
+    lBox.position.set(armX, baseY + 1.44, armZ);
+    g.add(lBox);
+    const lCore = new T.Mesh(new T.BoxGeometry(0.16, 0.22, 0.16), hanji);
+    lCore.position.set(armX, baseY + 1.44, armZ);
+    g.add(lCore);
+
+    const ropeCoil = new T.Mesh(new T.TorusGeometry(0.12, 0.032, 6, 12), ropeMat);
+    ropeCoil.rotation.x = Math.PI / 2;
+    ropeCoil.position.set(px, baseY + 0.26, pz);
+    g.add(ropeCoil);
+
+    padColliders.push({ x: px, z: pz, r: 0.24 });
+    fairyLights.push({ x: armX, y: baseY + 1.44, z: armZ, size: 0.56, phase: idx * 0.9 + 0.3 });
+  });
+
+  lights.push({
+    x: bp.x,
+    y: baseY + 1.85,
+    z: bp.z,
+    color: PALETTE.lanternGlow,
+    intensity: 2.3,
+    baseIntensity: 2.3,
+    distance: 11.0,
+    decay: 1.75
+  });
+
+  batchStaticGroup(g);
+  scene.add(g);
+
+  return { group: g, colliders: padColliders, fairyLights, lights };
+}
+
 // Backwards-compatible wrapper used by main.js
 export function buildGardenPavilion(scene, lib) {
   const bridge = buildArchedStoneBridge(scene, lib);
   const teaHouse = buildKoreanTeaHouse(scene, lib);
   const jeongja = buildRightBankJeongja(scene, lib);
   const swanPier = buildSwanBoatPier(scene, lib);
+  const balloonPad = buildBalloonLaunchPad(scene, lib);
   return {
     bridge,
     teaHouse,
     jeongja,
     swanPier,
-    colliders: [...teaHouse.colliders, ...jeongja.colliders, ...swanPier.colliders],
-    fairyLights: [...teaHouse.fairyLights, ...jeongja.fairyLights, ...swanPier.fairyLights],
-    lights: [...teaHouse.lights, ...jeongja.lights, ...swanPier.lights]
+    balloonPad,
+    colliders: [...teaHouse.colliders, ...jeongja.colliders, ...swanPier.colliders, ...balloonPad.colliders],
+    fairyLights: [...teaHouse.fairyLights, ...jeongja.fairyLights, ...swanPier.fairyLights, ...balloonPad.fairyLights],
+    lights: [...teaHouse.lights, ...jeongja.lights, ...swanPier.lights, ...balloonPad.lights]
   };
 }

@@ -181,7 +181,7 @@ const sun = new T.DirectionalLight('#ffd9a8', 2.45);
 sun.position.set(24, 34, 18);
 sun.castShadow = true;
 sun.shadow.mapSize.set(1536, 1536);
-Object.assign(sun.shadow.camera, { left: -28, right: 28, top: 28, bottom: -28, near: 4, far: 96 });
+Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 4, far: 108 });
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.024;
 scene.add(sun);
@@ -783,6 +783,15 @@ const MOOD_PRESETS = [
 let moodIndex = 0;
 let curMoodLightScale = 0.55;
 
+function setMoodByKey(key, silent = false) {
+  const idx = MOOD_PRESETS.findIndex((m) => m.key === key);
+  if (idx < 0) return;
+  moodIndex = idx;
+  const mLabel = $('moodButton')?.querySelector('.slot-label');
+  if (mLabel) mLabel.textContent = MOOD_PRESETS[moodIndex].label;
+  else if ($('moodButton')) $('moodButton').textContent = `sky: ${MOOD_PRESETS[moodIndex].label.toLowerCase()}`;
+  if (!silent) showStatusToast(`Sky mood: ${MOOD_PRESETS[moodIndex].label}`, 2200);
+}
 function cycleMood() {
   moodIndex = (moodIndex + 1) % MOOD_PRESETS.length;
   const mLabel = $('moodButton')?.querySelector('.slot-label');
@@ -1288,6 +1297,29 @@ function goToSwanPier() {
 }
 
 $('mapSwanPierBtn')?.addEventListener('click', goToSwanPier);
+
+function goToBalloonPad() {
+  stopTour();
+  seatedSpot = null;
+  velocity.x = velocity.z = 0;
+  if (game?.isInSwanBoat?.()) game.boardOrLeaveSwanBoat();
+  if (game?.isInHotBalloon?.()) game.boardOrLeaveBalloon();
+  const bp = HERO_SITES.balloonPad;
+  const px = bp.x + 2.25;
+  const pz = bp.z;
+  player.position.set(px, getWalkableHeight(px, pz), pz);
+  player.rotation.y = -Math.PI * 0.5;
+  yaw = Math.PI * 0.5;
+  closeMessage();
+  $('map').hidden = true;
+  $('journal').hidden = true;
+  $('mapButton').setAttribute('aria-expanded', 'false');
+  $('journalButton').setAttribute('aria-expanded', 'false');
+  keys.clear();
+  showStatusToast('🎈 Arrived at Hot Air Balloon Meadow — step onto the pad & press E to board!', 4200);
+}
+
+$('mapBalloonBtn')?.addEventListener('click', goToBalloonPad);
 
 function teleportToNode(nodeIdx, openImmediately = false) {
   const node = allInteractiveNodes[nodeIdx];
@@ -2053,7 +2085,11 @@ function toggleSpiritFollow() {
 
 function interact() {
   if (!$('message').hidden || $('note').open) return;
-  if (game?.isInSwanBoat?.() || game?.swanBoat?.canLocalBoard?.(player.position.x, player.position.z)) {
+  if (
+    game?.isInVehicle?.() ||
+    game?.swanBoat?.canLocalBoard?.(player.position.x, player.position.z) ||
+    game?.hotBalloon?.canLocalBoard?.(player.position.x, player.position.z)
+  ) {
     if (game.interact()) return;
   }
   if (nearLivingAction === 'spirit') {
@@ -2306,6 +2342,7 @@ addEventListener('keydown', (e) => {
     stopTour();
   }
   // game layer: Space jump/glide · Q/R/X skills · B adventure book (Shift sprint is read from `keys`)
+  keys.add(e.code);
   if (started && game && $('message').hidden) {
     if (e.repeat && ['Space', 'KeyB'].includes(e.code)) return;
     if (game.onKeyDown(e)) {
@@ -2313,7 +2350,6 @@ addEventListener('keydown', (e) => {
       return;
     }
   }
-  keys.add(e.code);
   if (e.code === 'KeyE' && !e.repeat) interact();
   if (e.code === 'Escape') {
     stopTour();
@@ -2541,11 +2577,11 @@ function drawMinimap(t, nextRingIdx) {
   minimapCtx.arc(toMapX(SWAN_LAKE.islandX), toMapY(SWAN_LAKE.islandZ), SWAN_LAKE.islandR * scale, 0, Math.PI * 2);
   minimapCtx.fill();
 
-  // Winding pale-gravel pathways + Pier spur
+  // Winding pale-gravel pathways + Pier spur + Balloon Meadow spur
   minimapCtx.strokeStyle = 'rgba(235, 224, 200, 0.5)';
   minimapCtx.lineWidth = 2.6;
   minimapCtx.lineCap = 'round';
-  for (const curve of [PATH_CURVES.left, PATH_CURVES.right, PATH_CURVES.bridge, PATH_CURVES.pierSpur].filter(Boolean)) {
+  for (const curve of [PATH_CURVES.left, PATH_CURVES.right, PATH_CURVES.bridge, PATH_CURVES.pierSpur, PATH_CURVES.balloonSpur].filter(Boolean)) {
     const pts = curve.getPoints(32);
     minimapCtx.beginPath();
     pts.forEach((p, idx) => {
@@ -2555,6 +2591,29 @@ function drawMinimap(t, nextRingIdx) {
       else minimapCtx.lineTo(mx, my);
     });
     minimapCtx.stroke();
+  }
+
+  // Hot Air Balloon Meadow pad marker + live balloon marker
+  if (HERO_SITES.balloonPad) {
+    const bpx = toMapX(HERO_SITES.balloonPad.x);
+    const bpz = toMapY(HERO_SITES.balloonPad.z);
+    if (Math.hypot(bpx - cx, bpz - cy) <= cx - 4) {
+      minimapCtx.fillStyle = 'rgba(220, 178, 108, 0.52)';
+      minimapCtx.beginPath();
+      minimapCtx.arc(bpx, bpz, 3.0 * scale, 0, Math.PI * 2);
+      minimapCtx.fill();
+    }
+  }
+  const balPos = game?.hotBalloon?.state;
+  if (balPos) {
+    const blx = toMapX(balPos.x);
+    const blz = toMapY(balPos.z);
+    if (Math.hypot(blx - cx, blz - cy) <= cx - 4) {
+      minimapCtx.fillStyle = '#ff94b2';
+      minimapCtx.beginPath();
+      minimapCtx.arc(blx, blz, 4.0, 0, Math.PI * 2);
+      minimapCtx.fill();
+    }
   }
 
   // Slender stone bridge bar + wooden Moonlight Pier bar
@@ -2659,7 +2718,7 @@ function frame(now) {
   glowPointsMat.uniforms.uTime.value = t;
 
   let movedWhileWalking = false;
-  if (started && $('message').hidden && !$('note').open && $('map').hidden && $('journal').hidden && !game?.isInSwanBoat?.()) {
+  if (started && $('message').hidden && !$('note').open && $('map').hidden && $('journal').hidden && !game?.isInVehicle?.()) {
     if (tourActive && tourStops.length > 0) {
       const stopNodeIdx = tourStops[tourStep % tourStops.length];
       const stopNode = allInteractiveNodes[stopNodeIdx];
@@ -2820,13 +2879,19 @@ function frame(now) {
   else if (nearest < 0 && dPondKoi < 2.1) nearLivingAction = 'koi';
   else if (nearest < 0 && dEnv < 2.25) nearLivingAction = 'envelope';
 
-  const boatOverridePrompt = game && (game.isInSwanBoat?.() || game.swanBoat?.canLocalBoard?.(player.position.x, player.position.z))
+  const boatOverridePrompt = game && (
+    game.isInVehicle?.() ||
+    game.swanBoat?.canLocalBoard?.(player.position.x, player.position.z) ||
+    game.hotBalloon?.canLocalBoard?.(player.position.x, player.position.z)
+  )
     ? game.interactPrompt()
     : null;
   const gamePrompt = boatOverridePrompt || (nearest < 0 && nearLivingAction === null && game ? game.interactPrompt() : null);
   const hasPrompt = boatOverridePrompt || nearest >= 0 || nearLivingAction !== null || !!gamePrompt;
   $('interact').hidden = !started || !hasPrompt || !$('message').hidden || $('note').open;
   if (game?.isInSwanBoat?.()) $('place').textContent = 'MOONLIGHT SWAN LAKE';
+  else if (game?.isInHotBalloon?.()) $('place').textContent = 'HOT AIR BALLOON';
+  else if (HERO_SITES.balloonPad && Math.hypot(player.position.x - HERO_SITES.balloonPad.x, player.position.z - HERO_SITES.balloonPad.z) <= 3.6) $('place').textContent = 'BALLOON MEADOW';
   else if (isOnSwanPier(player.position.x, player.position.z)) $('place').textContent = 'MOONLIGHT PIER';
   else if (Math.hypot(player.position.x - SWAN_LAKE.islandX, player.position.z - SWAN_LAKE.islandZ) < SWAN_LAKE.islandR) $('place').textContent = 'MOON ISLAND';
   else if (isInsideTeaHouse(player.position.x, player.position.z)) $('place').textContent = 'TEA HOUSE INTERIOR';
@@ -2913,7 +2978,8 @@ function frame(now) {
     camera.lookAt(look);
   } else {
     const inBoat = game?.isInSwanBoat?.();
-    const inIndoor = !inBoat && isInsideTeaHouse(player.position.x, player.position.z);
+    const inBalloon = game?.isInHotBalloon?.();
+    const inIndoor = !inBoat && !inBalloon && isInsideTeaHouse(player.position.x, player.position.z);
     indoorCamBlend = T.MathUtils.lerp(indoorCamBlend, inIndoor ? 1 : 0, reduced ? 1 : 1 - Math.exp(-dt * 4.8));
     let camDist = T.MathUtils.lerp(4.6, 2.35, indoorCamBlend);
     let camH = T.MathUtils.lerp(2.15, 1.42, indoorCamBlend);
@@ -2924,6 +2990,15 @@ function frame(now) {
       camH = 2.65;
       lookY = 1.25;
       lookFwd = 4.5;
+    } else if (inBalloon) {
+      camDist = 11.4;
+      camH = 3.6;
+      lookY = 3.8;
+      lookFwd = 6.5;
+    }
+    if (game?.secretFireworks?.isActive && !inIndoor) {
+      lookY = Math.max(lookY, inBalloon ? 6.2 : 6.0);
+      camH = Math.max(camH, inBalloon ? 3.2 : 1.8);
     }
     camTarget.set(
       player.position.x + Math.sin(yaw) * camDist,
@@ -3315,8 +3390,12 @@ game = createGame({
   getAvatarApi: () => currentAvatar,
   clearSeated: () => {
     seatedSpot = null;
+    velocity.x = 0;
+    velocity.z = 0;
   },
   goToSwanPier,
+  goToBalloonPad,
+  setMoodByKey,
   toggleSpiritFollow,
   isSpiritFollowing: () => spiritFollowing,
   avatarFactories: { girl: buildDetailedGirlAvatar, boy: buildDetailedBoyAvatar },

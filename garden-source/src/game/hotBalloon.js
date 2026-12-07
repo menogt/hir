@@ -1,0 +1,410 @@
+import * as T from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { HERO_SITES, getGroundHeight, getWalkableHeight } from '../../layout.js';
+
+const BALLOON_SCALE = 1.35;
+const MAX_ALTITUDE = 26.0;
+
+// Side-by-side standing slots inside the woven wicker basket (visible waist-up above rim)
+const SEAT_LOCAL_OFFSETS = [
+  { x: -0.42, y: 0.32, z: 0.0 }, // Seat 0: Pilot (left)
+  { x: +0.42, y: 0.32, z: 0.0 }  // Seat 1: Companion (right)
+];
+
+const FLIGHT_CTRL_CSS = `
+#balloonCtrlBar {
+  position: fixed;
+  left: 50%;
+  bottom: 84px;
+  transform: translateX(-50%);
+  z-index: 36;
+  display: flex;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(20, 24, 36, 0.78);
+  border: 1px solid rgba(245, 210, 146, 0.45);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
+  pointer-events: auto;
+  font-family: 'DM Sans', system-ui, sans-serif;
+}
+#balloonCtrlBar[hidden] { display: none; }
+#balloonCtrlBar button {
+  border: 1px solid rgba(245, 210, 146, 0.42);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff6e0;
+  font: 600 12px 'DM Sans', sans-serif;
+  padding: 6px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  user-select: none;
+  touch-action: none;
+}
+#balloonCtrlBar button:hover, #balloonCtrlBar button:active {
+  background: rgba(245, 210, 146, 0.28);
+}
+#balloonCtrlBar .bc-alt {
+  font-size: 11.5px;
+  color: #f5d292;
+  align-self: center;
+  padding: 0 6px;
+  min-width: 56px;
+  text-align: center;
+}
+`;
+
+export function createHotBalloon({ scene, net, toast, chime }) {
+  const bp = HERO_SITES.balloonPad;
+  const padY = getGroundHeight(bp.x, bp.z) + 0.24;
+
+  const state = {
+    x: bp.x,
+    y: padY,
+    z: bp.z,
+    yaw: 0.35,
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    burner: 0,
+    localSeat: -1,
+    partnerSeat: -1,
+    remoteTarget: null,
+    syncTimer: 0,
+    lastSyncX: bp.x,
+    lastSyncY: padY,
+    lastSyncZ: bp.z,
+    uiAscend: false,
+    uiDescend: false
+  };
+
+  const balloonRoot = new T.Group();
+  balloonRoot.position.set(state.x, state.y, state.z);
+  balloonRoot.rotation.y = state.yaw;
+  scene.add(balloonRoot);
+
+  // Quick placeholder visible until hotballoon.glb finishes loading
+  const placeholder = new T.Group();
+  const pBasket = new T.Mesh(
+    new T.BoxGeometry(1.5, 1.0, 1.5),
+    new T.MeshStandardMaterial({ color: '#9c7344', roughness: 0.85 })
+  );
+  pBasket.position.y = 0.52;
+  placeholder.add(pBasket);
+  const pEnv = new T.Mesh(
+    new T.SphereGeometry(2.8, 16, 12),
+    new T.MeshStandardMaterial({ color: '#f27878', roughness: 0.65 })
+  );
+  pEnv.position.y = 6.2;
+  placeholder.add(pEnv);
+  balloonRoot.add(placeholder);
+
+  // Warm pulsing propane burner flame + point light inside envelope throat
+  const flameMat = new T.MeshBasicMaterial({
+    color: '#ffae42',
+    transparent: true,
+    opacity: 0.72
+  });
+  const flameMesh = new T.Mesh(new T.ConeGeometry(0.24, 0.72, 10), flameMat);
+  flameMesh.position.set(0, 2.28, 0);
+  balloonRoot.add(flameMesh);
+
+  const burnerLight = new T.PointLight('#ff9e44', 1.6, 14, 1.6);
+  burnerLight.position.set(0, 2.55, 0);
+  balloonRoot.add(burnerLight);
+
+  const loader = new GLTFLoader();
+  loader.load(
+    './assets/models/hotballoon.glb',
+    (gltf) => {
+      placeholder.visible = false;
+      const model = gltf.scene;
+      model.scale.setScalar(BALLOON_SCALE);
+      model.traverse((child) => {
+        child.layers.enable(0);
+        child.layers.enable(1);
+        if (child.isMesh) {
+          child.castShadow = true;
+          child.receiveShadow = true;
+        }
+      });
+      model.updateMatrixWorld(true);
+      const box = new T.Box3().setFromObject(model);
+      model.position.y -= box.min.y;
+      balloonRoot.add(model);
+    },
+    undefined,
+    (err) => {
+      console.warn('[hotBalloon] failed to load ./assets/models/hotballoon.glb', err);
+    }
+  );
+
+  // Floating flight controls bar (shown only when local player is inside the basket)
+  if (!document.getElementById('balloonCtrlStyle')) {
+    const st = document.createElement('style');
+    st.id = 'balloonCtrlStyle';
+    st.textContent = FLIGHT_CTRL_CSS;
+    document.head.appendChild(st);
+  }
+  const ctrlBar = document.createElement('div');
+  ctrlBar.id = 'balloonCtrlBar';
+  ctrlBar.hidden = true;
+  ctrlBar.innerHTML = `
+    <span class="bc-alt" id="bcAltTxt">0 m</span>
+    <button type="button" id="bcUpBtn">🔥 Rise (Space)</button>
+    <button type="button" id="bcDnBtn">↓ Lower (C)</button>
+    <button type="button" id="bcLandBtn">Land (F)</button>
+  `;
+  document.body.appendChild(ctrlBar);
+
+  const bcAltTxt = ctrlBar.querySelector('#bcAltTxt');
+  const bcUpBtn = ctrlBar.querySelector('#bcUpBtn');
+  const bcDnBtn = ctrlBar.querySelector('#bcDnBtn');
+  const bcLandBtn = ctrlBar.querySelector('#bcLandBtn');
+
+  bcUpBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); state.uiAscend = true; });
+  bcUpBtn.addEventListener('pointerup', () => (state.uiAscend = false));
+  bcUpBtn.addEventListener('pointercancel', () => (state.uiAscend = false));
+  bcUpBtn.addEventListener('pointerleave', () => (state.uiAscend = false));
+
+  bcDnBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); state.uiDescend = true; });
+  bcDnBtn.addEventListener('pointerup', () => (state.uiDescend = false));
+  bcDnBtn.addEventListener('pointercancel', () => (state.uiDescend = false));
+  bcDnBtn.addEventListener('pointerleave', () => (state.uiDescend = false));
+
+  let onLandClick = null;
+  bcLandBtn.addEventListener('click', () => onLandClick?.());
+
+  function getSeatWorldTransform(seatIdx) {
+    const idx = seatIdx === 1 ? 1 : 0;
+    const off = SEAT_LOCAL_OFFSETS[idx];
+    const cosY = Math.cos(balloonRoot.rotation.y);
+    const sinY = Math.sin(balloonRoot.rotation.y);
+    return {
+      x: balloonRoot.position.x + off.x * cosY + off.z * sinY,
+      y: balloonRoot.position.y + off.y,
+      z: balloonRoot.position.z - off.x * sinY + off.z * cosY,
+      yaw: balloonRoot.rotation.y
+    };
+  }
+
+  function altitude() {
+    return Math.max(0, state.y - padY);
+  }
+
+  function canLocalBoard(px, pz) {
+    if (state.localSeat !== -1) return false;
+    return altitude() < 1.6 && Math.hypot(px - state.x, pz - state.z) <= 3.85;
+  }
+
+  function pickSeat() {
+    if (state.partnerSeat !== 0) return 0;
+    if (state.partnerSeat !== 1) return 1;
+    return -1;
+  }
+
+  function boardLocal(px, pz) {
+    if (!canLocalBoard(px, pz)) return false;
+    const seat = pickSeat();
+    if (seat < 0) {
+      toast?.('Both Hot Air Balloon basket spots are taken!');
+      return false;
+    }
+    state.localSeat = seat;
+    ctrlBar.hidden = false;
+    net?.sendEvent?.('balloonBoard', { seat });
+    chime?.([523.25, 659.25]);
+    toast?.(
+      seat === 0
+        ? '🎈 Boarded Hot Air Balloon · Hold [Space] to rise · [WASD] to glide!'
+        : '🎈 Joined the Hot Air Balloon flight!'
+    );
+    return true;
+  }
+
+  function returnToPadState() {
+    state.x = bp.x;
+    state.y = padY;
+    state.z = bp.z;
+    state.yaw = 0.35;
+    state.vx = state.vy = state.vz = 0;
+    state.burner = 0;
+  }
+
+  function leaveLocal() {
+    if (state.localSeat === -1) return null;
+    state.localSeat = -1;
+    state.uiAscend = state.uiDescend = false;
+    ctrlBar.hidden = true;
+    const alt = altitude();
+    if (alt > 1.8 || Math.hypot(state.x - bp.x, state.z - bp.z) > 4.2) {
+      returnToPadState();
+    } else {
+      state.vx = state.vy = state.vz = 0;
+    }
+    net?.sendEvent?.('balloonLeave', { x: state.x, y: state.y, z: state.z, yaw: state.yaw });
+    net?.sendShared?.('hotBalloon', {
+      x: Number(state.x.toFixed(3)),
+      y: Number(state.y.toFixed(3)),
+      z: Number(state.z.toFixed(3)),
+      yaw: Number(state.yaw.toFixed(3)),
+      burner: 0,
+      ts: Date.now()
+    });
+    chime?.([440]);
+    toast?.('🎈 Touched down safely on the Launch Meadow!');
+    const landX = bp.x + 2.25;
+    const landZ = bp.z;
+    return { x: landX, y: getWalkableHeight(landX, landZ), z: landZ };
+  }
+
+  function swapSeat() {
+    if (state.localSeat === -1) return false;
+    const other = state.localSeat === 0 ? 1 : 0;
+    if (state.partnerSeat === other) {
+      toast?.('Your companion is standing there!');
+      return false;
+    }
+    state.localSeat = other;
+    net?.sendEvent?.('balloonBoard', { seat: other });
+    return true;
+  }
+
+  function applyRemoteState(payload) {
+    if (!payload || typeof payload.x !== 'number') return;
+    if (state.localSeat === 0) return;
+    state.remoteTarget = {
+      x: payload.x,
+      y: typeof payload.y === 'number' ? payload.y : padY,
+      z: payload.z,
+      yaw: typeof payload.yaw === 'number' ? payload.yaw : state.yaw,
+      burner: typeof payload.burner === 'number' ? payload.burner : 0
+    };
+  }
+
+  function update(dt, t, flightInput = null) {
+    const isPilot = state.localSeat === 0;
+    if (isPilot && flightInput) {
+      const ascend = !!(flightInput.ascend || state.uiAscend);
+      const descend = !!(flightInput.descend || state.uiDescend);
+      const targetVy = ascend ? 4.2 : descend ? -3.4 : 0;
+      state.vy += (targetVy - state.vy) * Math.min(1, dt * 3.8);
+      state.burner += ((ascend ? 1.0 : 0.22) - state.burner) * Math.min(1, dt * 6.0);
+
+      const minTerrainY =
+        Math.hypot(state.x - bp.x, state.z - bp.z) <= 3.1
+          ? padY
+          : getGroundHeight(state.x, state.z) + 0.55;
+      state.y = T.MathUtils.clamp(state.y + state.vy * dt, minTerrainY, padY + MAX_ALTITUDE);
+      if (state.y <= minTerrainY + 0.01 && state.vy < 0) state.vy = 0;
+
+      const altRatio = T.MathUtils.clamp(altitude() / 1.5, 0.15, 1.0);
+      const maxHoriz = 5.4 * altRatio;
+      const vxT = (flightInput.vx || 0) * maxHoriz;
+      const vzT = (flightInput.vz || 0) * maxHoriz;
+      state.vx += (vxT - state.vx) * Math.min(1, dt * 2.6);
+      state.vz += (vzT - state.vz) * Math.min(1, dt * 2.6);
+
+      state.x = T.MathUtils.clamp(state.x + state.vx * dt, -26.0, 52.0);
+      state.z = T.MathUtils.clamp(state.z + state.vz * dt, -26.0, 22.0);
+
+      if (Math.hypot(state.vx, state.vz) > 0.45) {
+        const tgtYaw = Math.atan2(state.vx, state.vz);
+        const diff = Math.atan2(Math.sin(tgtYaw - state.yaw), Math.cos(tgtYaw - state.yaw));
+        state.yaw += diff * Math.min(1, dt * 1.4);
+      }
+
+      state.syncTimer += dt;
+      if (
+        state.syncTimer >= 0.08 &&
+        (Math.hypot(state.x - state.lastSyncX, state.z - state.lastSyncZ) > 0.02 ||
+          Math.abs(state.y - state.lastSyncY) > 0.02)
+      ) {
+        state.syncTimer = 0;
+        state.lastSyncX = state.x;
+        state.lastSyncY = state.y;
+        state.lastSyncZ = state.z;
+        net?.sendShared?.('hotBalloon', {
+          x: Number(state.x.toFixed(3)),
+          y: Number(state.y.toFixed(3)),
+          z: Number(state.z.toFixed(3)),
+          yaw: Number(state.yaw.toFixed(3)),
+          burner: Number(state.burner.toFixed(2)),
+          ts: Date.now()
+        });
+      }
+    } else if (state.remoteTarget) {
+      const a = Math.min(1, dt * 7.5);
+      state.x += (state.remoteTarget.x - state.x) * a;
+      state.y += (state.remoteTarget.y - state.y) * a;
+      state.z += (state.remoteTarget.z - state.z) * a;
+      const dy = Math.atan2(
+        Math.sin(state.remoteTarget.yaw - state.yaw),
+        Math.cos(state.remoteTarget.yaw - state.yaw)
+      );
+      state.yaw += dy * a;
+      state.burner += (state.remoteTarget.burner - state.burner) * a;
+    } else {
+      state.burner += (0.18 - state.burner) * Math.min(1, dt * 4.0);
+    }
+
+    const airRatio = T.MathUtils.clamp(altitude() / 2.0, 0, 1);
+    const bob = airRatio * Math.sin(t * 1.15) * 0.09;
+    const swayX = airRatio * Math.sin(t * 0.72) * 0.032 - state.vz * 0.008;
+    const swayZ = airRatio * Math.cos(t * 0.65) * 0.032 + state.vx * 0.008;
+
+    balloonRoot.position.set(state.x, state.y + bob, state.z);
+    balloonRoot.rotation.set(swayX, state.yaw, swayZ);
+
+    // Burner flame & light glow
+    const fScale = 0.62 + state.burner * 1.15 + Math.sin(t * 24) * 0.08;
+    flameMesh.scale.set(0.85 + state.burner * 0.45, fScale, 0.85 + state.burner * 0.45);
+    flameMat.opacity = 0.35 + state.burner * 0.62;
+    burnerLight.intensity = 1.0 + state.burner * 2.6 + Math.sin(t * 18) * 0.25;
+
+    if (!ctrlBar.hidden && bcAltTxt) {
+      bcAltTxt.textContent = `${Math.round(altitude())} m`;
+    }
+  }
+
+  function getPrompt(px, pz) {
+    if (state.localSeat !== -1) {
+      return altitude() < 1.8
+        ? 'Hold [Space] to Ascend · [WASD] steer · [F] Exit Balloon'
+        : 'Flying Balloon · [Space] Rise · [C] Lower · [WASD] glide · [F] Land at Pad';
+    }
+    if (canLocalBoard(px, pz)) {
+      return 'Press [E] to board 2-Seater Hot Air Balloon';
+    }
+    return '';
+  }
+
+  return {
+    state,
+    balloonRoot,
+    canLocalBoard,
+    boardLocal,
+    leaveLocal,
+    swapSeat,
+    applyRemoteState,
+    setLandHandler(fn) {
+      onLandClick = fn;
+    },
+    setPartnerSeat(s) {
+      state.partnerSeat = typeof s === 'number' ? s : -1;
+    },
+    isLocalAboard() {
+      return state.localSeat !== -1;
+    },
+    getLocalSeat() {
+      return state.localSeat;
+    },
+    getPartnerSeat() {
+      return state.partnerSeat;
+    },
+    getSeatWorldTransform,
+    getPrompt,
+    altitude,
+    update
+  };
+}

@@ -16,7 +16,7 @@ export const PATH_CORRIDOR_WIDTH = 2.6;
 export const PATH_HALF_WIDTH = PATH_CORRIDOR_WIDTH * 0.5; // 1.30 units clear half-width
 
 export const WORLD_BOUNDS = {
-  minX: -26.0,
+  minX: -28.5,
   maxX: 57.5,
   minZ: -28.0,
   maxZ: 24.5
@@ -57,6 +57,7 @@ export const HERO_SITES = {
   bridgeEast: { x: 4.8, z: 0.0, footprintRadius: 3.0 },
   swanPier: { x: 22.3, z: -1.2, footprintRadius: 2.65 },
   moonIsland: { x: 39.0, z: -3.5, footprintRadius: 4.0 },
+  balloonPad: { x: -20.2, z: 15.2, footprintRadius: 4.0 },
   blossomGrove: { x: 0.0, z: -22.2, footprintRadius: 4.5 },
   shySpirit: { x: 7.8, z: -13.5, footprintRadius: 3.0 }
 };
@@ -91,6 +92,7 @@ export const KEEP_OUT_ZONES = [
   { id: 'jeongja', x: HERO_SITES.jeongja.x, z: HERO_SITES.jeongja.z, footprintRadius: HERO_SITES.jeongja.footprintRadius, kind: 'architecture', label: 'Jeongja Pavilion' },
   { id: 'swan-pier', x: HERO_SITES.swanPier.x, z: HERO_SITES.swanPier.z, footprintRadius: HERO_SITES.swanPier.footprintRadius, kind: 'pier', label: 'Moonlight Pier' },
   { id: 'moon-island', x: HERO_SITES.moonIsland.x, z: HERO_SITES.moonIsland.z, footprintRadius: HERO_SITES.moonIsland.footprintRadius, kind: 'island', label: 'Moon Island' },
+  { id: 'balloon-pad', x: HERO_SITES.balloonPad.x, z: HERO_SITES.balloonPad.z, footprintRadius: HERO_SITES.balloonPad.footprintRadius, kind: 'balloon', label: 'Balloon Meadow' },
   { id: 'bridge-west', x: HERO_SITES.bridgeWest.x, z: HERO_SITES.bridgeWest.z, footprintRadius: HERO_SITES.bridgeWest.footprintRadius, kind: 'bridge', label: 'Bridge West' },
   { id: 'bridge-east', x: HERO_SITES.bridgeEast.x, z: HERO_SITES.bridgeEast.z, footprintRadius: HERO_SITES.bridgeEast.footprintRadius, kind: 'bridge', label: 'Bridge East' },
   ...Object.entries(STATION_LAYOUT).map(([id, cfg]) => ({ id, ...cfg }))
@@ -144,12 +146,19 @@ const PIER_SPUR_CONTROL_PTS = [
   new T.Vector3(19.6, 0, -1.2)
 ];
 
+const BALLOON_SPUR_CONTROL_PTS = [
+  new T.Vector3(-8.2, 0, 14.8),
+  new T.Vector3(-13.2, 0, 16.8),
+  new T.Vector3(-17.0, 0, 15.6)
+];
+
 export const PATH_CURVES = {
   left: new T.CatmullRomCurve3(LEFT_PATH_CONTROL_PTS, false, 'catmullrom', 0.45),
   right: new T.CatmullRomCurve3(RIGHT_PATH_CONTROL_PTS, false, 'catmullrom', 0.45),
   bridge: new T.CatmullRomCurve3(BRIDGE_PATH_CONTROL_PTS, false, 'catmullrom', 0.25),
   northSpur: new T.CatmullRomCurve3(NORTH_SPUR_CONTROL_PTS, false, 'catmullrom', 0.25),
-  pierSpur: new T.CatmullRomCurve3(PIER_SPUR_CONTROL_PTS, false, 'catmullrom', 0.25)
+  pierSpur: new T.CatmullRomCurve3(PIER_SPUR_CONTROL_PTS, false, 'catmullrom', 0.25),
+  balloonSpur: new T.CatmullRomCurve3(BALLOON_SPUR_CONTROL_PTS, false, 'catmullrom', 0.25)
 };
 
 // Pre-sampled dense polyline segments for fast exact point-to-path distance queries
@@ -173,7 +182,8 @@ export const PATH_SAMPLES = {
   right: sampleCurveSegments(PATH_CURVES.right, 96, PATH_HALF_WIDTH),
   bridge: sampleCurveSegments(PATH_CURVES.bridge, 32, 1.05),
   northSpur: sampleCurveSegments(PATH_CURVES.northSpur, 12, 1.15),
-  pierSpur: sampleCurveSegments(PATH_CURVES.pierSpur, 18, 1.15)
+  pierSpur: sampleCurveSegments(PATH_CURVES.pierSpur, 18, 1.15),
+  balloonSpur: sampleCurveSegments(PATH_CURVES.balloonSpur, 16, 1.12)
 };
 
 const ALL_PATH_SEGMENTS = [
@@ -181,7 +191,8 @@ const ALL_PATH_SEGMENTS = [
   ...PATH_SAMPLES.right.segs,
   ...PATH_SAMPLES.bridge.segs,
   ...PATH_SAMPLES.northSpur.segs,
-  ...PATH_SAMPLES.pierSpur.segs
+  ...PATH_SAMPLES.pierSpur.segs,
+  ...PATH_SAMPLES.balloonSpur.segs
 ];
 
 function pointToSegmentDistSq(px, pz, ax, az, bx, bz) {
@@ -352,7 +363,7 @@ export function getGroundHeight(x, z) {
     Math.sin((x + z) * 0.08) * 0.24;
 
   // Distant soft perimeter berms outside the walking loop and eastern Moonlight Swan Lake
-  const edgeXLeft = Math.max(0, -19.5 - x);
+  const edgeXLeft = Math.max(0, -24.5 - x);
   const edgeXRight = Math.max(0, x - 54.0);
   const edgeX = edgeXLeft + edgeXRight;
   const edgeNorth = Math.max(0, -23.5 - z);
@@ -483,6 +494,17 @@ export function getBuildingDeckHeight(x, z, groundY) {
       const ts = 1 - T.MathUtils.smoothstep(jjLocal.lz, 1.72, 2.58);
       h = Math.max(h, T.MathUtils.lerp(groundY, jjFloor, ts));
     }
+  }
+
+  // Hot Air Balloon Meadow octagonal wooden launch pad in southwest clearing
+  const bp = HERO_SITES.balloonPad;
+  const bpDist = Math.hypot(x - bp.x, z - bp.z);
+  const bpFloor = getGroundHeight(bp.x, bp.z) + 0.24;
+  if (bpDist <= 3.15) {
+    h = Math.max(h, bpFloor);
+  } else if (bpDist <= 3.95 && x > bp.x + 2.3) {
+    const tb = 1 - T.MathUtils.smoothstep(bpDist, 3.15, 3.95);
+    h = Math.max(h, T.MathUtils.lerp(groundY, bpFloor, tb));
   }
 
   return h;

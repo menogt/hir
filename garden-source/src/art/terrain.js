@@ -528,9 +528,10 @@ export function buildTerrainAndFoliage(scene, lib) {
   );
   const northRibbon = buildPathRibbonGeometry(PATH_CURVES.northSpur, 14, 1.15, 0.036);
   const pierRibbon = buildPathRibbonGeometry(PATH_CURVES.pierSpur, 22, 1.16, 0.036);
+  const balloonRibbon = buildPathRibbonGeometry(PATH_CURVES.balloonSpur, 18, 1.12, 0.036);
 
-  const gravelGeo = mergeGeometries([leftRibbon, rightRibbon, westApproach, eastApproach, northRibbon, pierRibbon], false);
-  [leftRibbon, rightRibbon, westApproach, eastApproach, northRibbon, pierRibbon].forEach((g) => g.dispose());
+  const gravelGeo = mergeGeometries([leftRibbon, rightRibbon, westApproach, eastApproach, northRibbon, pierRibbon, balloonRibbon], false);
+  [leftRibbon, rightRibbon, westApproach, eastApproach, northRibbon, pierRibbon, balloonRibbon].forEach((g) => g.dispose());
   const gravelMat = materials.gravelMat || materials.stoneMat;
   const gravelMesh = new T.Mesh(gravelGeo, gravelMat);
   gravelMesh.receiveShadow = true;

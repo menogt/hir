@@ -343,6 +343,19 @@ export function createHangout(ctx) {
   function sendChatMessage(raw) {
     const text = String(raw || '').trim().slice(0, 120);
     if (!text) return;
+    const cmd = text.toLowerCase();
+    if (cmd === '/ily' || cmd === '/143' || cmd === '/starlight') {
+      ctx.onSecretShow?.('ily', true);
+      return;
+    }
+    if (cmd === '/petals') {
+      ctx.onSecretShow?.('petals', true);
+      return;
+    }
+    if (cmd === '/constellation') {
+      ctx.onSecretShow?.('constellation', true);
+      return;
+    }
     const myName = ctx.getMyName();
     showLocalBubble(text);
     pushChat(myName, text, true);

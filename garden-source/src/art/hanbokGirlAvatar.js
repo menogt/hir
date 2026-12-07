@@ -21,6 +21,23 @@ function loadCachedGltf(url) {
 // Pre-allocated scratch vector for world hand position queries (zero per-frame GC!)
 const _handWorldTmp = new T.Vector3();
 
+let _contactShadowTex = null;
+function getContactShadowTexture() {
+  if (_contactShadowTex) return _contactShadowTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(64, 64, 8, 64, 64, 62);
+  grad.addColorStop(0.0, 'rgba(16, 20, 38, 0.78)');
+  grad.addColorStop(0.5, 'rgba(16, 20, 38, 0.42)');
+  grad.addColorStop(1.0, 'rgba(16, 20, 38, 0.0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  _contactShadowTex = new T.CanvasTexture(c);
+  _contactShadowTex.colorSpace = T.SRGBColorSpace;
+  return _contactShadowTex;
+}
+
 /**
  * Enhances painted Hanbok / Royal Gonryongpo PBR material with soft anime rim light,
  * animated facial expressions (blinking, gentle eye glance, joyful curved ^ ^ eyes & cheek blush),
@@ -185,6 +202,21 @@ export function createRiggedCharacterAvatar(scene, {
   avatarHolder.name = 'RiggedAvatarHolder';
   player.add(avatarHolder);
 
+  // Soft grounded contact shadow disc so Prince & Princess always feel grounded on stone, grass, or Tatami floors
+  const contactShadow = new T.Mesh(
+    new T.CircleGeometry(0.46, 20),
+    new T.MeshBasicMaterial({
+      map: getContactShadowTexture(),
+      transparent: true,
+      opacity: 0.62,
+      depthWrite: false
+    })
+  );
+  contactShadow.rotation.x = -Math.PI / 2;
+  contactShadow.position.y = 0.055;
+  contactShadow.renderOrder = 1;
+  player.add(contactShadow);
+
   let currentWardrobe = loadWardrobeFn();
   let riggedRoot = null;
   let skinnedMesh = null;
@@ -194,6 +226,7 @@ export function createRiggedCharacterAvatar(scene, {
 
   // Emote, Sitting & Facial Expression state
   let activeEmote = null; // { id: 'wave'|'cheer'|'dance'|'laugh'|'sparkler'|'sit', timer: number, elapsed: number, persistent: boolean }
+  let vehicleSit = false;
   let sitBlend = 0;
   let blinkTimer = 1.6 + Math.random() * 2.2;
   let blinkPhase = 0; // counts down 0.19s per blink
@@ -221,7 +254,8 @@ export function createRiggedCharacterAvatar(scene, {
 
       const boneMap = {};
       clone.traverse((obj) => {
-        obj.layers.set(1);
+        obj.layers.enable(0);
+        obj.layers.enable(1);
         if (obj.isBone) boneMap[obj.name] = obj;
         if (obj.isSkinnedMesh) {
           skinnedMesh = obj;
@@ -309,7 +343,7 @@ export function createRiggedCharacterAvatar(scene, {
     }
     const eidNow = activeEmote?.id || null;
     const targetHappy = (eidNow === 'laugh' || eidNow === 'cheer' || eidNow === 'wave' || eidNow === 'dance' || forcedExpr?.mode === 'happy') ? 1 : 0;
-    const targetRelax = (eidNow === 'sit' || forcedExpr?.mode === 'relax') ? 1 : 0;
+    const targetRelax = (vehicleSit || eidNow === 'sit' || forcedExpr?.mode === 'relax') ? 1 : 0;
     happyBlend = T.MathUtils.lerp(happyBlend, targetHappy, 1 - Math.exp(-dt * 10));
     relaxBlend = T.MathUtils.lerp(relaxBlend, targetRelax, 1 - Math.exp(-dt * 8));
     if (charMat?.userData?.hanbokUniforms) {
@@ -321,7 +355,7 @@ export function createRiggedCharacterAvatar(scene, {
     }
 
     // Moving (after initial 0.12s trigger grace window) cancels sitting or non-sparkler emotes smoothly
-    if (speed > 0.45 && activeEmote && activeEmote.id !== 'sparkler' && activeEmote.elapsed > 0.12) {
+    if (!vehicleSit && speed > 0.45 && activeEmote && activeEmote.id !== 'sparkler' && activeEmote.elapsed > 0.12) {
       activeEmote = null;
     }
     if (activeEmote) {
@@ -330,10 +364,10 @@ export function createRiggedCharacterAvatar(scene, {
       if (activeEmote.timer <= 0) activeEmote = null;
     }
 
-    const isSitting = activeEmote?.id === 'sit' && speed <= 0.35;
+    const isSitting = vehicleSit || (activeEmote?.id === 'sit' && speed <= 0.35);
     sitBlend = T.MathUtils.lerp(sitBlend, isSitting ? 1 : 0, 1 - Math.exp(-dt * 9));
 
-    const targetNorm = T.MathUtils.clamp(speed / 3.2, 0, 1);
+    const targetNorm = vehicleSit ? 0 : T.MathUtils.clamp(speed / 3.2, 0, 1);
     smoothSpeed = T.MathUtils.lerp(smoothSpeed, targetNorm, 1 - Math.exp(-dt * 11));
     const idleW = (1 - smoothSpeed) * (1 - sitBlend);
 
@@ -592,6 +626,13 @@ export function createRiggedCharacterAvatar(scene, {
     getWardrobe: () => ({ ...currentWardrobe }),
     setEmote,
     setExpression,
+    setVehicleSit(on) {
+      vehicleSit = !!on;
+      if (!vehicleSit && activeEmote?.id === 'sit') activeEmote = null;
+    },
+    setShadowVisible(visible) {
+      contactShadow.visible = !!visible;
+    },
     get activeEmote() {
       return activeEmote?.id || null;
     },
