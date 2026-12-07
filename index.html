@@ -7,9 +7,9 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='24' font-size='24'>✿</text></svg>">
   <title>A Little Place — The Memory Garden</title>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-  <script type="module" crossorigin src="./assets/index-ByBNX_J7.js"></script>
+  <script type="module" crossorigin src="./assets/index-CJ2UBdW2.js"></script>
   <link rel="modulepreload" crossorigin href="./assets/three-vendor-Xmrg1V9R.js">
-  <link rel="stylesheet" crossorigin href="./assets/index-cE0Ux_Hv.css">
+  <link rel="stylesheet" crossorigin href="./assets/index-B4BOVeTZ.css">
 </head>
 <body>
   <div id="world" aria-label="Interactive 3D Memory Garden"></div>
@@ -323,6 +323,9 @@
     <button id="tourButton" type="button" class="hot-slot icon-slot" aria-pressed="false" title="Guided Memory Walk (T)">
       <span class="slot-icon">🧭</span><kbd>T</kbd><span class="slot-label">Tour</span>
     </button>
+    <button id="mouseLockBtn" type="button" class="hot-slot icon-slot" aria-pressed="false" title="Toggle Free-Look Mouse Lock (P)">
+      <span class="slot-icon">🎯</span><kbd>P</kbd><span class="slot-label">Lock</span>
+    </button>
     <button id="snapshotBtn" type="button" class="hot-slot icon-slot" aria-label="Save garden postcard" title="Save Postcard Snapshot">
       <span class="slot-icon">📷</span><span class="slot-label">Card</span>
     </button>
@@ -349,6 +352,7 @@
     <em>— a little smile, just for you</em>
   </dialog>
 
+  <div id="lockReticle" hidden aria-hidden="true"></div>
   <p id="status" role="status"></p>
 </body>
 </html>

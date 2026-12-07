@@ -365,6 +365,9 @@ export function createHangout(ctx) {
   }
 
   function openChat() {
+    if (document.pointerLockElement) {
+      document.exitPointerLock?.();
+    }
     chatFocused = true;
     chatBox.classList.add('typing');
     chatFeed.classList.remove('dimmed');

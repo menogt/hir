@@ -320,6 +320,9 @@
     <button id="tourButton" type="button" class="hot-slot icon-slot" aria-pressed="false" title="Guided Memory Walk (T)">
       <span class="slot-icon">🧭</span><kbd>T</kbd><span class="slot-label">Tour</span>
     </button>
+    <button id="mouseLockBtn" type="button" class="hot-slot icon-slot" aria-pressed="false" title="Toggle Free-Look Mouse Lock (P)">
+      <span class="slot-icon">🎯</span><kbd>P</kbd><span class="slot-label">Lock</span>
+    </button>
     <button id="snapshotBtn" type="button" class="hot-slot icon-slot" aria-label="Save garden postcard" title="Save Postcard Snapshot">
       <span class="slot-icon">📷</span><span class="slot-label">Card</span>
     </button>
@@ -346,6 +349,7 @@
     <em>— a little smile, just for you</em>
   </dialog>
 
+  <div id="lockReticle" hidden aria-hidden="true"></div>
   <p id="status" role="status"></p>
   <script type="module" src="/main.js"></script>
 </body>

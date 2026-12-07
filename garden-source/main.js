@@ -7,6 +7,7 @@ import { createPainterlyGradePass } from './src/art/painterlyGrade.js';
 import { ORIGINAL_DISCOVERIES, MEMORY_TRAIL } from './memories.js';
 import {
   resetPlacedObstacles,
+  WATER_LEVEL,
   HERO_SITES,
   SWAN_LAKE,
   PATH_CURVES,
@@ -809,6 +810,11 @@ let sound = true;
 let nearest = -1;
 let activeNode = null;
 let yaw = HERO_SITES.spawn.yaw;
+let pitch = 0.20;
+let camZoom = 1.0;
+let mouseLockEnabled = false;
+let isPointerLocked = false;
+let unlockedForUi = false;
 let opening = 0;
 let ghostShyTimer = 0;
 let organPulseTimer = 0;
@@ -1724,7 +1730,67 @@ function triggerWinterSparkle(el) {
   el.classList.add('winter-sparkle');
 }
 
+function clampPitch(val, inIndoor = false) {
+  return inIndoor ? T.MathUtils.clamp(val, -0.22, 0.42) : T.MathUtils.clamp(val, -0.48, 0.92);
+}
+
+function syncMouseLockUi() {
+  const btn = $('mouseLockBtn');
+  if (btn) {
+    const active = isPointerLocked || mouseLockEnabled;
+    btn.setAttribute('aria-pressed', String(active));
+    btn.classList.toggle('active', active);
+  }
+  const ret = $('lockReticle');
+  if (ret) ret.hidden = !isPointerLocked;
+}
+
+function requestCanvasPointerLock() {
+  try {
+    const p = renderer.domElement.requestPointerLock?.();
+    if (p && typeof p.catch === 'function') p.catch(() => {});
+  } catch {}
+}
+
+function exitCanvasPointerLock(forUi = false) {
+  unlockedForUi = !!forUi;
+  if (document.pointerLockElement === renderer.domElement) {
+    try {
+      document.exitPointerLock?.();
+    } catch {}
+  }
+}
+
+function toggleMouseLock() {
+  if (isPointerLocked || mouseLockEnabled) {
+    mouseLockEnabled = false;
+    exitCanvasPointerLock(false);
+    syncMouseLockUi();
+    showStatusToast('🎯 Mouse Lock OFF — drag to orbit', 2400);
+  } else {
+    mouseLockEnabled = true;
+    unlockedForUi = false;
+    syncMouseLockUi();
+    requestCanvasPointerLock();
+    showStatusToast('🎯 Mouse Lock ON — move mouse freely (X & Y) · Press P or Esc to unlock', 3400);
+  }
+}
+
+$('mouseLockBtn')?.addEventListener('click', toggleMouseLock);
+
+document.addEventListener('pointerlockchange', () => {
+  isPointerLocked = document.pointerLockElement === renderer.domElement;
+  if (!isPointerLocked && !unlockedForUi) {
+    mouseLockEnabled = false;
+  }
+  if (isPointerLocked) {
+    unlockedForUi = false;
+  }
+  syncMouseLockUi();
+});
+
 function openNodePanel(node, nodeIdx) {
+  exitCanvasPointerLock(true);
   activeNode = node;
   setSceneFocus('overview');
   if ($('sceneFocusBar')) {
@@ -1811,6 +1877,7 @@ let indoorCamBlend = 0;
 let selectedMoodOption = MOOD_OPTIONS[0];
 
 function openTodayDrawer(tabName = 'daily') {
+  exitCanvasPointerLock(true);
   $('todayDrawer').hidden = false;
   game?.hud.closeAdventure();
   $('map').hidden = true;
@@ -2247,6 +2314,7 @@ $('questToggle')?.addEventListener('click', () => {
 
 $('mapButton').onclick = () => {
   const open = $('map').hidden;
+  if (open) exitCanvasPointerLock(true);
   closeTodayDrawer();
   game?.hud.closeAdventure();
   $('map').hidden = !open;
@@ -2261,6 +2329,7 @@ $('closeMap').onclick = () => {
 
 $('journalButton').onclick = () => {
   const open = $('journal').hidden;
+  if (open) exitCanvasPointerLock(true);
   closeTodayDrawer();
   game?.hud.closeAdventure();
   $('journal').hidden = !open;
@@ -2346,7 +2415,10 @@ addEventListener('keydown', (e) => {
   if (started && game && $('message').hidden) {
     if (e.repeat && ['Space', 'KeyB'].includes(e.code)) return;
     if (game.onKeyDown(e)) {
-      if (e.code === 'KeyB' && game.hud.adventureOpen) closeTodayDrawer();
+      if (e.code === 'KeyB' && game.hud.adventureOpen) {
+        exitCanvasPointerLock(true);
+        closeTodayDrawer();
+      }
       return;
     }
   }
@@ -2366,6 +2438,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyT' && !e.repeat && started) toggleTour();
   if (e.code === 'KeyL' && !e.repeat && started) releaseWishLanternAtPlayer();
   if (e.code === 'KeyV' && !e.repeat && started) cycleMood();
+  if (e.code === 'KeyP' && !e.repeat && started) toggleMouseLock();
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => {
@@ -2386,15 +2459,45 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
     $('journalButton').setAttribute('aria-expanded', 'false');
     return;
   }
-  drag = { id: e.pointerId, x: e.clientX, startX: e.clientX, startY: e.clientY };
+  if (isPointerLocked) {
+    if (e.button === 0 && started && $('message').hidden && !$('note').open && $('map').hidden && $('journal').hidden) {
+      if (nearest >= 0) interact();
+      else game?.tapAttack();
+    }
+    return;
+  }
+  if (mouseLockEnabled && started && $('message').hidden && !$('note').open && !game?.hud?.adventureOpen && !game?.chatOpen) {
+    requestCanvasPointerLock();
+  }
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY };
   renderer.domElement.setPointerCapture(e.pointerId);
 });
 renderer.domElement.addEventListener('pointermove', (e) => {
-  if (drag && drag.id === e.pointerId) {
+  if (drag && drag.id === e.pointerId && !isPointerLocked) {
+    const inIndoor = !game?.isInVehicle?.() && isInsideTeaHouse(player.position.x, player.position.z);
     yaw -= (e.clientX - drag.x) * 0.005;
+    pitch = clampPitch(pitch + (e.clientY - drag.y) * 0.0042, inIndoor);
     drag.x = e.clientX;
+    drag.y = e.clientY;
   }
 });
+addEventListener('mousemove', (e) => {
+  if (!isPointerLocked || !started) return;
+  if (!$('message').hidden || $('note').open || !$('map').hidden || !$('journal').hidden) return;
+  if (game?.hud?.adventureOpen || game?.chatOpen) return;
+  if (Math.abs(e.movementX) > 350 || Math.abs(e.movementY) > 350) return;
+  const inIndoor = !game?.isInVehicle?.() && isInsideTeaHouse(player.position.x, player.position.z);
+  yaw -= e.movementX * 0.0026;
+  pitch = clampPitch(pitch + e.movementY * 0.0022, inIndoor);
+});
+renderer.domElement.addEventListener(
+  'wheel',
+  (e) => {
+    if (!started || !$('message').hidden || $('note').open || !$('map').hidden || !$('journal').hidden) return;
+    camZoom = T.MathUtils.clamp(camZoom + Math.sign(e.deltaY) * 0.07, 0.72, 1.42);
+  },
+  { passive: true }
+);
 renderer.domElement.addEventListener('pointerup', (e) => {
   if (!drag || drag.id !== e.pointerId) {
     drag = null;
@@ -2981,30 +3084,31 @@ function frame(now) {
     const inBalloon = game?.isInHotBalloon?.();
     const inIndoor = !inBoat && !inBalloon && isInsideTeaHouse(player.position.x, player.position.z);
     indoorCamBlend = T.MathUtils.lerp(indoorCamBlend, inIndoor ? 1 : 0, reduced ? 1 : 1 - Math.exp(-dt * 4.8));
-    let camDist = T.MathUtils.lerp(4.6, 2.35, indoorCamBlend);
-    let camH = T.MathUtils.lerp(2.15, 1.42, indoorCamBlend);
+    let camDist = T.MathUtils.lerp(4.6 * camZoom, 2.35, indoorCamBlend);
     let lookY = T.MathUtils.lerp(1.42, 0.96, indoorCamBlend);
     let lookFwd = T.MathUtils.lerp(3.8, 1.45, indoorCamBlend);
     if (inBoat) {
-      camDist = 5.9;
-      camH = 2.65;
+      camDist = 5.9 * camZoom;
       lookY = 1.25;
       lookFwd = 4.5;
     } else if (inBalloon) {
-      camDist = 11.4;
-      camH = 3.6;
-      lookY = 3.8;
+      camDist = 11.4 * camZoom;
+      lookY = 2.8;
       lookFwd = 6.5;
     }
-    if (game?.secretFireworks?.isActive && !inIndoor) {
-      lookY = Math.max(lookY, inBalloon ? 6.2 : 6.0);
-      camH = Math.max(camH, inBalloon ? 3.2 : 1.8);
-    }
+    const effPitch = clampPitch(pitch, inIndoor);
+    const pivotY = player.position.y + lookY;
+    const horizDist = camDist * Math.cos(effPitch);
+    const vertOff = camDist * Math.sin(effPitch);
     camTarget.set(
-      player.position.x + Math.sin(yaw) * camDist,
-      player.position.y + camH,
-      player.position.z + Math.cos(yaw) * camDist
+      player.position.x + Math.sin(yaw) * horizDist,
+      pivotY + vertOff,
+      player.position.z + Math.cos(yaw) * horizDist
     );
+    if (!inIndoor && !inBalloon) {
+      const floorCamY = Math.max(getWalkableHeight(camTarget.x, camTarget.z), WATER_LEVEL) + 0.35;
+      if (camTarget.y < floorCamY) camTarget.y = floorCamY;
+    }
     if (indoorCamBlend > 0.05) {
       const thSite = HERO_SITES.teaHouse;
       const thFloor = getTerrainHeight(thSite.x, thSite.z) + 0.785;
@@ -3028,10 +3132,12 @@ function frame(now) {
       camera.position.z = cw.z;
       camera.position.y = T.MathUtils.clamp(camera.position.y, thFloor + 0.92, thFloor + 2.48);
     }
+    const lookVertOff = -Math.sin(effPitch) * (lookFwd * 0.65);
+    const fwBonus = game?.secretFireworks?.isActive && !inIndoor ? (inBalloon ? 3.0 : 3.4) : 0;
     look.set(
-      player.position.x - Math.sin(yaw) * lookFwd,
-      player.position.y + lookY,
-      player.position.z - Math.cos(yaw) * lookFwd
+      player.position.x - Math.sin(yaw) * lookFwd * Math.cos(effPitch),
+      pivotY + lookVertOff + fwBonus,
+      player.position.z - Math.cos(yaw) * lookFwd * Math.cos(effPitch)
     );
     camera.lookAt(look);
   }
@@ -3511,9 +3617,14 @@ window.setQualityPreset = (level) => {
     applyQualityPreset(level);
   }
 };
-window.teleportPlayer = (x, z, targetYaw = 0) => {
+window.teleportPlayer = (x, z, targetYaw = 0, targetPitch = null) => {
   player.position.set(x, getWalkableHeight(x, z), z);
   yaw = targetYaw;
+  if (typeof targetPitch === 'number') pitch = clampPitch(targetPitch, isInsideTeaHouse(x, z));
+};
+window.setCameraAngles = (newYaw, newPitch) => {
+  yaw = newYaw;
+  pitch = clampPitch(newPitch, isInsideTeaHouse(player.position.x, player.position.z));
 };
 
 window.gardenState = () => {
@@ -3546,6 +3657,9 @@ window.gardenState = () => {
     virtualLightCount: virtualLights.length,
     position: player.position.toArray(),
     cameraPos: camera.position.toArray(),
+    pitch: Number(pitch.toFixed(3)),
+    mouseLockEnabled,
+    isPointerLocked,
     nearest,
     discoveriesFound: foundDiscoveries.size,
     memoriesFound: foundMemories.size,
