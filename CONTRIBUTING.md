@@ -10,7 +10,15 @@ and how to check a change before it ships.
 3. Run `npm run release` to audit the layout, build, and copy the bundle to the root.
 4. Commit source **and** the regenerated root bundle together, then push `main`. The host redeploys automatically.
 
-For larger work, use a branch and a pull request; CI builds every push and pull request.
+### Branches
+
+| Branch | Purpose | Deployed to |
+| --- | --- | --- |
+| `main` | Stable, what players see | Live site |
+| `dev` | Work in progress, tested before release | Staging site (a second static site built from `dev`) |
+
+Develop and commit on `dev` (or a feature branch merged into it), check the result on staging, then merge
+`dev` into `main` to release. CI builds every push and pull request on both branches.
 
 ### Commit messages
 

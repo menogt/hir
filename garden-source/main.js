@@ -1338,6 +1338,19 @@ function goToBalloonPad() {
 
 $('mapBalloonBtn')?.addEventListener('click', goToBalloonPad);
 
+function goToSpot(x, z, message) {
+  stopTour();
+  leaveVehicles();
+  seatedSpot = null;
+  velocity.x = velocity.z = 0;
+  player.position.set(x, getWalkableHeight(x, z), z);
+  closeMessage();
+  $('map').hidden = true;
+  $('journal').hidden = true;
+  keys.clear();
+  if (message) showStatusToast(message, 4200);
+}
+
 function goToXmasTree() {
   stopTour();
   seatedSpot = null;
@@ -3640,6 +3653,8 @@ game = createGame({
   goToSwanPier,
   goToBalloonPad,
   goToXmasTree,
+  goToSpot,
+  isBlocked: (x, z) => isPlayerBlocked(x, z, colliders),
   onPartnerOrganKey: (key, name) => hearPartnerOrganKey(key, name),
   setMoodByKey,
   toggleSpiritFollow,
@@ -3665,6 +3680,7 @@ game = createGame({
 // Moon Island campfire: solid fire pit / woodpile / bell posts + a flickering pooled firelight
 colliders.push(...game.moonIsland.colliders);
 if (game.christmas) colliders.push(...game.christmas.colliders);
+if (game.snowman) colliders.push(...game.snowman.colliders);
 for (const fl of [game.moonIsland.light, game.christmas?.light].filter(Boolean)) {
   fl.colorObj = new T.Color(fl.color);
   scoredLights.push({ vl: fl, d2: 0 });

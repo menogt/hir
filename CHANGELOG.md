@@ -9,6 +9,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Professional repository setup: README, contributing guide, architecture docs, CI build, editor and Git attribute settings.
 - `npm run release`, `check:layout` and `publish:root` scripts for a safe, repeatable deploy.
 - The choir organ is shared: notes your friend plays are heard on your side too (louder near the organ), so duets work.
+- **Build a snowman** (Winter Festival): roll snowballs from the drifts, stack three together, then dress him — hat, scarf and face are shared live. He waves when you walk up.
+- **Flower crowns**: pick five wildflowers to weave a crown; you can only place it on your friend's head.
+- Sky shows rebuilt on a new particle engine: rockets with trails, willow, ring, crackle and shaped bursts, glitter rain, a full dot-matrix alphabet, meteor showers and an aurora.
+
+### Changed
+- Vehicles park themselves: leaving the balloon mid-air or the boat on open water flies/sails it home first, then you step out (`F` again cancels). After fast travel the empty vehicle returns on its own.
 
 ### Fixed
 - Memories, seats, the daily letter, visitor and spirit no longer react while riding the balloon or boat, jumping or gliding; clicking a landmark from a vehicle no longer opens it.

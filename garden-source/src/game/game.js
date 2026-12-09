@@ -18,6 +18,9 @@ import { createHotBalloon } from './hotBalloon.js';
 import { createSecretFireworks } from './secretFireworks.js';
 import { createMoonIsland } from './moonIsland.js';
 import { createChristmas, isFestivalActive } from './christmas.js';
+import { createHandHold } from './handHold.js';
+import { createFlowerCrowns } from './flowerCrown.js';
+import { createSnowman } from './snowman.js';
 
 export function createGame(ctx) {
   const { scene, camera, player, keys } = ctx;
@@ -224,6 +227,7 @@ export function createGame(ctx) {
       progress.questEvent('meet');
       if (moonIsland.fire.lit) moonIsland.shareFire();
       christmas?.onPeerJoin();
+      snowman?.onPeerJoin();
       refreshHud();
     },
     onPeerLeave: (id) => {
@@ -249,6 +253,7 @@ export function createGame(ctx) {
       if (key === 'hotBalloon') hotBalloon.applyRemoteState(v);
       if (key === 'campfire') moonIsland.applyShared(v);
       if (key === 'xmas') christmas?.applyShared(v);
+      if (key === 'snowman') snowman?.applyShared(v);
     },
     onEvent: (type, p, from) => handleEvent(type, p || {}, from)
   });
@@ -440,6 +445,50 @@ export function createGame(ctx) {
       })
     : null;
 
+  const snowman = christmas
+    ? createSnowman({
+        scene,
+        fx,
+        net,
+        player,
+        getPartner: () => remote,
+        getPartnerName: () => remote?.name || 'your friend',
+        findFree: ctx.findFree,
+        getWalkable: ctx.getWalkable,
+        progress,
+        toast: ctx.toast,
+        banner: ctx.banner,
+        chime: ctx.chime,
+        year: new Date().getMonth() === 0 ? new Date().getFullYear() - 1 : new Date().getFullYear(),
+        onRefreshHud: () => refreshHud()
+      })
+    : null;
+
+  const flowerCrowns = createFlowerCrowns({
+    scene,
+    fx,
+    net,
+    player,
+    getPartner: () => remote,
+    getPartnerName: () => remote?.name || 'your friend',
+    getAvatarApi: ctx.getAvatarApi,
+    findFree: ctx.findFree,
+    getWalkable: ctx.getWalkable,
+    progress,
+    toast: ctx.toast,
+    chime: ctx.chime
+  });
+
+  const handHold = createHandHold({
+    player,
+    net,
+    fx,
+    getPartner: () => remote,
+    getAvatarApi: ctx.getAvatarApi,
+    isBlocked: (x, z) => (ctx.isBlocked ? ctx.isBlocked(x, z) : false),
+    inVehicle: () => swanBoat.isLocalAboard() || hotBalloon.isLocalAboard()
+  });
+
   const DOCK_LABEL = { pier: 'the Pier', island: 'Moon Island' };
   /** Call the empty Swan Boat to 'pier' | 'island'; if the partner is aboard, ask them to come instead. */
   function callBoat(where, { quiet = false } = {}) {
@@ -470,6 +519,9 @@ export function createGame(ctx) {
   function handleEvent(type, p, from) {
     if (moonIsland.handleNetEvent(type, p)) return;
     if (christmas?.handleNetEvent(type, p)) return;
+    if (snowman?.handleNetEvent(type, p)) return;
+    if (flowerCrowns.handleNetEvent(type, p)) return;
+    if (handHold.handleNetEvent(type, p)) return;
     if (hangout.handleNetEvent(type, p)) {
       if (p?.name && remote) {
         remote.setName(p.name);
@@ -622,6 +674,7 @@ export function createGame(ctx) {
     onStartTrial: () => hangout.startGuardianTrial(true),
     onGoSwanLake: () => ctx.goToSwanPier?.(),
     onGoXmasTree: () => ctx.goToXmasTree?.(),
+    onGoSnowman: () => snowman && ctx.goToSpot?.(snowman.site.x - 1.6, snowman.site.z + 1.6, '⛄ Roll snowballs from the snow drifts and stack three on the glowing ring'),
     onWriteGift: () => {
       ctx.goToXmasTree?.();
       christmas?.openWriter();
@@ -712,7 +765,8 @@ export function createGame(ctx) {
       boatWhere: swanBoat.whereIs(),
       boatBusy: swanBoat.getPartnerSeat() >= 0,
       campfire: moonIsland.status(),
-      festival: christmas?.status() || null
+      festival: christmas?.status() || null,
+      snowman: snowman?.status() || null
     });
   }
 
@@ -747,6 +801,9 @@ export function createGame(ctx) {
     debug: { coop, combat, collect, hangout, swanBoat, hotBalloon, secretFireworks, moonIsland, patches, updraftSites, isGuest },
     moonIsland,
     christmas,
+    snowman,
+    flowerCrowns,
+    handHold,
     callBoat,
     sendOrganKey(k) {
       if (partnerId) net.sendEvent('organ', { k });
@@ -809,6 +866,10 @@ export function createGame(ctx) {
         abilities.requestJump();
         return true;
       }
+      if (e.code === 'Digit7' && !e.repeat) {
+        handHold.toggle();
+        return true;
+      }
       if (e.code === 'KeyQ') return castLocal('skill'), true;
       if (e.code === 'KeyR') return castLocal('burst'), true;
       if (e.code === 'KeyX') return castLocal('basic'), true;
@@ -831,6 +892,8 @@ export function createGame(ctx) {
       if (tryBoardOrLeaveBoat()) return true;
       if (tryBoardOrLeaveBalloon()) return true;
       if (moonIsland.interact(player.position.x, player.position.z, callBoat)) return true;
+      if (flowerCrowns.interact()) return true;
+      if (snowman?.interact(player.position.x, player.position.z)) return true;
       if (christmas?.interact(player.position.x, player.position.z)) return true;
       if (coop.tryInteract(player.position.x, player.position.z, net.myId || 'me', performance.now() / 1000)) {
         return true;
@@ -848,6 +911,10 @@ export function createGame(ctx) {
       if (balloonPrompt) return balloonPrompt;
       const islandPrompt = moonIsland.prompt(player.position.x, player.position.z);
       if (islandPrompt) return islandPrompt;
+      const crownPrompt = flowerCrowns.prompt();
+      if (crownPrompt) return crownPrompt;
+      const snowPrompt = snowman?.prompt(player.position.x, player.position.z);
+      if (snowPrompt) return snowPrompt;
       const xmasPrompt = christmas?.prompt(player.position.x, player.position.z);
       if (xmasPrompt) return xmasPrompt;
       if (coop.nearLantern(player.position.x, player.position.z)) return 'Light the paired lantern';
@@ -922,6 +989,9 @@ export function createGame(ctx) {
       hotBalloon.update(dt, t, flightInput);
       moonIsland.update(dt, t);
       christmas?.update(dt, t);
+      snowman?.update(dt, t);
+      flowerCrowns.update(dt, t);
+      handHold.update(dt, localSpeed);
       secretFireworks.update(dt, t);
 
       const localAv = ctx.getAvatarApi?.();
