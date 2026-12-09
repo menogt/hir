@@ -42,6 +42,8 @@ export function createRemotePlayer(scene, camera, factories, role, { reduced = f
 
   const target = { x: 0, y: 0, z: 0, ry: 0, speed: 0, flags: 0 };
   let hasState = false;
+  let animSpeedOverride = null; // set while this avatar is being led (hand in hand)
+  let tagHidden = false; // hide & seek: no floating name to give them away
   const v = new T.Vector3();
 
   return {
@@ -69,6 +71,12 @@ export function createRemotePlayer(scene, camera, factories, role, { reduced = f
     },
     setEmote(id) {
       avatar.setEmote?.(id);
+    },
+    setAnimSpeedOverride(speed) {
+      animSpeedOverride = typeof speed === 'number' ? speed : null;
+    },
+    setTagHidden(hidden) {
+      tagHidden = !!hidden;
     },
     setState(s) {
       const [x, y, z, ry, speed, flags] = s;
@@ -107,7 +115,7 @@ export function createRemotePlayer(scene, camera, factories, role, { reduced = f
       const diff = Math.atan2(Math.sin(target.ry - root.rotation.y), Math.cos(target.ry - root.rotation.y));
       root.rotation.y += diff * Math.min(1, dt * 12);
       const airborne = target.flags & 1;
-      avatar.updateAvatar(dt, t, airborne ? 0 : target.speed, reduced);
+      avatar.updateAvatar(dt, t, animSpeedOverride !== null ? animSpeedOverride : airborne ? 0 : target.speed, reduced);
       const gl = target.flags & 2 ? 1 : 0.01;
       const s = T.MathUtils.lerp(umbrella.scale.x, gl, 1 - Math.exp(-dt * 12));
       umbrella.scale.setScalar(s);
@@ -120,7 +128,7 @@ export function createRemotePlayer(scene, camera, factories, role, { reduced = f
       }
 
       v.set(root.position.x, root.position.y + 1.82, root.position.z).project(camera);
-      if (v.z > 1 || Math.abs(v.x) > 1.2 || Math.abs(v.y) > 1.2) {
+      if (tagHidden || v.z > 1 || Math.abs(v.x) > 1.2 || Math.abs(v.y) > 1.2) {
         tag.style.display = 'none';
         if (bubbleTimer > 0) bubble.style.display = 'none';
       } else {

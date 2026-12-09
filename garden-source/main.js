@@ -2956,7 +2956,7 @@ function frame(now) {
   glowPointsMat.uniforms.uTime.value = t;
 
   let movedWhileWalking = false;
-  if (started && $('message').hidden && !$('note').open && $('map').hidden && $('journal').hidden && !game?.isInVehicle?.()) {
+  if (started && $('message').hidden && !$('note').open && $('map').hidden && $('journal').hidden && !game?.isInVehicle?.() && !game?.inputLocked) {
     if (tourActive && tourStops.length > 0) {
       const stopNodeIdx = tourStops[tourStep % tourStops.length];
       const stopNode = allInteractiveNodes[stopNodeIdx];
@@ -3294,7 +3294,8 @@ function frame(now) {
   }
 
   // Detailed Rigged Girl Character animation (natural stride, arms, breathing, hair & scarf sway)
-  const avatarSpeed = movedWhileWalking ? Math.max(2.2, Math.hypot(velocity.x, velocity.z)) : 0;
+  const ledSpeed = game?.ledSpeed ?? null;
+  const avatarSpeed = ledSpeed !== null ? (ledSpeed > 0.5 ? Math.max(2.2, ledSpeed) : 0) : movedWhileWalking ? Math.max(2.2, Math.hypot(velocity.x, velocity.z)) : 0;
   if (updateAvatar) {
     updateAvatar(dt, t, avatarSpeed, reduced);
     if (game && started) game.update(dt, t, avatarSpeed, stick);

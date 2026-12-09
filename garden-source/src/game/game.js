@@ -486,6 +486,7 @@ export function createGame(ctx) {
     getPartner: () => remote,
     getAvatarApi: ctx.getAvatarApi,
     isBlocked: (x, z) => (ctx.isBlocked ? ctx.isBlocked(x, z) : false),
+    getWalkable: ctx.getWalkable,
     inVehicle: () => swanBoat.isLocalAboard() || hotBalloon.isLocalAboard()
   });
 
@@ -521,7 +522,7 @@ export function createGame(ctx) {
     if (christmas?.handleNetEvent(type, p)) return;
     if (snowman?.handleNetEvent(type, p)) return;
     if (flowerCrowns.handleNetEvent(type, p)) return;
-    if (handHold.handleNetEvent(type, p)) return;
+    if (handHold.handleNetEvent(type, p, from)) return;
     if (hangout.handleNetEvent(type, p)) {
       if (p?.name && remote) {
         remote.setName(p.name);
@@ -834,6 +835,14 @@ export function createGame(ctx) {
       return hangout.chatOpen;
     },
     /** a full-screen dialog (gift writer / gift card) is open: world interaction is paused */
+    /** movement input is ignored (being led hand in hand, or inside a full-screen activity) */
+    get inputLocked() {
+      return handHold.led;
+    },
+    /** walk-cycle speed to show while this player is being led, else null */
+    get ledSpeed() {
+      return handHold.led ? handHold.ledSpeed : null;
+    },
     get modalOpen() {
       return !!christmas?.modalOpen;
     },
@@ -862,7 +871,7 @@ export function createGame(ctx) {
         }
       }
       if (e.code === 'Space') {
-        if (swanBoat.isLocalAboard() || hotBalloon.isLocalAboard()) return true;
+        if (swanBoat.isLocalAboard() || hotBalloon.isLocalAboard() || handHold.holding) return true;
         abilities.requestJump();
         return true;
       }
@@ -991,7 +1000,11 @@ export function createGame(ctx) {
       christmas?.update(dt, t);
       snowman?.update(dt, t);
       flowerCrowns.update(dt, t);
-      handHold.update(dt, localSpeed);
+      const moveIntent =
+        !hud.adventureOpen &&
+        !hangout.chatOpen &&
+        (keys.has('KeyW') || keys.has('KeyA') || keys.has('KeyS') || keys.has('KeyD') || keys.has('ArrowUp') || keys.has('ArrowDown') || keys.has('ArrowLeft') || keys.has('ArrowRight') || Math.hypot(stickInput?.x || 0, stickInput?.y || 0) > 0.25);
+      handHold.update(dt, localSpeed, moveIntent);
       secretFireworks.update(dt, t);
 
       const localAv = ctx.getAvatarApi?.();

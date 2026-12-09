@@ -317,9 +317,17 @@ export function createRiggedCharacterAvatar(scene, {
   let handHoldSide = null; // 'L' | 'R' | null
   let lastHandHoldSide = 'R';
   let handHoldBlend = 0;
-  function setHandHold(side) {
+  let handHoldRaise = 0.42;
+  function setHandHold(side, raise = handHoldRaise) {
     handHoldSide = side === 'L' || side === 'R' ? side : null;
     if (handHoldSide) lastHandHoldSide = handHoldSide;
+    handHoldRaise = raise;
+  }
+  function getHandWorld(side, outVec) {
+    const bone = side === 'L' ? bones.LeftHand : bones.RightHand;
+    if (!bone) return outVec.set(player.position.x, player.position.y + 0.8, player.position.z);
+    bone.updateWorldMatrix(true, false);
+    return outVec.setFromMatrixPosition(bone.matrixWorld);
   }
   /** World position (and optionally orientation) of the head bone: used to seat hats / crowns. */
   function getHeadWorld(outPos, outQuat = null) {
@@ -625,10 +633,17 @@ export function createRiggedCharacterAvatar(scene, {
       const left = (handHoldSide || lastHandHoldSide) === 'L';
       const arm = left ? LeftUpperArm : RightUpperArm;
       if (arm) {
-        const sgn = left ? -1 : 1;
-        arm.rotation.z = T.MathUtils.lerp(arm.rotation.z, sgn * 0.02, handHoldBlend);
+        // "raise" lifts the arm away from the relaxed hang; the linked arms swing together while walking
+        const z = left ? -armRelaxZ + handHoldRaise : armRelaxZ - handHoldRaise;
+        arm.rotation.z = T.MathUtils.lerp(arm.rotation.z, z, handHoldBlend);
         arm.rotation.y = T.MathUtils.lerp(arm.rotation.y, 0, handHoldBlend);
-        arm.rotation.x = T.MathUtils.lerp(arm.rotation.x, 0, handHoldBlend);
+        arm.rotation.x = T.MathUtils.lerp(arm.rotation.x, Math.sin(time * 6.2) * 0.13 * smoothSpeed, handHoldBlend);
+        const fore = left ? LeftForearm : RightForearm;
+        if (fore) {
+          fore.rotation.x = T.MathUtils.lerp(fore.rotation.x, 0, handHoldBlend);
+          fore.rotation.y = T.MathUtils.lerp(fore.rotation.y, 0, handHoldBlend);
+          fore.rotation.z = T.MathUtils.lerp(fore.rotation.z, 0, handHoldBlend);
+        }
       }
     }
   }
@@ -673,6 +688,7 @@ export function createRiggedCharacterAvatar(scene, {
     },
     getRightHandWorldPos,
     setHandHold,
+    getHandWorld,
     getHeadWorld
   };
 }
