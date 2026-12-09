@@ -9,6 +9,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Professional repository setup: README, contributing guide, architecture docs, CI build, editor and Git attribute settings.
 - `npm run release`, `check:layout` and `publish:root` scripts for a safe, repeatable deploy.
 
+### Fixed
+- Memories, seats, the daily letter, visitor and spirit no longer react while riding the balloon or boat, jumping or gliding; clicking a landmark from a vehicle no longer opens it.
+- The boarding prompt always matches what `E` does near a vehicle.
+- Skills can't be cast from vehicles (`Q` in the balloon only rises); sprites can't hit riders.
+- `F` feeds the koi only at the pond's edge.
+- Journal teleports and the guided tour step you out of a vehicle first.
+- Wish lanterns released from the balloon start beside the basket.
+- Pressing `E` while writing a gift no longer resets the message.
+
 ## [1.7.0] — 2026-12-09
 
 ### Added

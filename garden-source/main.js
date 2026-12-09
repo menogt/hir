@@ -1361,6 +1361,9 @@ function teleportToNode(nodeIdx, openImmediately = false) {
   const node = allInteractiveNodes[nodeIdx];
   if (!node) return;
   stopTour();
+  leaveVehicles();
+  seatedSpot = null;
+  velocity.x = velocity.z = 0;
   const zOffset = node.id === 'discovery-04' ? 2.65 : 1.55;
   const tz = node.location.z + zOffset;
   player.position.set(node.location.x, getWalkableHeight(node.location.x, tz), tz);
@@ -1539,7 +1542,8 @@ document.querySelectorAll('.organ-song-btn').forEach((btn) => {
 function releaseWishLanternAtPlayer() {
   const lx = player.position.x - Math.sin(yaw) * 1.1;
   const lz = player.position.z - Math.cos(yaw) * 1.1;
-  const ly = getTerrainHeight(lx, lz) + 1.15;
+  // released from wherever you are: ground level on foot, or up beside the balloon basket
+  const ly = Math.max(getTerrainHeight(lx, lz) + 1.15, player.position.y + 0.9);
   spawnSkyLantern(lx, ly, lz);
   saveWishLantern(lx, lz);
   game?.onWishLantern(lx, lz);
@@ -1575,6 +1579,8 @@ function toggleTour() {
   closeMessage();
   $('map').hidden = true;
   $('journal').hidden = true;
+  leaveVehicles();
+  seatedSpot = null;
   tourActive = true;
   tourStep = 0;
   tourPauseTimer = 0;
@@ -2180,8 +2186,21 @@ function toggleSpiritFollow() {
   game?.refreshHud?.();
 }
 
+/** Step out of the swan boat / balloon (used before teleports and the guided tour). */
+function leaveVehicles() {
+  if (game?.isInSwanBoat?.()) game.boardOrLeaveSwanBoat();
+  if (game?.isInHotBalloon?.()) game.boardOrLeaveBalloon();
+}
+/** True only when the player is standing/sitting in the world: not riding a vehicle, jumping or gliding. */
+function isOnFoot() {
+  return !game?.isInVehicle?.() && !game?.abilities?.airborne;
+}
+
 function interact() {
   if (!$('message').hidden || $('note').open) return;
+  if (game?.modalOpen) return;
+  // mid-air (jumping / gliding): nothing on the ground is in reach
+  if (!game?.isInVehicle?.() && game?.abilities?.airborne) return;
   if (
     game?.isInVehicle?.() ||
     game?.swanBoat?.canLocalBoard?.(player.position.x, player.position.z) ||
@@ -2467,7 +2486,11 @@ addEventListener('keydown', (e) => {
     $('journal').hidden = true;
   }
   if (e.code === 'KeyG' && !e.repeat && started) $('todayButton')?.click();
-  if (e.code === 'KeyF' && !e.repeat && started) triggerFeedKoi();
+  if (e.code === 'KeyF' && !e.repeat && started && isOnFoot()) {
+    const dKoi = pondSignedDistance(player.position.x, player.position.z);
+    if (dKoi < 2.6) triggerFeedKoi();
+    else if (dKoi < 9) showStatusToast('🐟 Step up to the pond’s edge to feed the koi', 2400);
+  }
   if (e.code === 'KeyM' && !e.repeat) $('mapButton').click();
   if (e.code === 'KeyJ' && !e.repeat) $('journalButton').click();
   if (e.code === 'KeyT' && !e.repeat && started) toggleTour();
@@ -2547,7 +2570,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
       if (raycaster.intersectObject(target.group, true).length > 0) {
         const node = allInteractiveNodes[target.nodeIdx];
         const dist = Math.hypot(node.location.x - player.position.x, node.location.z - player.position.z);
-        if (dist <= (node.interactionRadius || 3.2) + 1.4) {
+        if (isOnFoot() && dist <= (node.interactionRadius || 3.2) + 1.4) {
           openNodePanel(node, target.nodeIdx);
           return;
         }
@@ -3050,11 +3073,19 @@ function frame(now) {
     }
   }
 
+  // Riding the boat/balloon, jumping or gliding: ground-level things (memories, seats, letters…) are out of reach
+  const onFoot = isOnFoot();
+  if (!onFoot) {
+    nearest = -1;
+    nearSeat = null;
+  }
+
   const dEnv = Math.hypot(dailyEnvelope.x - player.position.x, dailyEnvelope.z - player.position.z);
   const dVis = Math.hypot(dailyVisitor.x - player.position.x, dailyVisitor.z - player.position.z);
   const dGhostNow = Math.hypot(ghost.position.x - player.position.x, ghost.position.z - player.position.z);
   const dPondKoi = pondSignedDistance(player.position.x, player.position.z);
-  if (dEnv < 2.25 && !dailyEnvelope.collected) nearLivingAction = 'envelope';
+  if (!onFoot) nearLivingAction = null;
+  else if (dEnv < 2.25 && !dailyEnvelope.collected) nearLivingAction = 'envelope';
   else if (dVis < 1.55 && (!nearSeat || dVis < minSeatDist)) nearLivingAction = 'visitor';
   else if (dGhostNow < 2.75 && (spiritFollowing || foundDiscoveries.has('discovery-03'))) nearLivingAction = 'spirit';
   else if (nearSeat && currentAvatar?.activeEmote !== 'sit') nearLivingAction = 'seat';
@@ -3068,8 +3099,14 @@ function frame(now) {
   )
     ? game.interactPrompt()
     : null;
-  const gamePrompt = boatOverridePrompt || (nearest < 0 && nearLivingAction === null && game ? game.interactPrompt() : null);
-  const hasPrompt = boatOverridePrompt || nearest >= 0 || nearLivingAction !== null || !!gamePrompt;
+  // E boards/leaves the vehicle first, so its prompt must win over anything else nearby
+  if (boatOverridePrompt) {
+    nearest = -1;
+    nearLivingAction = null;
+  }
+  const inAir = !onFoot && !game?.isInVehicle?.();
+  const gamePrompt = inAir ? null : boatOverridePrompt || (nearest < 0 && nearLivingAction === null && game ? game.interactPrompt() : null);
+  const hasPrompt = !inAir && (boatOverridePrompt || nearest >= 0 || nearLivingAction !== null || !!gamePrompt);
   $('interact').hidden = !started || !hasPrompt || !$('message').hidden || $('note').open;
   if (game?.isInSwanBoat?.()) $('place').textContent = 'MOONLIGHT SWAN LAKE';
   else if (game?.isInHotBalloon?.()) $('place').textContent = 'HOT AIR BALLOON';
@@ -3078,7 +3115,9 @@ function frame(now) {
   else if (Math.hypot(player.position.x - SWAN_LAKE.islandX, player.position.z - SWAN_LAKE.islandZ) < SWAN_LAKE.islandR) $('place').textContent = 'MOON ISLAND';
   else if (isInsideTeaHouse(player.position.x, player.position.z)) $('place').textContent = 'TEA HOUSE INTERIOR';
   else if (Math.hypot(player.position.x - HERO_SITES.jeongja.x, player.position.z - HERO_SITES.jeongja.z) < 2.2) $('place').textContent = 'JEONGJA PAVILION';
-  if (boatOverridePrompt) $('interact').textContent = boatOverridePrompt;
+  if (inAir) {
+    // no prompt text while airborne
+  } else if (boatOverridePrompt) $('interact').textContent = boatOverridePrompt;
   else if (gamePrompt) $('interact').textContent = `${gamePrompt}${mobile ? '' : ' · E'}`;
   if (!boatOverridePrompt && nearLivingAction === 'envelope') {
     $('interact').textContent = `${dailyEnvelope.collected ? 'Reread' : 'Open'} today’s letter${mobile ? '' : ' · E'}`;

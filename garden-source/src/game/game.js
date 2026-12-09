@@ -125,6 +125,7 @@ export function createGame(ctx) {
   [combat.meshes.bodies, combat.meshes.faces, combat.meshes.knots].forEach((m) => m.layers.set(1));
 
   function playerHit(nx, nz) {
+    if (swanBoat.isLocalAboard() || hotBalloon.isLocalAboard()) return; // safe while riding
     ctx.onKnockback(nx * 5, nz * 5);
     abilities.knockback(14);
     hud.frostHit();
@@ -690,6 +691,8 @@ export function createGame(ctx) {
   if (urlRoom.length === 5) room.prefill = urlRoom;
 
   function castLocal(which) {
+    // no spell-casting from the boat or balloon (Q doubles as "rise" in the balloon)
+    if (swanBoat.isLocalAboard() || hotBalloon.isLocalAboard()) return false;
     ctx.getAvatarApi?.()?.setEmote?.('stop');
     const yaw = ctx.getYaw();
     const facing = { x: -Math.sin(yaw), z: -Math.cos(yaw) };
@@ -739,6 +742,10 @@ export function createGame(ctx) {
     },
     get chatOpen() {
       return hangout.chatOpen;
+    },
+    /** a full-screen dialog (gift writer / gift card) is open: world interaction is paused */
+    get modalOpen() {
+      return !!christmas?.modalOpen;
     },
     onKeyDown(e) {
       if (hangout.onKeyDown(e)) return true;

@@ -354,6 +354,7 @@ export function createChristmas({ scene, camera, lib, fx, net, player, getPartne
     onRefreshHud?.();
   };
   function openWriter() {
+    if (!writer.hidden) return; // already writing: never reset the text
     document.exitPointerLock?.();
     writer.querySelector('#xmasWriterSub').textContent = getPartner()
       ? `Write a little message for ${getPartnerName()}. Only they can unwrap it.`
@@ -622,6 +623,9 @@ export function createChristmas({ scene, camera, lib, fx, net, player, getPartne
     onPeerJoin,
     update,
     openWriter,
+    get modalOpen() {
+      return !writer.hidden || !card.hidden;
+    },
     status() {
       return {
         found: st.picked.length,
