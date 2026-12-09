@@ -1,10 +1,19 @@
 {
-  "name": "garden-3d",
-  "version": "1.1.0",
+  "name": "memory-garden",
+  "version": "1.7.0",
+  "private": true,
+  "description": "A cozy two-player 3D garden in the browser, built with Three.js, Vite and Firebase.",
   "type": "module",
+  "engines": {
+    "node": ">=20.19"
+  },
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "vite build"
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "check:layout": "node scripts/check-layout.mjs",
+    "publish:root": "node scripts/publish-root.mjs",
+    "release": "npm run check:layout && npm run build && npm run publish:root"
   },
   "dependencies": {
     "firebase": "^12.19.0",

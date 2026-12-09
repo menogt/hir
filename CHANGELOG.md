@@ -1,0 +1,90 @@
+# Changelog
+
+All notable changes to this project are documented here.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+### Added
+- Professional repository setup: README, contributing guide, architecture docs, CI build, editor and Git attribute settings.
+- `npm run release`, `check:layout` and `publish:root` scripts for a safe, repeatable deploy.
+
+## [1.7.0] — 2026-12-09
+
+### Added
+- **Winter Festival** (Dec 1 – Jan 6): a decorated tree in the east meadow, 12 hidden ornaments to find and hang,
+  a co-op star placement with a celebration, and a gift exchange with written messages delivered to the other player.
+- **Moon Island campfire**: light and refuel the fire, two log benches, marshmallow roasting with a doneness meter,
+  "S'mores for Two" and "Fireside Warmth" co-op bonuses.
+- **Boat bells** at the pier and the island landing; the empty swan boat sails itself back around the island.
+- New daily challenges for the campfire and marshmallows; minimap markers for the fire, tree and ornaments.
+
+### Changed
+- Moon Island is larger, with a clear campfire clearing and boat landing.
+- "Visit Pier" brings the boat home if it was left elsewhere.
+- One frost-sprite patch and one paired lantern moved clear of the festival plaza.
+
+## [1.6.0] — 2026-12-07
+
+### Added
+- Flyable two-seat hot air balloon with a launch pad in the southwest meadow.
+- Sky celebration shows, optional mouse lock (`P`), vertical camera pitch and scroll zoom.
+- Grounded contact shadows for the rigged avatars.
+
+### Fixed
+- Swan boat seating flicker and tea house cushion sitting.
+- West gravel path re-routed around the tea house plinth.
+
+## [1.5.0] — 2026-12-06
+
+### Added
+- Online two-player rooms over Firebase Realtime Database with anonymous sign-in.
+- Rigged 17-bone hanbok girl and prince avatars with shader-driven facial expressions.
+- Visitable tea house and pavilion interiors with seating; Moonlight Swan Lake with a pier and a two-seat swan boat.
+- Custom player names, chat bubbles, emotes and the Hangout activities (Tea & Talk decks, mini-games).
+
+## [1.4.0] — 2026-12-05
+
+### Added
+- Two-player game layer: abilities (sprint, jump, glide, updrafts), light combat and combos, collectibles,
+  co-op puzzles, quests, daily challenges and Bloom levels.
+- Painterly post-process grade and a more detailed player character.
+
+### Changed
+- Shader pre-warming to remove first-use freezes.
+
+### Fixed
+- UI layering glitches around panels; Today panel issues.
+
+## [1.3.0] — 2026-12-03
+
+### Added
+- Stylized art pass for models and sky; detailed animated player avatar.
+- Living daily garden: daily letters and stamps, wardrobe, koi feeding, visitors and organ songs.
+
+## [1.2.0] — 2026-11-29
+
+### Added
+- Traditional Korean spring garden rebuild with a zero-overlap layout system, procedural PBR textures and a reflecting pond.
+- Winter snowfall, snow dusting and fairy lights.
+- Memory Trail stations 11–13.
+
+## [1.1.0] — 2026-11-20
+
+### Added
+- Koi pond, sky moods, interactive landmarks, postcard mode, saved photos and pooled lighting.
+- Game-style HUD, blossom shrine, playable organ keyboard, wish lanterns, guided tour and daily greetings.
+
+## [1.0.0] — 2026-11-10
+
+### Added
+- Walkable 3D garden built with Three.js and Vite, replacing the scrolling illustrated scene
+  (preserved as `illustrated.html`). Memory Trail with 10 stations.
+
+## [0.1.0] — 2026-11-03
+
+### Added
+- Initial illustrated garden site with discoverable interactions and a blossom finale.
+
+[Unreleased]: https://github.com/menogt/hir/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/menogt/hir/releases/tag/v1.7.0

@@ -1,0 +1,19 @@
+# Normalize text files in the repository; keep platform line endings in the working tree
+* text=auto
+
+# Binary assets
+*.glb binary
+*.gltf -text
+*.webp binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ogg binary
+*.mp3 binary
+*.zip binary
+
+# Generated production bundle at the repository root
+/assets/index-*.js linguist-generated
+/assets/index.esm-*.js linguist-generated
+/assets/three-vendor-*.js linguist-generated
+/assets/index-*.css linguist-generated
