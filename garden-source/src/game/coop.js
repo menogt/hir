@@ -105,7 +105,7 @@ export function createCoop(ctx) {
     ],
     [
       [15.5, 9],
-      [19, 12.5]
+      [23.6, 12.6] // east of the Winter Festival tree plaza
     ]
   ];
   const lanterns = [];

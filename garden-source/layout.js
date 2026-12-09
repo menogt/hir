@@ -61,6 +61,9 @@ export const MOON_CAMPFIRE = {
   landingRadius: 1.1
 };
 
+/** Winter Festival: big decorated tree in the east meadow, on the walk from the garden to the lake. */
+export const XMAS_TREE = { x: 19.9, z: 8.9, plazaRadius: 3.0, trunkCollider: 1.75 };
+
 export const BOAT_BELLS = {
   pier: { x: 23.7, z: -0.12, yaw: 0, label: 'Pier' },
   island: { x: 35.45, z: -4.55, yaw: Math.PI * 0.5, label: 'Moon Island' }
@@ -121,6 +124,7 @@ export const KEEP_OUT_ZONES = [
   // Nested inside Moon Island (parent): keeps island boulders, shrubs & trees out of the campfire ring and boat landing
   { id: 'moon-campfire', x: MOON_CAMPFIRE.x, z: MOON_CAMPFIRE.z, footprintRadius: MOON_CAMPFIRE.clearingRadius, kind: 'campfire', parent: 'moon-island', label: 'Moon Island Campfire' },
   { id: 'moon-landing', x: MOON_CAMPFIRE.landingX, z: MOON_CAMPFIRE.landingZ, footprintRadius: MOON_CAMPFIRE.landingRadius, kind: 'landing', parent: 'moon-island', label: 'Moon Island Landing' },
+  { id: 'xmas-tree', x: XMAS_TREE.x, z: XMAS_TREE.z, footprintRadius: XMAS_TREE.plazaRadius, kind: 'festival', label: 'Winter Festival Tree' },
   { id: 'balloon-pad', x: HERO_SITES.balloonPad.x, z: HERO_SITES.balloonPad.z, footprintRadius: HERO_SITES.balloonPad.footprintRadius, kind: 'balloon', label: 'Balloon Meadow' },
   { id: 'bridge-west', x: HERO_SITES.bridgeWest.x, z: HERO_SITES.bridgeWest.z, footprintRadius: HERO_SITES.bridgeWest.footprintRadius, kind: 'bridge', label: 'Bridge West' },
   { id: 'bridge-east', x: HERO_SITES.bridgeEast.x, z: HERO_SITES.bridgeEast.z, footprintRadius: HERO_SITES.bridgeEast.footprintRadius, kind: 'bridge', label: 'Bridge East' },

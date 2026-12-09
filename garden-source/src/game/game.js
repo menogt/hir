@@ -17,6 +17,7 @@ import { createSwanBoat } from './swanBoat.js';
 import { createHotBalloon } from './hotBalloon.js';
 import { createSecretFireworks } from './secretFireworks.js';
 import { createMoonIsland } from './moonIsland.js';
+import { createChristmas, isFestivalActive } from './christmas.js';
 
 export function createGame(ctx) {
   const { scene, camera, player, keys } = ctx;
@@ -51,7 +52,7 @@ export function createGame(ctx) {
     { ...ctx.findFree(5.5, -17.5, 1.6), height: 8 }
   ];
   const patches = [
-    { ...ctx.findFree(18, 4, 2), r: 4.5, max: 3 },
+    { ...ctx.findFree(28.5, 19.5, 2), r: 4.5, max: 3 }, // east meadow, clear of the festival tree
     { ...ctx.findFree(-18.5, -2, 2), r: 4.5, max: 3 }
   ];
 
@@ -221,6 +222,7 @@ export function createGame(ctx) {
       ctx.chime([523.25, 659.25, 783.99, 1046.5]);
       progress.questEvent('meet');
       if (moonIsland.fire.lit) moonIsland.shareFire();
+      christmas?.onPeerJoin();
       refreshHud();
     },
     onPeerLeave: (id) => {
@@ -245,6 +247,7 @@ export function createGame(ctx) {
       if (key === 'swanBoat') swanBoat.applyRemoteState(v);
       if (key === 'hotBalloon') hotBalloon.applyRemoteState(v);
       if (key === 'campfire') moonIsland.applyShared(v);
+      if (key === 'xmas') christmas?.applyShared(v);
     },
     onEvent: (type, p, from) => handleEvent(type, p || {}, from)
   });
@@ -394,6 +397,28 @@ export function createGame(ctx) {
     onRefreshHud: () => refreshHud()
   });
 
+  // Winter Festival (December): tree decorating, ornament hunt, co-op star & gift exchange
+  const christmas = isFestivalActive()
+    ? createChristmas({
+        scene,
+        camera,
+        lib: ctx.lib,
+        fx,
+        net,
+        player,
+        getPartner: () => remote,
+        getPartnerName: () => remote?.name || 'your friend',
+        getMyName,
+        findFree: ctx.findFree,
+        progress,
+        toast: ctx.toast,
+        banner: ctx.banner,
+        chime: ctx.chime,
+        spawnSkyLantern: ctx.spawnSkyLantern,
+        onRefreshHud: () => refreshHud()
+      })
+    : null;
+
   const DOCK_LABEL = { pier: 'the Pier', island: 'Moon Island' };
   /** Call the empty Swan Boat to 'pier' | 'island'; if the partner is aboard, ask them to come instead. */
   function callBoat(where, { quiet = false } = {}) {
@@ -423,6 +448,7 @@ export function createGame(ctx) {
 
   function handleEvent(type, p, from) {
     if (moonIsland.handleNetEvent(type, p)) return;
+    if (christmas?.handleNetEvent(type, p)) return;
     if (hangout.handleNetEvent(type, p)) {
       if (p?.name && remote) {
         remote.setName(p.name);
@@ -565,6 +591,11 @@ export function createGame(ctx) {
     onStartRace: () => hangout.startParkourRace(true),
     onStartTrial: () => hangout.startGuardianTrial(true),
     onGoSwanLake: () => ctx.goToSwanPier?.(),
+    onGoXmasTree: () => ctx.goToXmasTree?.(),
+    onWriteGift: () => {
+      ctx.goToXmasTree?.();
+      christmas?.openWriter();
+    },
     onCallBoat: () => {
       const dIsland = Math.hypot(player.position.x - swanBoat.docks.island.x, player.position.z - swanBoat.docks.island.z);
       const dPier = Math.hypot(player.position.x - swanBoat.docks.pier.x, player.position.z - swanBoat.docks.pier.z);
@@ -650,7 +681,8 @@ export function createGame(ctx) {
       inBalloon: hotBalloon.isLocalAboard(),
       boatWhere: swanBoat.whereIs(),
       boatBusy: swanBoat.getPartnerSeat() >= 0,
-      campfire: moonIsland.status()
+      campfire: moonIsland.status(),
+      festival: christmas?.status() || null
     });
   }
 
@@ -682,6 +714,7 @@ export function createGame(ctx) {
   return {
     debug: { coop, combat, collect, hangout, swanBoat, hotBalloon, secretFireworks, moonIsland, patches, updraftSites, isGuest },
     moonIsland,
+    christmas,
     callBoat,
     abilities,
     combat,
@@ -758,6 +791,7 @@ export function createGame(ctx) {
       if (tryBoardOrLeaveBoat()) return true;
       if (tryBoardOrLeaveBalloon()) return true;
       if (moonIsland.interact(player.position.x, player.position.z, callBoat)) return true;
+      if (christmas?.interact(player.position.x, player.position.z)) return true;
       if (coop.tryInteract(player.position.x, player.position.z, net.myId || 'me', performance.now() / 1000)) {
         return true;
       }
@@ -774,6 +808,8 @@ export function createGame(ctx) {
       if (balloonPrompt) return balloonPrompt;
       const islandPrompt = moonIsland.prompt(player.position.x, player.position.z);
       if (islandPrompt) return islandPrompt;
+      const xmasPrompt = christmas?.prompt(player.position.x, player.position.z);
+      if (xmasPrompt) return xmasPrompt;
       if (coop.nearLantern(player.position.x, player.position.z)) return 'Light the paired lantern';
       if (hangout.nearTeaHouse(player.position.x, player.position.z)) return '🍵 Draw a Tea & Talk card';
       return null;
@@ -845,6 +881,7 @@ export function createGame(ctx) {
       }
       hotBalloon.update(dt, t, flightInput);
       moonIsland.update(dt, t);
+      christmas?.update(dt, t);
       secretFireworks.update(dt, t);
 
       const localAv = ctx.getAvatarApi?.();

@@ -11,6 +11,7 @@ import {
   HERO_SITES,
   SWAN_LAKE,
   MOON_CAMPFIRE,
+  XMAS_TREE,
   PATH_CURVES,
   BRIDGE_CONFIG,
   getWalkableHeight,
@@ -1335,6 +1336,26 @@ function goToBalloonPad() {
 }
 
 $('mapBalloonBtn')?.addEventListener('click', goToBalloonPad);
+
+function goToXmasTree() {
+  stopTour();
+  seatedSpot = null;
+  velocity.x = velocity.z = 0;
+  if (game?.isInSwanBoat?.()) game.boardOrLeaveSwanBoat();
+  if (game?.isInHotBalloon?.()) game.boardOrLeaveBalloon();
+  const px = XMAS_TREE.x - 0.4;
+  const pz = XMAS_TREE.z + 2.75;
+  player.position.set(px, getWalkableHeight(px, pz), pz);
+  player.rotation.y = Math.PI;
+  yaw = 0;
+  closeMessage();
+  $('map').hidden = true;
+  $('journal').hidden = true;
+  $('mapButton').setAttribute('aria-expanded', 'false');
+  $('journalButton').setAttribute('aria-expanded', 'false');
+  keys.clear();
+  showStatusToast('🎄 Arrived at the Christmas tree — hang ornaments, place the star & leave a gift!', 4200);
+}
 
 function teleportToNode(nodeIdx, openImmediately = false) {
   const node = allInteractiveNodes[nodeIdx];
@@ -2763,6 +2784,35 @@ function drawMinimap(t, nextRingIdx) {
     }
   }
 
+  // Winter Festival tree marker (+ hidden ornaments still to find)
+  if (game?.christmas) {
+    const tx0 = toMapX(XMAS_TREE.x);
+    const ty0 = toMapY(XMAS_TREE.z);
+    if (Math.hypot(tx0 - cx, ty0 - cy) <= cx - 4) {
+      minimapCtx.fillStyle = '#3f9a5c';
+      minimapCtx.beginPath();
+      minimapCtx.moveTo(tx0, ty0 - 5.5);
+      minimapCtx.lineTo(tx0 + 4, ty0 + 3.5);
+      minimapCtx.lineTo(tx0 - 4, ty0 + 3.5);
+      minimapCtx.closePath();
+      minimapCtx.fill();
+      minimapCtx.fillStyle = '#ffd86b';
+      minimapCtx.beginPath();
+      minimapCtx.arc(tx0, ty0 - 5.8, 1.6, 0, Math.PI * 2);
+      minimapCtx.fill();
+    }
+    for (const o of game.christmas.fieldOrnaments) {
+      if (!o.group.visible) continue;
+      const ox = toMapX(o.x);
+      const oy = toMapY(o.z);
+      if (Math.hypot(ox - cx, oy - cy) > cx - 4) continue;
+      minimapCtx.fillStyle = `rgba(255, 120, 120, ${0.55 + 0.35 * Math.sin(t * 4 + o.id)})`;
+      minimapCtx.beginPath();
+      minimapCtx.arc(ox, oy, 2.2, 0, Math.PI * 2);
+      minimapCtx.fill();
+    }
+  }
+
   // Live Swan Boat marker on minimap
   const boatPos = game?.swanBoat?.state;
   if (boatPos) {
@@ -3530,6 +3580,7 @@ game = createGame({
   },
   goToSwanPier,
   goToBalloonPad,
+  goToXmasTree,
   setMoodByKey,
   toggleSpiritFollow,
   isSpiritFollowing: () => spiritFollowing,
@@ -3553,8 +3604,8 @@ game = createGame({
 
 // Moon Island campfire: solid fire pit / woodpile / bell posts + a flickering pooled firelight
 colliders.push(...game.moonIsland.colliders);
-{
-  const fl = game.moonIsland.light;
+if (game.christmas) colliders.push(...game.christmas.colliders);
+for (const fl of [game.moonIsland.light, game.christmas?.light].filter(Boolean)) {
   fl.colorObj = new T.Color(fl.color);
   scoredLights.push({ vl: fl, d2: 0 });
 }

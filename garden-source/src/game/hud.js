@@ -278,6 +278,9 @@ export function createHud(h) {
             .map(([k, dk]) => `<button class="adv-btn ghost" data-deck="${k}" style="text-align:left">${dk.label}</button>`)
             .join('')}
         </div>
+        ${d.festival ? `<div class="adv-sec">🎄 Winter Festival</div>
+        <div class="adv-row"><div><b>🎄 Decorate the Christmas Tree</b><small>${d.festival.star ? 'Star placed — Merry Christmas ✦' : `Ornaments ${d.festival.found}/${d.festival.total} found · ${d.festival.hung}/${d.festival.total} hung${d.festival.carrying ? ` · carrying ${d.festival.carrying}` : ''}`}</small></div><button class="adv-btn" id="xmTreeBtn">Go to Tree</button></div>
+        <div class="adv-row"><div><b>🎁 Gift Exchange</b><small>${d.festival.giftForMe ? 'A gift is waiting for you under the tree!' : d.festival.myGift === 'waiting' ? 'Your gift is waiting under the tree' : d.festival.myGift === 'opened' ? 'Your gift was unwrapped ✦' : 'Wrap a message for your friend'}</small></div><button class="adv-btn ${d.festival.giftForMe ? '' : 'ghost'}" id="xmGiftBtn">${d.festival.giftForMe ? 'Unwrap' : d.festival.myGift === 'waiting' ? 'Rewrap' : 'Wrap'}</button></div>` : ''}
         <div class="adv-sec">🎮 Realm Mini-Games &amp; Activities</div>
         <div class="adv-row"><div><b>🦢 Moonlight Swan Lake (2-Seater)</b><small>${d.inSwanBoat ? 'Currently cruising Moonlight Lake' : ({ pier: 'Boat is docked at the Pier', island: 'Boat is moored at Moon Island', lake: 'Boat is drifting out on the lake', coming: 'Boat is gliding to its dock…' }[d.boatWhere] || 'Pedal past lotus lanterns to Moon Island') + (d.boatBusy ? ' · your friend is aboard' : '')}</small></div><div style="display:flex;gap:6px">${d.inSwanBoat ? '' : '<button class="adv-btn ghost" id="mgCallBoatBtn" title="Ring for the empty boat to come to the nearest dock">🔔 Call</button>'}<button class="adv-btn" id="mgSwanBtn">${d.inSwanBoat ? 'Dock at Pier' : 'Visit Pier'}</button></div></div>
         <div class="adv-row"><div><b>🔥 Moon Island Campfire</b><small>${d.campfire || 'Sail to the island, light the fire &amp; roast marshmallows'}</small></div><button class="adv-btn" id="mgCampBtn">${d.inSwanBoat ? 'Sail There' : 'Go via Boat'}</button></div>
@@ -305,6 +308,17 @@ export function createHud(h) {
         else h.onGoSwanLake?.();
         api.closeAdventure();
       };
+      $('xmTreeBtn') &&
+        ($('xmTreeBtn').onclick = () => {
+          h.onGoXmasTree?.();
+          api.closeAdventure();
+        });
+      $('xmGiftBtn') &&
+        ($('xmGiftBtn').onclick = () => {
+          api.closeAdventure();
+          if (d.festival?.giftForMe) h.onGoXmasTree?.();
+          else h.onWriteGift?.();
+        });
       $('mgCallBoatBtn') &&
         ($('mgCallBoatBtn').onclick = () => {
           h.onCallBoat?.();
