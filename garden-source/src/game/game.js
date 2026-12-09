@@ -260,7 +260,7 @@ export function createGame(ctx) {
     chime: ctx.chime
   });
 
-  function triggerSecretShow(kind, announce = true, anchorOverride = null) {
+  function triggerSecretShow(kind, announce = true, anchorOverride = null, text = '') {
     const yaw = ctx.getYaw?.() || 0;
     const anchor =
       anchorOverride ||
@@ -275,10 +275,11 @@ export function createGame(ctx) {
       ...anchor,
       viewerX: player.position.x,
       viewerY: player.position.y,
-      viewerZ: player.position.z
+      viewerZ: player.position.z,
+      text: String(text || '').slice(0, 40)
     });
     if (announce) {
-      net.sendEvent('secretShow', { kind, anchor });
+      net.sendEvent('secretShow', { kind, anchor, text: String(text || '').slice(0, 40) });
     }
     moonIsland.flare();
   }
@@ -303,7 +304,7 @@ export function createGame(ctx) {
     banner: ctx.banner,
     toast: ctx.toast,
     chime: ctx.chime,
-    onSecretShow: (kind, announce) => triggerSecretShow(kind, announce),
+    onSecretShow: (kind, announce, text) => triggerSecretShow(kind, announce, null, text),
     onRefreshHud: () => refreshHud()
   });
 
@@ -331,7 +332,16 @@ export function createGame(ctx) {
     chime: ctx.chime
   });
 
-  function tryBoardOrLeaveBoat() {
+  /** E / F in a vehicle: out on the lake or up in the air it first drives itself home and parks. */
+  function tryBoardOrLeaveBoat(force = false) {
+    if (swanBoat.isLocalAboard() && !force) {
+      if (swanBoat.isDocking()) {
+        swanBoat.cancelDock();
+        ctx.toast('🦢 Back at the pedals — keep cruising!', 2400);
+        return true;
+      }
+      if (swanBoat.requestDock() !== 'now') return true;
+    }
     if (swanBoat.isLocalAboard()) {
       const spot = swanBoat.leaveLocal();
       const av = ctx.getAvatarApi?.();
@@ -356,7 +366,15 @@ export function createGame(ctx) {
     return false;
   }
 
-  function tryBoardOrLeaveBalloon() {
+  function tryBoardOrLeaveBalloon(force = false) {
+    if (hotBalloon.isLocalAboard() && !force) {
+      if (hotBalloon.isReturning()) {
+        hotBalloon.cancelLanding();
+        ctx.toast('🎈 Back in control — keep flying!', 2400);
+        return true;
+      }
+      if (hotBalloon.requestLanding() !== 'now') return true;
+    }
     if (hotBalloon.isLocalAboard()) {
       const spot = hotBalloon.leaveLocal();
       const av = ctx.getAvatarApi?.();
@@ -380,6 +398,8 @@ export function createGame(ctx) {
     return false;
   }
   hotBalloon.setLandHandler(() => tryBoardOrLeaveBalloon());
+  hotBalloon.setAutoLandedHandler(() => tryBoardOrLeaveBalloon(true));
+  swanBoat.setAutoDockedHandler(() => tryBoardOrLeaveBoat(true));
 
   const moonIsland = createMoonIsland({
     scene,
@@ -526,6 +546,12 @@ export function createGame(ctx) {
         swanBoat.setPartnerSeat(-1);
         if (typeof p.x === 'number') swanBoat.applyRemoteState(p);
         break;
+      case 'boatDockReq':
+        swanBoat.onDockRequest(remote?.name || 'Your friend');
+        break;
+      case 'balloonLandReq':
+        hotBalloon.onLandRequest(remote?.name || 'Your friend');
+        break;
       case 'balloonBoard':
         hotBalloon.setPartnerSeat(p.seat);
         break;
@@ -544,7 +570,7 @@ export function createGame(ctx) {
         ctx.chime([392, 783.99, 392]);
         break;
       case 'secretShow':
-        if (p?.kind) triggerSecretShow(p.kind, false, p.anchor || null);
+        if (p?.kind) triggerSecretShow(p.kind, false, p.anchor || null, p.text || '');
         break;
       default:
         break;
@@ -738,8 +764,9 @@ export function createGame(ctx) {
     isInSwanBoat: () => swanBoat.isLocalAboard(),
     isInHotBalloon: () => hotBalloon.isLocalAboard(),
     isInVehicle: () => swanBoat.isLocalAboard() || hotBalloon.isLocalAboard(),
-    boardOrLeaveSwanBoat: tryBoardOrLeaveBoat,
-    boardOrLeaveBalloon: tryBoardOrLeaveBalloon,
+    // used by fast travel / teleports: step out immediately (the empty vehicle parks itself)
+    boardOrLeaveSwanBoat: () => tryBoardOrLeaveBoat(true),
+    boardOrLeaveBalloon: () => tryBoardOrLeaveBalloon(true),
     get role() {
       return role;
     },

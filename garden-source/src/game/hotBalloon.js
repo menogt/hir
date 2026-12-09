@@ -211,6 +211,8 @@ export function createHotBalloon({ scene, net, toast, chime }) {
       return false;
     }
     state.localSeat = seat;
+    state.auto = false;
+    state.exitOnLand = false;
     ctrlBar.hidden = false;
     net?.sendEvent?.('balloonBoard', { seat });
     chime?.([523.25, 659.25]);
@@ -231,14 +233,99 @@ export function createHotBalloon({ scene, net, toast, chime }) {
     state.burner = 0;
   }
 
+  const awayFromPad = () => altitude() > 1.8 || Math.hypot(state.x - bp.x, state.z - bp.z) > 4.2;
+  const isAuthority = () => state.localSeat === 0 || state.partnerSeat === -1;
+  let onAutoLanded = null;
+
+  /**
+   * Ask to get out. On the pad → 'now' (caller leaves straight away). In the air the balloon flies
+   * itself home and parks first: 'auto' when this client steers it, 'asked' when the pilot is the partner.
+   */
+  function requestLanding() {
+    if (state.localSeat === -1) return 'none';
+    if (!awayFromPad()) return 'now';
+    state.exitOnLand = true;
+    if (isAuthority()) {
+      state.auto = true;
+      toast?.('🎈 Heading back to the launch pad… (F again to keep flying)', 3200);
+      return 'auto';
+    }
+    net?.sendEvent?.('balloonLandReq', {});
+    toast?.('🎈 Asked the pilot to head back to the launch pad', 3000);
+    return 'asked';
+  }
+  function cancelLanding() {
+    state.auto = false;
+    state.exitOnLand = false;
+  }
+  /** the partner (a passenger) asked the pilot to land */
+  function onLandRequest(name) {
+    if (state.localSeat !== 0 || state.auto || !awayFromPad()) return;
+    state.auto = true;
+    toast?.(`🎈 ${name} asked to land — flying back to the pad (F to keep flying)`, 3800);
+  }
+
+  function syncShared() {
+    state.lastSyncX = state.x;
+    state.lastSyncY = state.y;
+    state.lastSyncZ = state.z;
+    net?.sendShared?.('hotBalloon', {
+      x: Number(state.x.toFixed(3)),
+      y: Number(state.y.toFixed(3)),
+      z: Number(state.z.toFixed(3)),
+      yaw: Number(state.yaw.toFixed(3)),
+      burner: Number(state.burner.toFixed(2)),
+      ts: Date.now()
+    });
+  }
+
+  // Fly home at a safe height, then settle straight down onto the pad
+  function updateAutoReturn(dt) {
+    const dx = bp.x - state.x;
+    const dz = bp.z - state.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > 0.12) {
+      const sp = Math.min(6.5, dist * 1.1 + 0.5);
+      state.vx = (dx / dist) * sp;
+      state.vz = (dz / dist) * sp;
+      state.x += state.vx * dt;
+      state.z += state.vz * dt;
+    } else {
+      state.x = bp.x;
+      state.z = bp.z;
+      state.vx = state.vz = 0;
+    }
+    const floor = dist <= 3.1 ? padY : getGroundHeight(state.x, state.z) + 0.55;
+    const wantY = dist > 7 ? Math.max(state.y, padY + 6) : padY + Math.min(Math.max(0, state.y - padY), dist * 0.85);
+    const step = T.MathUtils.clamp(wantY - state.y, -3.0 * dt, 3.4 * dt);
+    state.vy = step / Math.max(dt, 1e-4);
+    state.y = Math.max(floor, state.y + step);
+    state.burner += ((step > 0.001 ? 1.0 : 0.3) - state.burner) * Math.min(1, dt * 6);
+    const dyaw = Math.atan2(Math.sin(0.35 - state.yaw), Math.cos(0.35 - state.yaw));
+    state.yaw += dyaw * Math.min(1, dt * 1.2);
+    state.syncTimer += dt;
+    if (state.syncTimer >= 0.08) {
+      state.syncTimer = 0;
+      syncShared();
+    }
+    if (dist <= 0.12 && state.y - padY < 0.04) {
+      returnToPadState();
+      state.auto = false;
+      syncShared();
+      chime?.([523.25, 392]);
+    }
+  }
+
   function leaveLocal() {
     if (state.localSeat === -1) return null;
     state.localSeat = -1;
+    state.exitOnLand = false;
     state.uiAscend = state.uiDescend = false;
     ctrlBar.hidden = true;
-    const alt = altitude();
-    if (alt > 1.8 || Math.hypot(state.x - bp.x, state.z - bp.z) > 4.2) {
-      returnToPadState();
+    if (awayFromPad()) {
+      // stepped out away from the pad (fast travel): a partner still aboard keeps flying,
+      // otherwise the empty balloon drifts home and parks itself
+      if (state.partnerSeat === -1) state.auto = true;
     } else {
       state.vx = state.vy = state.vz = 0;
     }
@@ -252,7 +339,7 @@ export function createHotBalloon({ scene, net, toast, chime }) {
       ts: Date.now()
     });
     chime?.([440]);
-    toast?.('🎈 Touched down safely on the Launch Meadow!');
+    toast?.(state.auto ? '🎈 The balloon drifts home to its pad on its own' : '🎈 Touched down safely on the Launch Meadow!');
     const landX = bp.x + 2.25;
     const landZ = bp.z;
     return { x: landX, y: getWalkableHeight(landX, landZ), z: landZ };
@@ -272,7 +359,7 @@ export function createHotBalloon({ scene, net, toast, chime }) {
 
   function applyRemoteState(payload) {
     if (!payload || typeof payload.x !== 'number') return;
-    if (state.localSeat === 0) return;
+    if (state.localSeat === 0 || (state.auto && isAuthority())) return;
     state.remoteTarget = {
       x: payload.x,
       y: typeof payload.y === 'number' ? payload.y : padY,
@@ -284,7 +371,9 @@ export function createHotBalloon({ scene, net, toast, chime }) {
 
   function update(dt, t, flightInput = null) {
     const isPilot = state.localSeat === 0;
-    if (isPilot && flightInput) {
+    if (state.auto && isAuthority()) {
+      updateAutoReturn(dt);
+    } else if (isPilot && flightInput) {
       const ascend = !!(flightInput.ascend || state.uiAscend);
       const descend = !!(flightInput.descend || state.uiDescend);
       const targetVy = ascend ? 4.2 : descend ? -3.4 : 0;
@@ -362,6 +451,12 @@ export function createHotBalloon({ scene, net, toast, chime }) {
     flameMat.opacity = 0.35 + state.burner * 0.62;
     burnerLight.intensity = 1.0 + state.burner * 2.6 + Math.sin(t * 18) * 0.25;
 
+    // step out automatically once the balloon has parked
+    if (state.exitOnLand && state.localSeat !== -1 && !(state.auto && isAuthority()) && !awayFromPad() && altitude() < 0.2) {
+      state.exitOnLand = false;
+      onAutoLanded?.();
+    }
+
     if (!ctrlBar.hidden && bcAltTxt) {
       bcAltTxt.textContent = `${Math.round(altitude())} m`;
     }
@@ -369,6 +464,7 @@ export function createHotBalloon({ scene, net, toast, chime }) {
 
   function getPrompt(px, pz) {
     if (state.localSeat !== -1) {
+      if (state.exitOnLand && awayFromPad()) return 'Returning to the launch pad… · [F] keep flying';
       return altitude() < 1.8
         ? 'Hold [Space] to Ascend · [WASD] steer · [F] Exit Balloon'
         : 'Flying Balloon · [Space] Rise · [C] Lower · [WASD] glide · [F] Land at Pad';
@@ -389,6 +485,13 @@ export function createHotBalloon({ scene, net, toast, chime }) {
     applyRemoteState,
     setLandHandler(fn) {
       onLandClick = fn;
+    },
+    requestLanding,
+    cancelLanding,
+    onLandRequest,
+    isReturning: () => !!state.exitOnLand,
+    setAutoLandedHandler(fn) {
+      onAutoLanded = fn;
     },
     setPartnerSeat(s) {
       state.partnerSeat = typeof s === 'number' ? s : -1;

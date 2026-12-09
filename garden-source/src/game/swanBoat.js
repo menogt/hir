@@ -233,6 +233,7 @@ export function createSwanBoat({ scene, lib, net, onLanternLit, toast, chime }) 
     }
     state.localSeat = seat;
     state.auto = null;
+    state.exitOnDock = false;
     net?.sendEvent?.('boatBoard', { seat });
     const roleLabel = seat === 0 ? 'Driver Seat (WASD / Stick to steer)' : 'Cozy Passenger Seat';
     toast?.(`🦢 Boarded Swan Boat · ${roleLabel}`);
@@ -258,11 +259,9 @@ export function createSwanBoat({ scene, lib, net, onLanternLit, toast, chime }) 
       const iz = SWAN_LAKE.islandZ + dz * (SWAN_LAKE.islandR - 1.15);
       return { x: ix, y: getGroundHeight(ix, iz), z: iz };
     }
-    // Deep lake: gently return Swan Boat to pier & step ashore together safely
-    state.x = SWAN_LAKE.dockBoatX;
-    state.z = SWAN_LAKE.dockBoatZ;
-    state.yaw = SWAN_LAKE.dockBoatYaw;
-    state.speed = 0;
+    // Deep lake (fast travel away mid-cruise): a partner still aboard keeps the boat,
+    // otherwise the empty boat sails itself home to the pier
+    if (state.partnerSeat === -1) callTo('pier');
     return {
       x: SWAN_LAKE.pierX1 - 0.75,
       y: SWAN_LAKE.pierY,
@@ -270,9 +269,53 @@ export function createSwanBoat({ scene, lib, net, onLanternLit, toast, chime }) 
     };
   }
 
+  const nearADock = () =>
+    Math.hypot(state.x - SWAN_LAKE.pierX1, state.z - SWAN_LAKE.pierZ) <= 5.4 ||
+    Math.hypot(state.x - SWAN_LAKE.islandX, state.z - SWAN_LAKE.islandZ) <= SWAN_LAKE.islandR + 4.0;
+  const isAuthority = () => state.localSeat === 0 || state.partnerSeat === -1;
+  let onAutoDocked = null;
+  const nearestDockKey = () =>
+    Math.hypot(state.x - DOCKS.island.x, state.z - DOCKS.island.z) < Math.hypot(state.x - DOCKS.pier.x, state.z - DOCKS.pier.z) ? 'island' : 'pier';
+
+  function startRideHome() {
+    const where = nearestDockKey();
+    const dock = DOCKS[where];
+    state.auto = { where, wps: planRoute(state.x, state.z, dock), i: 0, dock, settle: 0, timer: 0, riders: true };
+    state.remoteTarget = null;
+    return dock;
+  }
+  /**
+   * Ask to get out. Beside the pier/island → 'now'. Out on the lake the boat sails itself to the
+   * nearest mooring first: 'auto' when this client steers it, 'asked' when the partner is driving.
+   */
+  function requestDock() {
+    if (state.localSeat === -1) return 'none';
+    if (nearADock()) return 'now';
+    state.exitOnDock = true;
+    if (isAuthority()) {
+      const dock = startRideHome();
+      toast?.(`🦢 Sailing to ${dock.label}… (F again to keep cruising)`, 3200);
+      return 'auto';
+    }
+    net?.sendEvent?.('boatDockReq', {});
+    toast?.('🦢 Asked the driver to head for the nearest mooring', 3000);
+    return 'asked';
+  }
+  function cancelDock() {
+    if (state.auto?.riders) state.auto = null;
+    state.exitOnDock = false;
+  }
+  function onDockRequest(name) {
+    if (state.localSeat !== 0 || state.auto || nearADock()) return;
+    const dock = startRideHome();
+    toast?.(`🦢 ${name} asked to go ashore — sailing to ${dock.label} (F to keep cruising)`, 3800);
+  }
+
   function leaveLocal() {
     if (state.localSeat === -1) return null;
     state.localSeat = -1;
+    state.exitOnDock = false;
+    if (state.auto?.riders) state.auto = null;
     state.speed = 0;
     const spot = findDisembarkSpot();
     net?.sendEvent?.('boatLeave', { x: state.x, z: state.z, yaw: state.yaw });
@@ -408,7 +451,7 @@ export function createSwanBoat({ scene, lib, net, onLanternLit, toast, chime }) 
         state.speed = 0;
         state.auto = null;
         syncShared();
-        toast?.(`🦢 The Swan Boat is waiting at ${dock.label}`, 2600);
+        if (!a.riders) toast?.(`🦢 The Swan Boat is waiting at ${dock.label}`, 2600);
         chime?.([587.33, 783.99]);
       }
       return;
@@ -459,7 +502,7 @@ export function createSwanBoat({ scene, lib, net, onLanternLit, toast, chime }) 
 
   function applyRemoteState(payload) {
     if (!payload || typeof payload.x !== 'number') return;
-    if (state.localSeat === 0 || state.auto) return; // local driver / local autopilot is authoritative
+    if (state.localSeat === 0 || (state.auto && isAuthority())) return; // local driver / local autopilot is authoritative
     state.remoteTarget = {
       x: payload.x,
       z: payload.z,
@@ -470,7 +513,9 @@ export function createSwanBoat({ scene, lib, net, onLanternLit, toast, chime }) 
 
   function update(dt, t, driveInput = null, pond = null) {
     const isDriver = state.localSeat === 0;
-    if (isDriver && driveInput) {
+    if (state.auto && isAuthority()) {
+      updateAutopilot(dt);
+    } else if (isDriver && driveInput) {
       const throttle = T.MathUtils.clamp(driveInput.throttle || 0, -1, 1);
       const steerIn = T.MathUtils.clamp(driveInput.steer || 0, -1, 1);
       const boost = driveInput.boost ? 1.38 : 1.0;
@@ -521,8 +566,6 @@ export function createSwanBoat({ scene, lib, net, onLanternLit, toast, chime }) 
           ts: Date.now()
         });
       }
-    } else if (state.auto && state.localSeat === -1 && state.partnerSeat === -1) {
-      updateAutopilot(dt);
     } else if (state.remoteTarget) {
       // Smoothly follow remote driver
       const lerpAlpha = Math.min(1, dt * 8.0);
@@ -538,6 +581,12 @@ export function createSwanBoat({ scene, lib, net, onLanternLit, toast, chime }) 
     } else {
       state.speed *= Math.max(0, 1 - dt * 3.0);
       state.steer *= Math.max(0, 1 - dt * 5.0);
+    }
+
+    // step ashore automatically once the boat has moored
+    if (state.exitOnDock && state.localSeat !== -1 && !(state.auto && isAuthority()) && nearADock() && Math.abs(state.speed) < 0.35) {
+      state.exitOnDock = false;
+      onAutoDocked?.();
     }
 
     // Gentle floating bob + turn lean + pedal animation
@@ -598,14 +647,15 @@ export function createSwanBoat({ scene, lib, net, onLanternLit, toast, chime }) 
 
   function getPrompt(px, pz) {
     if (state.localSeat !== -1) {
+      if (state.exitOnDock && !nearADock()) return 'Sailing to the nearest mooring… · [F] keep cruising';
       const nearPier = Math.hypot(state.x - SWAN_LAKE.pierX1, state.z - SWAN_LAKE.pierZ) <= 5.4;
       const nearIsland =
         Math.hypot(state.x - SWAN_LAKE.islandX, state.z - SWAN_LAKE.islandZ) <= SWAN_LAKE.islandR + 4.0;
       if (nearPier) return 'Press [F] to dock at Pier · [WASD] steer · [Tab] swap seat';
       if (nearIsland) return 'Press [F] to step onto Moon Island · [WASD] steer · [Tab] swap seat';
       return state.localSeat === 0
-        ? 'Cruising Moonlight Lake · [WASD] steer · [F] return to Pier · [Tab] swap seat'
-        : 'Relaxing in Swan Boat · [F] return to Pier · [Tab] swap seat';
+        ? 'Cruising Moonlight Lake · [WASD] steer · [F] sail to the nearest mooring & step out · [Tab] swap seat'
+        : 'Relaxing in Swan Boat · [F] sail to the nearest mooring & step out · [Tab] swap seat';
     }
     if (canLocalBoard(px, pz)) {
       return 'Press [E] to board 2-Seater Swan Boat';
@@ -624,12 +674,19 @@ export function createSwanBoat({ scene, lib, net, onLanternLit, toast, chime }) 
     summonToDock,
     callTo,
     cancelAuto,
+    requestDock,
+    cancelDock,
+    onDockRequest,
+    isDocking: () => !!state.exitOnDock,
+    setAutoDockedHandler(fn) {
+      onAutoDocked = fn;
+    },
     whereIs,
     docks: DOCKS,
     applyRemoteState,
     setPartnerSeat(seatIdx) {
       state.partnerSeat = typeof seatIdx === 'number' ? seatIdx : -1;
-      if (state.partnerSeat !== -1) state.auto = null;
+      if (state.partnerSeat !== -1 && !state.auto?.riders) state.auto = null;
     },
     isLocalAboard() {
       return state.localSeat !== -1;

@@ -314,6 +314,26 @@ export function createRiggedCharacterAvatar(scene, {
     forcedExpr = { mode, timer: duration };
   }
 
+  let handHoldSide = null; // 'L' | 'R' | null
+  let lastHandHoldSide = 'R';
+  let handHoldBlend = 0;
+  function setHandHold(side) {
+    handHoldSide = side === 'L' || side === 'R' ? side : null;
+    if (handHoldSide) lastHandHoldSide = handHoldSide;
+  }
+  /** World position (and optionally orientation) of the head bone: used to seat hats / crowns. */
+  function getHeadWorld(outPos, outQuat = null) {
+    if (bones.Head) {
+      bones.Head.updateWorldMatrix(true, false);
+      outPos.setFromMatrixPosition(bones.Head.matrixWorld);
+      if (outQuat) bones.Head.getWorldQuaternion(outQuat);
+      return true;
+    }
+    outPos.set(player.position.x, player.position.y + 1.2, player.position.z);
+    if (outQuat) outQuat.copy(player.quaternion);
+    return false;
+  }
+
   function getRightHandWorldPos(outVec = _handWorldTmp) {
     if (bones.RightHand) {
       bones.RightHand.updateWorldMatrix(true, false);
@@ -598,6 +618,19 @@ export function createRiggedCharacterAvatar(scene, {
         RightHand.rotation.z = T.MathUtils.lerp(RightHand.rotation.z, -0.15 + Math.cos(et * 3.4) * 0.12, env);
       }
     }
+
+    // Reaching one arm out to the side (walking hand in hand); blends over whatever the arm was doing
+    handHoldBlend += ((handHoldSide ? 1 : 0) - handHoldBlend) * Math.min(1, dt * 7);
+    if (handHoldBlend > 0.01) {
+      const left = (handHoldSide || lastHandHoldSide) === 'L';
+      const arm = left ? LeftUpperArm : RightUpperArm;
+      if (arm) {
+        const sgn = left ? -1 : 1;
+        arm.rotation.z = T.MathUtils.lerp(arm.rotation.z, sgn * 0.02, handHoldBlend);
+        arm.rotation.y = T.MathUtils.lerp(arm.rotation.y, 0, handHoldBlend);
+        arm.rotation.x = T.MathUtils.lerp(arm.rotation.x, 0, handHoldBlend);
+      }
+    }
   }
 
   function applyWardrobe(outfitId = currentWardrobe.outfitId, headbandId = currentWardrobe.headbandId, persist = true) {
@@ -638,7 +671,9 @@ export function createRiggedCharacterAvatar(scene, {
     get activeEmote() {
       return activeEmote?.id || null;
     },
-    getRightHandWorldPos
+    getRightHandWorldPos,
+    setHandHold,
+    getHeadWorld
   };
 }
 

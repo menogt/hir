@@ -19,6 +19,14 @@ export const EMOTES = [
   { id: 'sit', key: '6', icon: '🍵', label: 'Sit' }
 ];
 
+const SKY_COMMANDS = {
+  ily: 'ily', 143: 'ily', starlight: 'ily',
+  heart: 'heart', constellation: 'constellation', hearts: 'hearts',
+  stars: 'stars', wish: 'stars', aurora: 'aurora',
+  sky: 'sky', write: 'sky', fireworks: 'fireworks', finale: 'fireworks',
+  countdown: 'countdown', petals: 'petals'
+};
+
 export const TEA_DECKS = {
   icebreakers: {
     label: '✨ Icebreakers',
@@ -344,17 +352,14 @@ export function createHangout(ctx) {
     const text = String(raw || '').trim().slice(0, 120);
     if (!text) return;
     const cmd = text.toLowerCase();
-    if (cmd === '/ily' || cmd === '/143' || cmd === '/starlight') {
-      ctx.onSecretShow?.('ily', true);
-      return;
-    }
-    if (cmd === '/petals') {
-      ctx.onSecretShow?.('petals', true);
-      return;
-    }
-    if (cmd === '/constellation') {
-      ctx.onSecretShow?.('constellation', true);
-      return;
+    // Hidden sky-show commands: never shown in chat history or bubbles
+    if (cmd.startsWith('/')) {
+      const [word, ...rest] = text.slice(1).split(/\s+/);
+      const show = SKY_COMMANDS[word.toLowerCase()];
+      if (show) {
+        ctx.onSecretShow?.(show, true, rest.join(' '));
+        return;
+      }
     }
     const myName = ctx.getMyName();
     showLocalBubble(text);
