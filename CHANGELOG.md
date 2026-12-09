@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 - Professional repository setup: README, contributing guide, architecture docs, CI build, editor and Git attribute settings.
 - `npm run release`, `check:layout` and `publish:root` scripts for a safe, repeatable deploy.
+- The choir organ is shared: notes your friend plays are heard on your side too (louder near the organ), so duets work.
 
 ### Fixed
 - Memories, seats, the daily letter, visitor and spirit no longer react while riding the balloon or boat, jumping or gliding; clicking a landmark from a vehicle no longer opens it.

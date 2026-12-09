@@ -533,6 +533,9 @@ export function createGame(ctx) {
         hotBalloon.setPartnerSeat(-1);
         if (typeof p.x === 'number') hotBalloon.applyRemoteState(p);
         break;
+      case 'organ':
+        ctx.onPartnerOrganKey?.(p.k, remote?.name || 'Your friend');
+        break;
       case 'boatCall':
         swanBoat.cancelAuto(); // the partner's client steers it now
         break;
@@ -719,6 +722,9 @@ export function createGame(ctx) {
     moonIsland,
     christmas,
     callBoat,
+    sendOrganKey(k) {
+      if (partnerId) net.sendEvent('organ', { k });
+    },
     abilities,
     combat,
     hangout,

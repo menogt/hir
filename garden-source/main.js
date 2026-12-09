@@ -12,6 +12,7 @@ import {
   SWAN_LAKE,
   MOON_CAMPFIRE,
   XMAS_TREE,
+  STATION_LAYOUT,
   PATH_CURVES,
   BRIDGE_CONFIG,
   getWalkableHeight,
@@ -1140,7 +1141,7 @@ function playOrganChord(notes, delaySec = 0, durationSec = 2.2) {
   });
 }
 
-function playOrganNote(freq, durationSec = 1.1) {
+function playOrganNote(freq, durationSec = 1.1, volume = 1) {
   organPulseTimer = Math.max(organPulseTimer, 1.4);
   if (!sound) return;
   ensureAudio();
@@ -1156,7 +1157,7 @@ function playOrganNote(freq, durationSec = 1.1) {
   filter.type = 'lowpass';
   filter.frequency.value = 1250;
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(0.048, t + 0.04);
+  g.gain.exponentialRampToValueAtTime(0.048 * Math.max(0.05, volume), t + 0.04);
   g.gain.exponentialRampToValueAtTime(0.0001, t + durationSec);
   o1.connect(filter);
   o2.connect(filter);
@@ -1476,8 +1477,27 @@ function updateOrganSongHint() {
   }
 }
 
+// Notes your friend plays on the choir organ: heard everywhere, louder the closer you stand to it
+let lastOrganHeardAt = -99;
+function hearPartnerOrganKey(keyCode, name) {
+  const spec = ORGAN_KEYS.find((k) => k.key === keyCode);
+  if (!spec) return;
+  const organ = STATION_LAYOUT['memory-07'];
+  const d = Math.hypot(player.position.x - organ.x, player.position.z - organ.z);
+  playOrganNote(spec.freq, 1.25, T.MathUtils.clamp(1.15 - d / 45, 0.4, 1));
+  const btn = organKeyButtons.get(spec.key);
+  if (btn) {
+    btn.classList.add('pressed');
+    setTimeout(() => btn.classList.remove('pressed'), 220);
+  }
+  const now = performance.now() / 1000;
+  if (now - lastOrganHeardAt > 25 && d > 5) showStatusToast(`🎹 ${name} is playing the choir organ…`, 3200);
+  lastOrganHeardAt = now;
+}
+
 function triggerOrganKey(spec) {
   playOrganNote(spec.freq, 1.25);
+  game?.sendOrganKey?.(spec.key);
   const btn = organKeyButtons.get(spec.key);
   if (btn) {
     btn.classList.add('pressed');
@@ -3620,6 +3640,7 @@ game = createGame({
   goToSwanPier,
   goToBalloonPad,
   goToXmasTree,
+  onPartnerOrganKey: (key, name) => hearPartnerOrganKey(key, name),
   setMoodByKey,
   toggleSpiritFollow,
   isSpiritFollowing: () => spiritFollowing,
