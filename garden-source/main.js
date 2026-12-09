@@ -3100,6 +3100,9 @@ function frame(now) {
   for (let i = 0; i < cozySeats.length; i++) {
     const seat = cozySeats[i];
     const sd = Math.hypot(seat.x - player.position.x, seat.z - player.position.z);
+    // a cushion or bench your friend is already on is taken
+    const pp = game?.partner?.position;
+    if (pp && Math.hypot(seat.x - pp.x, seat.z - pp.z) < 0.6) continue;
     if (sd < minSeatDist) {
       minSeatDist = sd;
       nearSeat = seat;
@@ -3655,6 +3658,15 @@ game = createGame({
   goToBalloonPad,
   goToXmasTree,
   goToSpot,
+  goToTeaTable: () => {
+    const seat = cozySeats.find((c) => c.id === 'teahouse-south') || cozySeats[0];
+    goToSpot(seat.x + (seat.faceX - seat.x) * 0.2 + 0.9, seat.z + 0.5, '🍵 Sit on a cushion (E), then press E again to begin the tea ceremony');
+  },
+  getSeatedId: () => (seatedSpot && currentAvatar?.activeEmote === 'sit' ? seatedSpot.id : null),
+  setCameraOverride: (pos, look) => {
+    overrideCameraView = pos ? { pos, look } : null;
+  },
+  getMoodKey: () => MOOD_PRESETS[moodIndex].key,
   isBlocked: (x, z) => isPlayerBlocked(x, z, colliders),
   onPartnerOrganKey: (key, name) => hearPartnerOrganKey(key, name),
   setMoodByKey,
@@ -3682,6 +3694,7 @@ game = createGame({
 colliders.push(...game.moonIsland.colliders);
 if (game.christmas) colliders.push(...game.christmas.colliders);
 if (game.snowman) colliders.push(...game.snowman.colliders);
+colliders.push(...game.constellations.colliders);
 for (const fl of [game.moonIsland.light, game.christmas?.light].filter(Boolean)) {
   fl.colorObj = new T.Color(fl.color);
   scoredLights.push({ vl: fl, d2: 0 });

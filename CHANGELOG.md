@@ -11,6 +11,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The choir organ is shared: notes your friend plays are heard on your side too (louder near the organ), so duets work.
 - **Build a snowman** (Winter Festival): roll snowballs from the drifts, stack three together, then dress him — hat, scarf and face are shared live. He waves when you walk up.
 - **Flower crowns**: pick five wildflowers to weave a crown; you can only place it on your friend's head.
+- **Tea ceremony**: sit at the tea-house table and press E — whisk on the beat, pour to the line and sip together; the result brews a named tea and draws a Tea & Talk card.
+- **Hide & Seek**: 20 seconds to hide, 100 to seek, with a warmer / colder reading for the seeker; roles swap each round.
+- **Constellations**: lie on the stargazing blanket and connect real stars in the night sky. Both players draw into the same sketch; saved constellations stay in the sky for both.
 - Sky shows rebuilt on a new particle engine: rockets with trails, willow, ring, crackle and shaped bursts, glitter rain, a full dot-matrix alphabet, meteor showers and an aurora.
 
 ### Changed
@@ -24,6 +27,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Journal teleports and the guided tour step you out of a vehicle first.
 - Wish lanterns released from the balloon start beside the basket.
 - Pressing `E` while writing a gift no longer resets the message.
+- Walking side by side is now a true leader/led link, so lag can no longer pull the pair apart.
+- Two players can no longer sit on the same cushion or bench.
 - Joining a room with a display name filled in no longer fails with "Room codes have 5 letters/numbers" (saving the name was clearing the code field before it was read); typed text now survives panel refreshes.
 
 ## [1.7.0] — 2026-12-09

@@ -296,6 +296,9 @@ export function createHud(h) {
         <div class="adv-row"><div><b>🦢 Moonlight Swan Lake (2-Seater)</b><small>${d.inSwanBoat ? 'Currently cruising Moonlight Lake' : ({ pier: 'Boat is docked at the Pier', island: 'Boat is moored at Moon Island', lake: 'Boat is drifting out on the lake', coming: 'Boat is gliding to its dock…' }[d.boatWhere] || 'Pedal past lotus lanterns to Moon Island') + (d.boatBusy ? ' · your friend is aboard' : '')}</small></div><div style="display:flex;gap:6px">${d.inSwanBoat ? '' : '<button class="adv-btn ghost" id="mgCallBoatBtn" title="Ring for the empty boat to come to the nearest dock">🔔 Call</button>'}<button class="adv-btn" id="mgSwanBtn">${d.inSwanBoat ? 'Dock at Pier' : 'Visit Pier'}</button></div></div>
         <div class="adv-row"><div><b>🔥 Moon Island Campfire</b><small>${d.campfire || 'Sail to the island, light the fire &amp; roast marshmallows'}</small></div><button class="adv-btn" id="mgCampBtn">${d.inSwanBoat ? 'Sail There' : 'Go via Boat'}</button></div>
         <div class="adv-row"><div><b>🎈 Hot Air Balloon (2-Seater)</b><small>${d.inBalloon ? 'Currently soaring above Blossom Valley' : 'Lift off together high above the cherry blossom valley'}</small></div><button class="adv-btn" id="mgBalloonBtn">${d.inBalloon ? 'Land at Pad' : 'Visit Pad'}</button></div>
+        <div class="adv-row"><div><b>🙈 Hide &amp; Seek</b><small>${d.hideSeek?.active ? (d.hideSeek.role === 'seeker' ? 'You are seeking…' : 'You are hiding…') : d.room?.partner ? '20 s to hide, 100 s to seek · warmer / colder hints' : 'Needs your friend in the room'}</small></div><div style="display:flex;gap:6px">${d.hideSeek?.active ? '<button class="adv-btn ghost" id="hsStopBtn">Stop</button>' : '<button class="adv-btn" id="hsSeekBtn">I seek</button><button class="adv-btn ghost" id="hsHideBtn">I hide</button>'}</div></div>
+        <div class="adv-row"><div><b>🍵 Tea Ceremony</b><small>Sit at the tea-house table and press E · whisk, pour &amp; sip in rhythm</small></div><button class="adv-btn ghost" id="teaGoBtn">Go</button></div>
+        <div class="adv-row"><div><b>✦ Draw Constellations</b><small>${d.constellations ? `${d.constellations} in your night sky · ` : ''}Stargazing blanket north of the lake</small></div><button class="adv-btn ghost" id="starGoBtn">Go</button></div>
         <div class="adv-row"><div><b>🌠 Starfall Catch (60s)</b><small>Catch 18 low &amp; sky stars across the garden</small></div><button class="adv-btn" id="mgStarBtn">Start</button></div>
         <div class="adv-row"><div><b>🏁 Sky-Ring Parkour Race</b><small>10-gate sprint &amp; glide course to the Shrine</small></div><button class="adv-btn" id="mgRaceBtn">Race</button></div>
         <div class="adv-row"><div><b>⚔ Guardian Trial (3 Waves)</b><small>Co-op arena + Giant Frost Sovereign Boss</small></div><button class="adv-btn" id="mgTrialBtn">Summon</button></div>
@@ -335,6 +338,11 @@ export function createHud(h) {
           if (d.festival?.giftForMe) h.onGoXmasTree?.();
           else h.onWriteGift?.();
         });
+      $('hsSeekBtn') && ($('hsSeekBtn').onclick = () => (h.onHideSeek?.(true), api.closeAdventure()));
+      $('hsHideBtn') && ($('hsHideBtn').onclick = () => (h.onHideSeek?.(false), api.closeAdventure()));
+      $('hsStopBtn') && ($('hsStopBtn').onclick = () => (h.onHideSeekStop?.(), api.closeAdventure()));
+      $('teaGoBtn') && ($('teaGoBtn').onclick = () => (h.onGoTeaTable?.(), api.closeAdventure()));
+      $('starGoBtn') && ($('starGoBtn').onclick = () => (h.onGoStargaze?.(), api.closeAdventure()));
       $('mgCallBoatBtn') &&
         ($('mgCallBoatBtn').onclick = () => {
           h.onCallBoat?.();

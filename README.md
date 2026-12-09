@@ -26,7 +26,7 @@ on their own device, connected by a 5-letter room code.
 - **Vehicles for two** — a pedal swan boat on Moonlight Swan Lake and a flyable hot air balloon, both with shared seats.
 - **Moon Island campfire** — light the fire, keep it fed with firewood, and roast marshmallows to a perfect golden; bells on the pier and island call the boat back.
 - **Light RPG layer** — character skills and combos, gentle snow-sprite encounters, co-op puzzles, a quest line, daily challenges, Bloom levels and unlockable umbrellas.
-- **Hangout activities** — Tea & Talk conversation decks, Starfall Catch, a sky-ring parkour race, a guardian trial and wish lanterns.
+- **Hangout activities** — a tea ceremony rhythm game, hide & seek, drawing your own constellations in the night sky, flower crowns, Tea & Talk conversation decks, Starfall Catch, a sky-ring parkour race, a guardian trial and wish lanterns.
 - **Seasonal events** — the Winter Festival (Dec 1 – Jan 6): an ornament hunt, a tree you decorate together, a co-op star and a gift exchange with written messages.
 
 ## Controls
