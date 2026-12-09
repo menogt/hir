@@ -24,7 +24,9 @@ const DAILY_POOL = [
   { id: 'lantern', text: 'Release a wish lantern', goal: 1 },
   { id: 'koi', text: 'Feed the koi', goal: 1 },
   { id: 'puzzle', text: 'Solve a co-op puzzle', goal: 1 },
-  { id: 'skills', text: 'Use 6 skills', goal: 6 }
+  { id: 'skills', text: 'Use 6 skills', goal: 6 },
+  { id: 'marshmallow', text: 'Toast a golden marshmallow on Moon Island', goal: 1 },
+  { id: 'campfire', text: 'Light the Moon Island campfire', goal: 1 }
 ];
 
 export function xpForLevel(level) {
@@ -60,7 +62,7 @@ function defaults() {
     motes: { date: todayKey(), ids: [] },
     crystals: [],
     letters: [],
-    stats: { sprites: 0, reactions: 0, puzzles: 0 }
+    stats: { sprites: 0, reactions: 0, puzzles: 0, marshmallows: 0 }
   };
 }
 

@@ -10,6 +10,7 @@ import {
   WATER_LEVEL,
   HERO_SITES,
   SWAN_LAKE,
+  MOON_CAMPFIRE,
   PATH_CURVES,
   BRIDGE_CONFIG,
   getWalkableHeight,
@@ -1299,7 +1300,15 @@ function goToSwanPier() {
   $('mapButton').setAttribute('aria-expanded', 'false');
   $('journalButton').setAttribute('aria-expanded', 'false');
   keys.clear();
-  showStatusToast('🦢 Arrived at Moonlight Swan Lake Pier — step to the tip & press E to board!', 4200);
+  // bring the empty boat home if it was left at Moon Island or out on the lake
+  const boatWhere = game?.swanBoat?.whereIs?.();
+  const called = boatWhere && boatWhere !== 'pier' && boatWhere !== 'coming' && game.callBoat('pier', { quiet: true }) === 'ok';
+  showStatusToast(
+    called
+      ? '🦢 Arrived at the Pier — the Swan Boat is gliding back to meet you!'
+      : '🦢 Arrived at Moonlight Swan Lake Pier — step to the tip & press E to board!',
+    4200
+  );
 }
 
 $('mapSwanPierBtn')?.addEventListener('click', goToSwanPier);
@@ -2177,7 +2186,12 @@ function interact() {
       game?.hangout?.triggerEmote?.('sit', true);
     }
     chime([392.0, 493.88, 587.33]);
-    showStatusToast('🍵 Seated — walk with WASD to stand, or press B → Hangout for Tea & Talk cards', 3800);
+    showStatusToast(
+      nearSeat.id.startsWith('campfire')
+        ? '🔥 Cozy by the fire — press E to roast a marshmallow (WASD to stand)'
+        : '🍵 Seated — walk with WASD to stand, or press B → Hangout for Tea & Talk cards',
+      3800
+    );
     return;
   }
   if (game?.interact()) return;
@@ -2733,6 +2747,21 @@ function drawMinimap(t, nextRingIdx) {
   minimapCtx.moveTo(toMapX(SWAN_LAKE.pierX0), toMapY(SWAN_LAKE.pierZ));
   minimapCtx.lineTo(toMapX(SWAN_LAKE.pierX1), toMapY(SWAN_LAKE.pierZ));
   minimapCtx.stroke();
+
+  // Moon Island campfire marker (flickers when lit)
+  if (game?.moonIsland) {
+    const fx0 = toMapX(MOON_CAMPFIRE.x);
+    const fy0 = toMapY(MOON_CAMPFIRE.z);
+    if (Math.hypot(fx0 - cx, fy0 - cy) <= cx - 4) {
+      const lit = game.moonIsland.fire.lit;
+      minimapCtx.fillStyle = lit ? `rgba(255, ${140 + Math.round(Math.sin(t * 9) * 30)}, 60, 0.95)` : 'rgba(120, 96, 84, 0.9)';
+      minimapCtx.beginPath();
+      minimapCtx.moveTo(fx0, fy0 - 4.2);
+      minimapCtx.quadraticCurveTo(fx0 + 3.4, fy0 + 0.6, fx0, fy0 + 2.8);
+      minimapCtx.quadraticCurveTo(fx0 - 3.4, fy0 + 0.6, fx0, fy0 - 4.2);
+      minimapCtx.fill();
+    }
+  }
 
   // Live Swan Boat marker on minimap
   const boatPos = game?.swanBoat?.state;
@@ -3522,6 +3551,14 @@ game = createGame({
   }
 });
 
+// Moon Island campfire: solid fire pit / woodpile / bell posts + a flickering pooled firelight
+colliders.push(...game.moonIsland.colliders);
+{
+  const fl = game.moonIsland.light;
+  fl.colorObj = new T.Color(fl.color);
+  scoredLights.push({ vl: fl, d2: 0 });
+}
+
 // ============================================================================
 // SHADER PRE-WARM: compile every material up front (behind the entry screen) so the first
 // wish lantern, twilight sky, tour or burst doesn't freeze the game while a program links.
@@ -3610,6 +3647,7 @@ window.setGardenView = (pos, lookAt) => {
 
 window.setTopDownDebug = (enabled) => applyTopDownDebug(enabled);
 window.gardenGame = () => game;
+window.setGardenMood = (key) => setMoodByKey(key, true);
 window.setQualityPreset = (level) => {
   const idx = QUALITY_LEVELS.indexOf(level);
   if (idx >= 0) {

@@ -689,8 +689,8 @@ export function buildTerrainAndFoliage(scene, lib) {
   }
   for (let i = 0; i < 6; i++) {
     const theta = (i / 6) * Math.PI * 2 + 0.35;
-    const bx = SWAN_LAKE.islandX + Math.cos(theta) * 2.55;
-    const bz = SWAN_LAKE.islandZ + Math.sin(theta) * 2.45;
+    const bx = SWAN_LAKE.islandX + Math.cos(theta) * 3.6;
+    const bz = SWAN_LAKE.islandZ + Math.sin(theta) * 3.5;
     const rad = 0.38 + rng() * 0.2;
     if (
       registerPlacement(bx, bz, rad, 'boulder', {
@@ -820,8 +820,8 @@ export function buildTerrainAndFoliage(scene, lib) {
   }
   for (let i = 0; i < 4; i++) {
     const theta = (i / 4) * Math.PI * 2 + 0.8;
-    const sx = SWAN_LAKE.islandX + Math.cos(theta) * 1.75;
-    const sz = SWAN_LAKE.islandZ + Math.sin(theta) * 1.75;
+    const sx = SWAN_LAKE.islandX + Math.cos(theta) * 3.15;
+    const sz = SWAN_LAKE.islandZ + Math.sin(theta) * 3.1;
     const srad = 0.62 + rng() * 0.18;
     if (
       registerPlacement(sx, sz, srad, 'shrub', {

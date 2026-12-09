@@ -16,6 +16,7 @@ import { createHangout } from './hangout.js';
 import { createSwanBoat } from './swanBoat.js';
 import { createHotBalloon } from './hotBalloon.js';
 import { createSecretFireworks } from './secretFireworks.js';
+import { createMoonIsland } from './moonIsland.js';
 
 export function createGame(ctx) {
   const { scene, camera, player, keys } = ctx;
@@ -219,6 +220,7 @@ export function createGame(ctx) {
       ctx.toast('✦ Your friend stepped into the garden!', 3600);
       ctx.chime([523.25, 659.25, 783.99, 1046.5]);
       progress.questEvent('meet');
+      if (moonIsland.fire.lit) moonIsland.shareFire();
       refreshHud();
     },
     onPeerLeave: (id) => {
@@ -242,6 +244,7 @@ export function createGame(ctx) {
       if (key === 'sprites' && isGuest()) combat.applySnapshot(v || []);
       if (key === 'swanBoat') swanBoat.applyRemoteState(v);
       if (key === 'hotBalloon') hotBalloon.applyRemoteState(v);
+      if (key === 'campfire') moonIsland.applyShared(v);
     },
     onEvent: (type, p, from) => handleEvent(type, p || {}, from)
   });
@@ -273,6 +276,7 @@ export function createGame(ctx) {
     if (announce) {
       net.sendEvent('secretShow', { kind, anchor });
     }
+    moonIsland.flare();
   }
 
   // Hangout RPG systems (emotes, chat bubbles, Tea & Talk deck, Starfall, Race, Boss Trial)
@@ -373,6 +377,41 @@ export function createGame(ctx) {
   }
   hotBalloon.setLandHandler(() => tryBoardOrLeaveBalloon());
 
+  const moonIsland = createMoonIsland({
+    scene,
+    camera,
+    lib: ctx.lib,
+    fx,
+    net,
+    player,
+    getPartner: () => remote,
+    getPartnerName: () => remote?.name || 'Your friend',
+    swanBoat,
+    progress,
+    toast: ctx.toast,
+    banner: ctx.banner,
+    chime: ctx.chime,
+    onRefreshHud: () => refreshHud()
+  });
+
+  const DOCK_LABEL = { pier: 'the Pier', island: 'Moon Island' };
+  /** Call the empty Swan Boat to 'pier' | 'island'; if the partner is aboard, ask them to come instead. */
+  function callBoat(where, { quiet = false } = {}) {
+    const res = swanBoat.callTo(where);
+    const label = DOCK_LABEL[where] || 'the Pier';
+    if (res === 'ok') {
+      net.sendEvent('boatCall', { where });
+      if (!quiet) ctx.toast(`🔔 Ding! The empty Swan Boat is gliding over to ${label}…`, 3200);
+    } else if (res === 'here') {
+      if (!quiet) ctx.toast(`🦢 The Swan Boat is already waiting at ${label} — press E at the water's edge`, 3000);
+    } else if (swanBoat.getPartnerSeat() >= 0 && !swanBoat.isLocalAboard()) {
+      net.sendEvent('bellCall', { where });
+      if (!quiet) ctx.toast(`🔔 ${remote?.name || 'Your friend'} is on the boat — they heard you're waiting at ${label}`, 3600);
+    }
+    refreshHud();
+    return res;
+  }
+
   function sendHello() {
     net.sendEvent('hello', {
       role,
@@ -383,6 +422,7 @@ export function createGame(ctx) {
   }
 
   function handleEvent(type, p, from) {
+    if (moonIsland.handleNetEvent(type, p)) return;
     if (hangout.handleNetEvent(type, p)) {
       if (p?.name && remote) {
         remote.setName(p.name);
@@ -466,6 +506,13 @@ export function createGame(ctx) {
         hotBalloon.setPartnerSeat(-1);
         if (typeof p.x === 'number') hotBalloon.applyRemoteState(p);
         break;
+      case 'boatCall':
+        swanBoat.cancelAuto(); // the partner's client steers it now
+        break;
+      case 'bellCall':
+        ctx.toast(`🔔 ${remote?.name || 'Your friend'} is ringing the bell at ${DOCK_LABEL[p.where] || 'the Pier'} — sail over to pick them up!`, 4600);
+        ctx.chime([392, 783.99, 392]);
+        break;
       case 'secretShow':
         if (p?.kind) triggerSecretShow(p.kind, false, p.anchor || null);
         break;
@@ -518,6 +565,11 @@ export function createGame(ctx) {
     onStartRace: () => hangout.startParkourRace(true),
     onStartTrial: () => hangout.startGuardianTrial(true),
     onGoSwanLake: () => ctx.goToSwanPier?.(),
+    onCallBoat: () => {
+      const dIsland = Math.hypot(player.position.x - swanBoat.docks.island.x, player.position.z - swanBoat.docks.island.z);
+      const dPier = Math.hypot(player.position.x - swanBoat.docks.pier.x, player.position.z - swanBoat.docks.pier.z);
+      callBoat(dIsland < dPier ? 'island' : 'pier');
+    },
     onBoardOrLeaveSwanBoat: () => tryBoardOrLeaveBoat(),
     onGoBalloonPad: () => ctx.goToBalloonPad?.(),
     onBoardOrLeaveBalloon: () => tryBoardOrLeaveBalloon(),
@@ -595,7 +647,10 @@ export function createGame(ctx) {
       chatHistory: hangout.chatHistory,
       spiritFollowing: ctx.isSpiritFollowing?.() || false,
       inSwanBoat: swanBoat.isLocalAboard(),
-      inBalloon: hotBalloon.isLocalAboard()
+      inBalloon: hotBalloon.isLocalAboard(),
+      boatWhere: swanBoat.whereIs(),
+      boatBusy: swanBoat.getPartnerSeat() >= 0,
+      campfire: moonIsland.status()
     });
   }
 
@@ -608,7 +663,10 @@ export function createGame(ctx) {
     const facing = { x: -Math.sin(yaw), z: -Math.cos(yaw) };
     const ok = combat.cast(role, which, player.position, facing, performance.now() / 1000);
     if (ok) {
-      if (which !== 'basic') progress.track('skills');
+      if (which !== 'basic') {
+        progress.track('skills');
+        moonIsland.onSkill(player.position.x, player.position.z, role);
+      }
       player.rotation.y = Math.atan2(facing.x, facing.z);
       if (which === 'burst') ctx.chime([392, 523.25, 783.99]);
       else if (which === 'skill') ctx.chime([523.25, 659.25]);
@@ -622,7 +680,9 @@ export function createGame(ctx) {
   let hudTimer = 0;
 
   return {
-    debug: { coop, combat, collect, hangout, swanBoat, hotBalloon, secretFireworks, patches, updraftSites, isGuest },
+    debug: { coop, combat, collect, hangout, swanBoat, hotBalloon, secretFireworks, moonIsland, patches, updraftSites, isGuest },
+    moonIsland,
+    callBoat,
     abilities,
     combat,
     hangout,
@@ -697,6 +757,7 @@ export function createGame(ctx) {
     interact() {
       if (tryBoardOrLeaveBoat()) return true;
       if (tryBoardOrLeaveBalloon()) return true;
+      if (moonIsland.interact(player.position.x, player.position.z, callBoat)) return true;
       if (coop.tryInteract(player.position.x, player.position.z, net.myId || 'me', performance.now() / 1000)) {
         return true;
       }
@@ -711,12 +772,18 @@ export function createGame(ctx) {
       if (boatPrompt) return boatPrompt;
       const balloonPrompt = hotBalloon.getPrompt(player.position.x, player.position.z);
       if (balloonPrompt) return balloonPrompt;
+      const islandPrompt = moonIsland.prompt(player.position.x, player.position.z);
+      if (islandPrompt) return islandPrompt;
       if (coop.nearLantern(player.position.x, player.position.z)) return 'Light the paired lantern';
       if (hangout.nearTeaHouse(player.position.x, player.position.z)) return '🍵 Draw a Tea & Talk card';
       return null;
     },
     onWishLantern(x, z) {
       progress.track('lantern');
+      if (moonIsland.isNearLitFire(x, z)) {
+        fx.burst(x, ctx.getGround(x, z) + 1.2, z, { count: 40, colors: ['#ffb35c', '#ffe7a8'], speed: 1.6, up: 2.5, life: 1.2, size: 0.15 });
+        ctx.toast('🏮 You lit your wish lantern from the campfire', 2600);
+      }
       const s = ctx.heroSites.blossomGrove;
       if (Math.hypot(x - s.x, z - s.z) < 7 && partnerId) {
         const now = performance.now() / 1000;
@@ -777,6 +844,7 @@ export function createGame(ctx) {
         };
       }
       hotBalloon.update(dt, t, flightInput);
+      moonIsland.update(dt, t);
       secretFireworks.update(dt, t);
 
       const localAv = ctx.getAvatarApi?.();

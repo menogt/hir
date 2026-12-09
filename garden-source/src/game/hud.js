@@ -279,7 +279,8 @@ export function createHud(h) {
             .join('')}
         </div>
         <div class="adv-sec">🎮 Realm Mini-Games &amp; Activities</div>
-        <div class="adv-row"><div><b>🦢 Moonlight Swan Lake (2-Seater)</b><small>${d.inSwanBoat ? 'Currently cruising Moonlight Lake' : 'Pedal past floating lotus lanterns &amp; Moon Island together'}</small></div><button class="adv-btn" id="mgSwanBtn">${d.inSwanBoat ? 'Dock at Pier' : 'Visit Pier'}</button></div>
+        <div class="adv-row"><div><b>🦢 Moonlight Swan Lake (2-Seater)</b><small>${d.inSwanBoat ? 'Currently cruising Moonlight Lake' : ({ pier: 'Boat is docked at the Pier', island: 'Boat is moored at Moon Island', lake: 'Boat is drifting out on the lake', coming: 'Boat is gliding to its dock…' }[d.boatWhere] || 'Pedal past lotus lanterns to Moon Island') + (d.boatBusy ? ' · your friend is aboard' : '')}</small></div><div style="display:flex;gap:6px">${d.inSwanBoat ? '' : '<button class="adv-btn ghost" id="mgCallBoatBtn" title="Ring for the empty boat to come to the nearest dock">🔔 Call</button>'}<button class="adv-btn" id="mgSwanBtn">${d.inSwanBoat ? 'Dock at Pier' : 'Visit Pier'}</button></div></div>
+        <div class="adv-row"><div><b>🔥 Moon Island Campfire</b><small>${d.campfire || 'Sail to the island, light the fire &amp; roast marshmallows'}</small></div><button class="adv-btn" id="mgCampBtn">${d.inSwanBoat ? 'Sail There' : 'Go via Boat'}</button></div>
         <div class="adv-row"><div><b>🎈 Hot Air Balloon (2-Seater)</b><small>${d.inBalloon ? 'Currently soaring above Blossom Valley' : 'Lift off together high above the cherry blossom valley'}</small></div><button class="adv-btn" id="mgBalloonBtn">${d.inBalloon ? 'Land at Pad' : 'Visit Pad'}</button></div>
         <div class="adv-row"><div><b>🌠 Starfall Catch (60s)</b><small>Catch 18 low &amp; sky stars across the garden</small></div><button class="adv-btn" id="mgStarBtn">Start</button></div>
         <div class="adv-row"><div><b>🏁 Sky-Ring Parkour Race</b><small>10-gate sprint &amp; glide course to the Shrine</small></div><button class="adv-btn" id="mgRaceBtn">Race</button></div>
@@ -302,6 +303,15 @@ export function createHud(h) {
       $('mgSwanBtn').onclick = () => {
         if (d.inSwanBoat) h.onBoardOrLeaveSwanBoat?.();
         else h.onGoSwanLake?.();
+        api.closeAdventure();
+      };
+      $('mgCallBoatBtn') &&
+        ($('mgCallBoatBtn').onclick = () => {
+          h.onCallBoat?.();
+          api.closeAdventure();
+        });
+      $('mgCampBtn').onclick = () => {
+        if (!d.inSwanBoat) h.onGoSwanLake?.();
         api.closeAdventure();
       };
       $('mgBalloonBtn').onclick = () => {

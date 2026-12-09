@@ -29,7 +29,11 @@ export const SWAN_LAKE = {
   rz: 16.4,
   islandX: 39.0,
   islandZ: -3.5,
-  islandR: 3.6,
+  islandR: 4.6,
+  // Moon Island mooring (west shore, facing the Pier) where the Swan Boat parks when called to the island
+  islandDockX: 32.0,
+  islandDockZ: -3.5,
+  islandDockYaw: 0.0,
   pierX0: 19.2,
   pierX1: 24.8,
   pierZ: -1.2,
@@ -38,6 +42,28 @@ export const SWAN_LAKE = {
   dockBoatX: 27.4,
   dockBoatZ: -1.2,
   dockBoatYaw: 0.28
+};
+
+/**
+ * Moon Island campfire clearing + boat bells. Fire pit sits a little east of the island centre,
+ * two log benches face it from the east, a firewood pile to the south, and the west shore is
+ * kept clear as the boat landing where the island bell hangs.
+ */
+export const MOON_CAMPFIRE = {
+  x: 39.3,
+  z: -3.5,
+  pitRadius: 0.62,
+  clearingRadius: 2.45,
+  woodX: 38.75,
+  woodZ: -1.95,
+  landingX: 35.6,
+  landingZ: -3.5,
+  landingRadius: 1.1
+};
+
+export const BOAT_BELLS = {
+  pier: { x: 23.7, z: -0.12, yaw: 0, label: 'Pier' },
+  island: { x: 35.45, z: -4.55, yaw: Math.PI * 0.5, label: 'Moon Island' }
 };
 
 export const BRIDGE_CONFIG = {
@@ -56,7 +82,7 @@ export const HERO_SITES = {
   bridgeWest: { x: -4.8, z: 0.0, footprintRadius: 3.0 },
   bridgeEast: { x: 4.8, z: 0.0, footprintRadius: 3.0 },
   swanPier: { x: 22.3, z: -1.2, footprintRadius: 2.65 },
-  moonIsland: { x: 39.0, z: -3.5, footprintRadius: 4.0 },
+  moonIsland: { x: 39.0, z: -3.5, footprintRadius: 5.0 },
   balloonPad: { x: -20.2, z: 15.2, footprintRadius: 4.0 },
   blossomGrove: { x: 0.0, z: -22.2, footprintRadius: 4.5 },
   shySpirit: { x: 7.8, z: -13.5, footprintRadius: 3.0 }
@@ -92,6 +118,9 @@ export const KEEP_OUT_ZONES = [
   { id: 'jeongja', x: HERO_SITES.jeongja.x, z: HERO_SITES.jeongja.z, footprintRadius: HERO_SITES.jeongja.footprintRadius, kind: 'architecture', label: 'Jeongja Pavilion' },
   { id: 'swan-pier', x: HERO_SITES.swanPier.x, z: HERO_SITES.swanPier.z, footprintRadius: HERO_SITES.swanPier.footprintRadius, kind: 'pier', label: 'Moonlight Pier' },
   { id: 'moon-island', x: HERO_SITES.moonIsland.x, z: HERO_SITES.moonIsland.z, footprintRadius: HERO_SITES.moonIsland.footprintRadius, kind: 'island', label: 'Moon Island' },
+  // Nested inside Moon Island (parent): keeps island boulders, shrubs & trees out of the campfire ring and boat landing
+  { id: 'moon-campfire', x: MOON_CAMPFIRE.x, z: MOON_CAMPFIRE.z, footprintRadius: MOON_CAMPFIRE.clearingRadius, kind: 'campfire', parent: 'moon-island', label: 'Moon Island Campfire' },
+  { id: 'moon-landing', x: MOON_CAMPFIRE.landingX, z: MOON_CAMPFIRE.landingZ, footprintRadius: MOON_CAMPFIRE.landingRadius, kind: 'landing', parent: 'moon-island', label: 'Moon Island Landing' },
   { id: 'balloon-pad', x: HERO_SITES.balloonPad.x, z: HERO_SITES.balloonPad.z, footprintRadius: HERO_SITES.balloonPad.footprintRadius, kind: 'balloon', label: 'Balloon Meadow' },
   { id: 'bridge-west', x: HERO_SITES.bridgeWest.x, z: HERO_SITES.bridgeWest.z, footprintRadius: HERO_SITES.bridgeWest.footprintRadius, kind: 'bridge', label: 'Bridge West' },
   { id: 'bridge-east', x: HERO_SITES.bridgeEast.x, z: HERO_SITES.bridgeEast.z, footprintRadius: HERO_SITES.bridgeEast.footprintRadius, kind: 'bridge', label: 'Bridge East' },
@@ -415,7 +444,21 @@ export function getCozySeats() {
   const jjS = buildingLocalToWorld(1.06, 0.56, jj);
   const jjSFace = buildingLocalToWorld(-0.5, 0.56, jj);
 
+  const cf = MOON_CAMPFIRE;
+  const campSeat = (id, ang) => ({
+    id,
+    x: cf.x + Math.cos(ang) * 1.72,
+    z: cf.z + Math.sin(ang) * 1.72,
+    yOffset: 0.3,
+    faceX: cf.x,
+    faceZ: cf.z,
+    label: 'Sit on the log by the campfire',
+    place: 'MOON ISLAND CAMPFIRE'
+  });
+
   return [
+    campSeat('campfire-north', -0.74),
+    campSeat('campfire-south', 0.74),
     {
       id: 'teahouse-north',
       ...thN,
@@ -749,6 +792,7 @@ export function validateLayout() {
     }
     for (let j = i + 1; j < KEEP_OUT_ZONES.length; j++) {
       const b = KEEP_OUT_ZONES[j];
+      if (a.parent === b.id || b.parent === a.id) continue; // nested clearings live inside their parent site
       const dist = Math.hypot(a.x - b.x, a.z - b.z);
       const minDist = a.footprintRadius + b.footprintRadius;
       if (dist < minDist - 0.05) {

@@ -430,7 +430,7 @@ export function buildSakuraTrees(scene, lib) {
     [17.6, 1.6, 1.20, -0.8, 0.1],
     [-14.6, 16.4, 1.16, 1.1, -0.6],
     // Moon Island cherry blossom & Moonlight Swan Lake north/east/south framing blossoms
-    [38.4, -4.1, 0.88, 0.2, 0.1, { ignoreKeepOutKinds: ['island'], allowBankEdge: true, minPondMargin: 0.25 }],
+    [41.6, -6.25, 0.88, 0.2, 0.1, { ignoreKeepOutKinds: ['island'], allowBankEdge: true, minPondMargin: 0.25 }],
     [28.5, 16.0, 1.18, -0.3, -0.5, { allowBankEdge: true, minPondMargin: 0.55 }],
     [41.0, 16.8, 1.20, -0.3, -0.5, { allowBankEdge: true, minPondMargin: 0.55 }],
     [51.5, 12.2, 1.22, -0.6, -0.4, { allowBankEdge: true, minPondMargin: 0.55 }],
@@ -447,7 +447,7 @@ export function buildSakuraTrees(scene, lib) {
     [-16.4, -17.8, 1.22],
     [-19.8, 6.2, 1.24],
     [-20.2, -4.4, 1.20],
-    [40.1, -2.9, 0.90, { ignoreKeepOutKinds: ['island'], allowBankEdge: true, minPondMargin: 0.25 }],
+    [41.45, -0.45, 0.90, { ignoreKeepOutKinds: ['island'], allowBankEdge: true, minPondMargin: 0.25 }],
     [54.8, 3.8, 1.26, { allowBankEdge: true, minPondMargin: 0.55 }],
     [51.8, -16.4, 1.22, { allowBankEdge: true, minPondMargin: 0.55 }],
     [36.5, -22.2, 1.22, { allowBankEdge: true, minPondMargin: 0.55 }],
