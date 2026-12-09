@@ -221,11 +221,11 @@ export function createHud(h) {
         <div class="adv-sec">Online Co-op Room</div>
         ${
           r.code
-            ? `<p class="adv-sub">Share this room code or invite link:</p>
+            ? `<p class="adv-sub">${r.shared ? 'Shared room with its own save — progress here is separate from your normal garden and kept for next time. Anyone with this code can join:' : 'Share this room code or invite link:'}</p>
                <div class="adv-code">${r.code}</div>
                <div style="display:flex;gap:8px;justify-content:center;margin-bottom:10px">
                  <button class="adv-btn" id="advCopy">Copy invite link</button>
-                 <button class="adv-btn ghost" id="advLeave">Leave room</button>
+                 <button class="adv-btn ghost" id="advLeave">${r.shared ? 'Leave (back to my garden)' : 'Leave room'}</button>
                </div>
                <p class="adv-sub" style="text-align:center">${
                  r.partner ? `✦ Connected with <b>${esc(r.partnerName || 'Traveler')}</b>` : 'Waiting for your friend to join…'

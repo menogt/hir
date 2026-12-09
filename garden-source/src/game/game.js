@@ -24,6 +24,7 @@ import { createSnowman } from './snowman.js';
 import { createTeaCeremony } from './teaCeremony.js';
 import { createHideSeek } from './hideSeek.js';
 import { createConstellations } from './constellations.js';
+import { SHARED_ROOMS, activeProfile } from '../profile.js';
 
 export function createGame(ctx) {
   const { scene, camera, player, keys } = ctx;
@@ -759,6 +760,10 @@ export function createGame(ctx) {
     onEmote: (id) => hangout.triggerEmote(id, true),
     onCreate: async () => {
       hud.setError('');
+      if (activeProfile) {
+        location.href = location.pathname; // private rooms belong to the normal save slot
+        return;
+      }
       try {
         const code = makeRoomCode();
         await net.connect(code, { role }, { create: true });
@@ -777,15 +782,22 @@ export function createGame(ctx) {
         return;
       }
       hud.setError('');
-      try {
-        await net.connect(code, { role }, { create: false });
-        room.code = net.roomCode;
-        room.mode = net.mode;
-        history.replaceState(null, '', `${location.pathname}?room=${room.code}`);
-      } catch (e) {
-        hud.setError(e.message || 'Could not join that room');
+      // a shared room has its own save slot: reload into it, then join automatically
+      if (SHARED_ROOMS.includes(code) && activeProfile !== code) {
+        try {
+          sessionStorage.setItem('hir_join_name', progress.state.playerName || '');
+        } catch {
+          // name simply is not carried over
+        }
+        location.href = `${location.pathname}?room=${code}`;
+        return;
       }
-      refreshHud();
+      // a normal room is never played from inside a shared room's save slot
+      if (activeProfile && code !== activeProfile) {
+        location.href = `${location.pathname}?room=${code}`;
+        return;
+      }
+      await joinRoom(code);
     },
     onLeave: async () => {
       await net.disconnect();
@@ -795,6 +807,11 @@ export function createGame(ctx) {
       partnerId = null;
       remote?.dispose();
       remote = null;
+      if (activeProfile) {
+        // back to the normal save slot
+        location.href = location.pathname;
+        return;
+      }
       history.replaceState(null, '', location.pathname);
       refreshHud();
     },
@@ -840,8 +857,38 @@ export function createGame(ctx) {
     });
   }
 
+  async function joinRoom(code) {
+    try {
+      await net.connect(code, { role }, { create: false });
+      room.code = net.roomCode;
+      room.mode = net.mode;
+      room.shared = net.isSharedRoom;
+      history.replaceState(null, '', `${location.pathname}?room=${room.code}`);
+    } catch (e) {
+      hud.setError(e.message || 'Could not join that room');
+    }
+    refreshHud();
+  }
+
   const urlRoom = normalizeRoomCode(new URLSearchParams(location.search).get('room'));
   if (urlRoom.length === 5) room.prefill = urlRoom;
+  // opened inside a shared room's save slot: step straight into the room
+  if (activeProfile) {
+    room.prefill = '';
+    try {
+      // the name typed when joining wins over the one stored in this room's save
+      const typed = sessionStorage.getItem('hir_join_name');
+      sessionStorage.removeItem('hir_join_name');
+      if (typed) progress.setPlayerName(typed);
+    } catch {
+      // keep the saved name
+    }
+    setTimeout(async () => {
+      await joinRoom(activeProfile);
+      if (room.code) ctx.toast(`✦ Shared room ${activeProfile} — its own save: progress here starts fresh and is kept for next time`, 6000);
+      else hud.openAdventure('together');
+    }, 1200);
+  }
 
   function castLocal(which) {
     // no spell-casting from the boat or balloon (Q doubles as "rise" in the balloon)

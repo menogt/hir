@@ -11,12 +11,16 @@
 //   rooms/{CODE}/world           host-authored snapshot for late joiners
 // ============================================================================
 import { FIREBASE_CONFIG } from './firebaseConfig.js';
+import { SHARED_ROOMS } from '../profile.js';
 
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O/1/I/L confusion
 
 export function makeRoomCode() {
   let c = '';
-  for (let i = 0; i < 5; i++) c += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+  do {
+    c = '';
+    for (let i = 0; i < 5; i++) c += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+  } while (SHARED_ROOMS.includes(c)); // never hand out a permanent shared room by chance
   return c;
 }
 
@@ -43,6 +47,7 @@ export function createNet(handlers) {
   let myId = null;
   let roomCode = null;
   let isHost = false;
+  let sharedRoom = false; // permanent room: nobody owns it, it is never deleted
   let lastStateSent = 0;
   const peers = new Map(); // id -> { role, lastSeen }
 
@@ -114,7 +119,7 @@ export function createNet(handlers) {
   }
 
   // ------------------------------------------------------------------ Firebase Realtime Database
-  async function firebaseTransport(code, me, create) {
+  async function firebaseTransport(code, me, create, shared = false) {
     const [{ initializeApp, getApps }, authMod, db] = await Promise.all([
       import('firebase/app'),
       import('firebase/auth'),
@@ -128,7 +133,10 @@ export function createNet(handlers) {
     const roomRef = db.ref(database, `rooms/${code}`);
 
     const metaSnap = await db.get(db.child(roomRef, 'meta'));
-    if (create) {
+    if (shared) {
+      // permanent shared room: open to anyone with the code; the first visitor brings it into being
+      if (!metaSnap.exists()) await db.set(db.child(roomRef, 'meta'), { host: uid, createdAt: db.serverTimestamp() });
+    } else if (create) {
       if (metaSnap.exists()) throw new Error('That room code is taken — try again');
       await db.set(db.child(roomRef, 'meta'), { host: uid, createdAt: db.serverTimestamp() });
     } else if (!metaSnap.exists()) {
@@ -140,7 +148,7 @@ export function createNet(handlers) {
     const meRef = db.child(playersRef, uid);
     const playersSnap = await db.get(playersRef);
     const others = playersSnap.exists() ? Object.keys(playersSnap.val()).filter((k) => k !== uid) : [];
-    if (!create) {
+    if (!create || shared) {
       // two visitors max (stale slots from a crashed tab don't count)
       const fresh = others.filter((k) => Date.now() - (playersSnap.val()[k].t || 0) < 15000);
       if (fresh.length >= 2) throw new Error('This garden already has two visitors');
@@ -197,7 +205,7 @@ export function createNet(handlers) {
 
     // host keeps the event log short
     let pruneTimer = null;
-    if (host === uid) {
+    if (host === uid || shared) {
       pruneTimer = setInterval(async () => {
         const old = await db.get(db.query(eventsRef, db.orderByChild('t'), db.endAt(Date.now() - 60000)));
         if (old.exists()) {
@@ -220,7 +228,7 @@ export function createNet(handlers) {
         unsubs.forEach((u) => u());
         clearInterval(pruneTimer);
         await db.remove(meRef).catch(() => {});
-        if (host === uid) {
+        if (host === uid && !shared) {
           // last one out tidies the room
           const left = await db.get(playersRef).catch(() => null);
           if (!left || !left.exists()) db.remove(roomRef).catch(() => {});
@@ -237,7 +245,15 @@ export function createNet(handlers) {
       return roomCode;
     },
     get isHost() {
+      // a shared room has no owner: whoever is present with the lowest id simulates the world
+      if (sharedRoom && transport && transport.kind === 'firebase') {
+        for (const id of peers.keys()) if (id < myId) return false;
+        return true;
+      }
       return isHost;
+    },
+    get isSharedRoom() {
+      return sharedRoom;
     },
     get myId() {
       return myId;
@@ -256,9 +272,11 @@ export function createNet(handlers) {
     async connect(code, me, { create = false, local = false } = {}) {
       if (transport) await this.disconnect();
       roomCode = normalizeRoomCode(code);
+      sharedRoom = SHARED_ROOMS.includes(roomCode);
+      if (sharedRoom) create = false;
       const useLocal = local || !onlineAvailable();
       h.onStatus(useLocal ? 'Opening a local room…' : 'Connecting to the garden…');
-      transport = useLocal ? localTransport(roomCode, me) : await firebaseTransport(roomCode, me, create);
+      transport = useLocal ? localTransport(roomCode, me) : await firebaseTransport(roomCode, me, create, sharedRoom);
       myId = transport.id;
       isHost = useLocal ? create : transport.isHostId === myId;
       h.onStatus(`Room ${roomCode} · ${isHost ? 'host' : 'guest'}${useLocal ? ' (this browser)' : ''}`);

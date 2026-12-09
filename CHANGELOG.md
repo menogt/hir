@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Tea ceremony**: sit at the tea-house table and press E — whisk on the beat, pour to the line and sip together; the result brews a named tea and draws a Tea & Talk card.
 - **Hide & Seek**: 20 seconds to hide, 100 to seek, with a warmer / colder reading for the seeker; roles swap each round.
 - **Constellations**: lie on the stargazing blanket and connect real stars in the night sky. Both players draw into the same sketch; saved constellations stay in the sky for both.
+- **Shared rooms with their own save**: a permanent room that anyone with the code can join. Progress inside starts from zero, is stored in a separate save slot (your normal garden is untouched) and is kept for the next visit; the room has no owner and is never deleted.
 - Sky shows rebuilt on a new particle engine: rockets with trails, willow, ring, crackle and shaped bursts, glitter rain, a full dot-matrix alphabet, meteor showers and an aurora.
 
 ### Changed

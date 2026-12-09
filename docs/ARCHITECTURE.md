@@ -68,4 +68,7 @@ union-merged on receipt and re-published when the local copy knows more.
 ## Persistence
 
 Per-player progress (XP, quest, dailies, wardrobe, festival progress, gifts) is stored in `localStorage`.
+`src/profile.js` (imported first by `main.js`) switches every `localStorage` access to a prefixed save slot when
+the page is opened with `?room=<shared code>`; shared rooms are listed in `SHARED_ROOMS`, are joinable by anyone
+with the code, have no fixed host (the lowest present id simulates the world) and are never removed.
 Room data in Firebase is temporary and removed when both players leave.

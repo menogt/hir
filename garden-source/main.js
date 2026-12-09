@@ -1,3 +1,4 @@
+import './src/profile.js'; // must stay first: selects the save slot before anything reads storage
 import * as T from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
