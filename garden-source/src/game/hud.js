@@ -191,6 +191,17 @@ export function createHud(h) {
 
     if (tab === 'together') {
       const r = d.room;
+      // keep whatever is being typed (and the caret) across re-renders
+      const typed = { code: $('advCode')?.value, name: $('advName')?.value, focus: document.activeElement?.id };
+      queueMicrotask(() => {
+        if (typed.code && $('advCode') && !$('advCode').value) $('advCode').value = typed.code;
+        if (typed.name !== undefined && $('advName') && typed.focus === 'advName') $('advName').value = typed.name;
+        if ((typed.focus === 'advCode' || typed.focus === 'advName') && $(typed.focus)) {
+          const el = $(typed.focus);
+          el.focus();
+          el.setSelectionRange?.(el.value.length, el.value.length);
+        }
+      });
       const curName = d.progress.playerName || '';
       const chatRows = (d.chatHistory || [])
         .slice(-6)
@@ -247,17 +258,16 @@ export function createHud(h) {
           if ($('advName')?.value) h.onNameChange?.($('advName').value);
           h.onCreate?.();
         });
-      $('advJoin') &&
-        ($('advJoin').onclick = () => {
-          if ($('advName')?.value) h.onNameChange?.($('advName').value);
-          h.onJoin?.($('advCode').value);
-        });
+      // read the code BEFORE saving the name: saving re-renders this panel and would empty the field
+      const joinNow = () => {
+        const code = $('advCode')?.value || '';
+        if ($('advName')?.value) h.onNameChange?.($('advName').value);
+        h.onJoin?.(code);
+      };
+      $('advJoin') && ($('advJoin').onclick = joinNow);
       $('advCode') &&
         $('advCode').addEventListener('keydown', (e) => {
-          if (e.key === 'Enter') {
-            if ($('advName')?.value) h.onNameChange?.($('advName').value);
-            h.onJoin?.($('advCode').value);
-          }
+          if (e.key === 'Enter') joinNow();
         });
       $('advLeave') && ($('advLeave').onclick = () => h.onLeave?.());
       $('advCopy') &&

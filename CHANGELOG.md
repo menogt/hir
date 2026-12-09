@@ -24,6 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Journal teleports and the guided tour step you out of a vehicle first.
 - Wish lanterns released from the balloon start beside the basket.
 - Pressing `E` while writing a gift no longer resets the message.
+- Joining a room with a display name filled in no longer fails with "Room codes have 5 letters/numbers" (saving the name was clearing the code field before it was read); typed text now survives panel refreshes.
 
 ## [1.7.0] — 2026-12-09
 
