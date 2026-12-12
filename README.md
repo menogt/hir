@@ -39,7 +39,7 @@ on their own device, connected by a 5-letter room code.
 | `Q` / `R` / `X` · click | Skill / burst / basic attack | `B` | Adventure log (party, hangout, quests) |
 | `M` / `J` / `G` | Map / codex / today panel | `L` | Release a wish lantern |
 | `V` / `T` | Change sky mood / guided tour | `H` | Call or rest the garden spirit |
-| `P` | Mouse lock (mouse-look camera) | `Enter` | Chat · `1`–`6` emotes |
+| `P` | Mouse lock (mouse-look camera) | `Enter` | Chat · `1`–`6` emotes · `N` bow |
 
 Touch devices get an on-screen joystick and buttons.
 

@@ -255,6 +255,7 @@ export function createGame(ctx) {
     onShared: (key, v) => {
       if (key === 'sprites' && isGuest()) combat.applySnapshot(v || []);
       if (key === 'swanBoat') swanBoat.applyRemoteState(v);
+      if (key === 'boatPedal') swanBoat.applyPartnerPedal(v);
       if (key === 'hotBalloon') hotBalloon.applyRemoteState(v);
       if (key === 'campfire') moonIsland.applyShared(v);
       if (key === 'xmas') christmas?.applyShared(v);
@@ -658,6 +659,8 @@ export function createGame(ctx) {
         break;
       case 'boatBoard':
         swanBoat.setPartnerSeat(p.seat);
+        // both took the same seat at once: the player with the larger id gives way
+        if (p.seat === swanBoat.getLocalSeat() && String(net.myId || '') > String(from || '')) swanBoat.yieldSeat();
         break;
       case 'boatLeave':
         swanBoat.setPartnerSeat(-1);
@@ -671,6 +674,7 @@ export function createGame(ctx) {
         break;
       case 'balloonBoard':
         hotBalloon.setPartnerSeat(p.seat);
+        if (p.seat === hotBalloon.getLocalSeat() && String(net.myId || '') > String(from || '')) hotBalloon.yieldSeat();
         break;
       case 'balloonLeave':
         hotBalloon.setPartnerSeat(-1);

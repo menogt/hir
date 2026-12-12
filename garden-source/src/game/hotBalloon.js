@@ -357,6 +357,15 @@ export function createHotBalloon({ scene, net, toast, chime }) {
     return true;
   }
 
+  /** both players took the same spot at the same moment: slide over to the other one */
+  function yieldSeat() {
+    if (state.localSeat === -1) return false;
+    state.localSeat = state.localSeat === 0 ? 1 : 0;
+    net?.sendEvent?.('balloonBoard', { seat: state.localSeat });
+    toast?.(state.localSeat === 1 ? '🎈 Your friend is flying — enjoy the view' : '🎈 You are flying the balloon', 2800);
+    return true;
+  }
+
   function applyRemoteState(payload) {
     if (!payload || typeof payload.x !== 'number') return;
     if (state.localSeat === 0 || (state.auto && isAuthority())) return;
@@ -496,6 +505,7 @@ export function createHotBalloon({ scene, net, toast, chime }) {
     setPartnerSeat(s) {
       state.partnerSeat = typeof s === 'number' ? s : -1;
     },
+    yieldSeat,
     isLocalAboard() {
       return state.localSeat !== -1;
     },

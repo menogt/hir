@@ -1,7 +1,7 @@
 // ============================================================================
 // HANGOUT RPG ACTIVITIES — Lightweight multiplayer hangout & bonding systems:
 //  1. Overhead RPG Speech Bubbles (Enter to chat) + Recent Party Chat log
-//  2. 6 Live 17-Bone Emotes + Sit Anywhere (1-6 hotkeys + compact emote bar + sparkler FX)
+//  2. 6 Live 17-Bone Emotes + Sit Anywhere (1-6 hotkeys, N to bow, compact emote bar + sparkler FX)
 //  3. "Tea & Talk" Synced Question & Would-You-Rather Deck (48 non-romantic prompts)
 //  4. Starfall Catch (60s friendly score race / co-op challenge, 1 InstancedMesh)
 //  5. Sky-Ring Parkour Time Trial (10 scenic gates across bridge, pavilion & shrine)
@@ -16,8 +16,12 @@ export const EMOTES = [
   { id: 'dance', key: '3', icon: '🎶', label: 'Dance' },
   { id: 'laugh', key: '4', icon: '😄', label: 'Laugh' },
   { id: 'sparkler', key: '5', icon: '🎇', label: 'Sparkler' },
-  { id: 'sit', key: '6', icon: '🍵', label: 'Sit' }
+  { id: 'sit', key: '6', icon: '🍵', label: 'Sit' },
+  { id: 'bow', key: 'N', code: 'KeyN', icon: '🙇', label: 'Bow' }
 ];
+const emoteCode = (e) => e.code || `Digit${e.key}`;
+const MUTUAL_BOW_WINDOW = 3.5; // seconds between the two bows
+const MUTUAL_BOW_RANGE = 6;
 
 const SKY_COMMANDS = {
   ily: 'ily', 143: 'ily', starlight: 'ily',
@@ -295,7 +299,7 @@ export function createHangout(ctx) {
   chatDock.innerHTML = `
     <span class="chat-key">↵</span>
     <input id="chatInput" type="text" maxlength="120" placeholder="Press Enter to chat…" autocomplete="off" />
-    <button type="button" id="toggleEmotesBtn" title="Emotes & Sit (1–6)">😊</button>`;
+    <button type="button" id="toggleEmotesBtn" title="Emotes & Sit (1–6, N to bow)">😊</button>`;
   chatBox.appendChild(chatDock);
   document.body.appendChild(chatBox);
 
@@ -428,9 +432,44 @@ export function createHangout(ctx) {
     else if (id === 'laugh') ctx.chime([659.25, 783.99, 659.25]);
     else if (id === 'sparkler') ctx.chime([783.99, 987.77, 1174.66]);
     else if (id === 'sit') ctx.chime([392, 493.88]);
+    else if (id === 'bow') {
+      ctx.chime([392, 523.25]);
+      myBowAt = performance.now() / 1000;
+      checkMutualBow();
+    }
 
     updateEmoteButtons();
     if (announce) net.sendEvent('emote', { id });
+  }
+
+  // Bowing to each other: both players bow within a few seconds while close by.
+  // Each client detects it on its own, so both see the moment.
+  let myBowAt = -1e9;
+  let partnerBowAt = -1e9;
+  let lastMutualBowAt = -1e9;
+  let lastBowXpAt = -1e9;
+  function checkMutualBow() {
+    const now = performance.now() / 1000;
+    if (Math.abs(myBowAt - partnerBowAt) > MUTUAL_BOW_WINDOW || now - lastMutualBowAt < 6) return;
+    const p = ctx.getPartner();
+    if (!p) return;
+    const dx = p.position.x - player.position.x;
+    const dz = p.position.z - player.position.z;
+    if (Math.hypot(dx, dz) > MUTUAL_BOW_RANGE) return;
+    lastMutualBowAt = now;
+    const mx = (p.position.x + player.position.x) / 2;
+    const mz = (p.position.z + player.position.z) / 2;
+    // let the bows reach their lowest point before the petals rise
+    setTimeout(() => {
+      fx.ring(mx, player.position.y + 0.25, mz, 1.3, { colors: ['#ffd27a', '#ffb3d6', '#fff2cc'], count: 54 });
+      fx.burst(mx, player.position.y + 1.4, mz, { count: 22, colors: ['#ffc6dc', '#fff2cc'], speed: 1.2, up: 1.6, life: 1.4, size: 0.16 });
+      ctx.chime([523.25, 659.25, 783.99]);
+      ctx.toast(`🙇 You and ${ctx.getPartnerName()} bowed to each other`, 2800);
+      if (now - lastBowXpAt > 60) {
+        lastBowXpAt = now;
+        progress.addXp(5, 'A gracious bow');
+      }
+    }, 450);
   }
 
   function updateEmoteButtons() {
@@ -683,6 +722,10 @@ export function createHangout(ctx) {
         return true;
       case 'emote':
         ctx.getPartner()?.setEmote(p.id);
+        if (p.id === 'bow') {
+          partnerBowAt = performance.now() / 1000;
+          checkMutualBow();
+        }
         return true;
       case 'teaCard':
         drawTeaCard(p.deckKey, false, p.idx);
@@ -946,8 +989,9 @@ export function createHangout(ctx) {
         return true;
       }
       if (!e.ctrlKey && !e.metaKey && !e.altKey) {
-        const em = EMOTES.find((x) => `Digit${x.key}` === e.code);
+        const em = EMOTES.find((x) => emoteCode(x) === e.code);
         if (em) {
+          if (e.repeat) return true; // holding the key must not restart the animation every frame
           triggerEmote(em.id, true);
           return true;
         }

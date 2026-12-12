@@ -48,8 +48,13 @@ export function createSwanBoat({ scene, lib, net, onLanternLit, toast, chime }) 
     lastSyncZ: SWAN_LAKE.dockBoatZ,
     lastSyncYaw: SWAN_LAKE.dockBoatYaw,
     // Autopilot when an empty boat is called by a bell: { where, wps: [{x,z}], i, tx, tz, tyaw, settle, timer }
-    auto: null
+    auto: null,
+    // Pedal-together: the passenger's pedalling, received by the steering client { t, s, b, at }
+    partnerPedal: null,
+    pedalSent: { t: 0, s: 0, b: false, at: 0 },
+    togetherToastAt: -1e9
   };
+  const PEDAL_STALE_MS = 900;
 
   const DOCKS = {
     pier: { x: SWAN_LAKE.dockBoatX, z: SWAN_LAKE.dockBoatZ, yaw: SWAN_LAKE.dockBoatYaw, label: 'the Pier' },
@@ -234,8 +239,10 @@ export function createSwanBoat({ scene, lib, net, onLanternLit, toast, chime }) 
     state.localSeat = seat;
     state.auto = null;
     state.exitOnDock = false;
+    state.partnerPedal = null;
     net?.sendEvent?.('boatBoard', { seat });
-    const roleLabel = seat === 0 ? 'Driver Seat (WASD / Stick to steer)' : 'Cozy Passenger Seat';
+    const roleLabel =
+      seat === 0 ? 'Driver Seat (WASD / Stick to steer)' : state.partnerSeat === 0 ? 'Passenger Seat · pedal together with W' : 'Passenger Seat';
     toast?.(`🦢 Boarded Swan Boat · ${roleLabel}`);
     chime?.([587.33]);
     return true;
@@ -344,9 +351,45 @@ export function createSwanBoat({ scene, lib, net, onLanternLit, toast, chime }) 
     }
     state.localSeat = other;
     state.speed = 0;
+    state.partnerPedal = null;
     net?.sendEvent?.('boatBoard', { seat: other });
     toast?.(other === 0 ? '🦢 Switched to Driver Seat' : '💐 Switched to Passenger Seat');
     return true;
+  }
+
+  /**
+   * Both players grabbed the same seat at the same moment (each client saw the boat empty).
+   * The caller decides who gives way; the one who yields slides into the other seat.
+   */
+  function yieldSeat() {
+    if (state.localSeat === -1) return false;
+    const other = state.localSeat === 0 ? 1 : 0;
+    state.localSeat = other;
+    state.partnerPedal = null;
+    net?.sendEvent?.('boatBoard', { seat: other });
+    toast?.(other === 1 ? '💐 Your friend took the driver seat — you are the passenger (W pedals too)' : '🦢 You are steering the Swan Boat', 3200);
+    return true;
+  }
+
+  /** passenger → steering client: how hard this player is pedalling (latest value wins) */
+  function sendPedal(input, force = false) {
+    const q = (v) => Math.round(T.MathUtils.clamp(v || 0, -1, 1) * 10) / 10;
+    const tq = q(input?.throttle);
+    const sq = q(input?.steer);
+    const b = !!input?.boost;
+    const last = state.pedalSent;
+    const now = performance.now();
+    const changed = tq !== last.t || sq !== last.s || b !== last.b;
+    const active = tq !== 0 || sq !== 0;
+    // send on change, and keep refreshing while pedalling so the receiver knows it is still live
+    if (!force && !changed && !(active && now - last.at > 300)) return;
+    state.pedalSent = { t: tq, s: sq, b, at: now };
+    net?.sendShared?.('boatPedal', { t: tq, s: sq, b, ts: Date.now() });
+  }
+
+  function applyPartnerPedal(v) {
+    if (!v || typeof v.t !== 'number') return;
+    state.partnerPedal = { t: v.t, s: Number(v.s) || 0, b: !!v.b, at: performance.now() };
   }
 
   function syncShared() {
@@ -502,7 +545,7 @@ export function createSwanBoat({ scene, lib, net, onLanternLit, toast, chime }) 
 
   function applyRemoteState(payload) {
     if (!payload || typeof payload.x !== 'number') return;
-    if (state.localSeat === 0 || (state.auto && isAuthority())) return; // local driver / local autopilot is authoritative
+    if ((state.localSeat !== -1 && isAuthority()) || (state.auto && isAuthority())) return; // local steering / autopilot is authoritative
     state.remoteTarget = {
       x: payload.x,
       z: payload.z,
@@ -512,13 +555,27 @@ export function createSwanBoat({ scene, lib, net, onLanternLit, toast, chime }) 
   }
 
   function update(dt, t, driveInput = null, pond = null) {
-    const isDriver = state.localSeat === 0;
+    // Whoever is aboard and holds authority steers (the driver seat, or either seat when riding alone).
+    // A passenger next to a driver pedals too: their input travels to the steering client.
+    const steering = state.localSeat !== -1 && isAuthority();
+    if (state.localSeat !== -1 && !steering) sendPedal(driveInput);
     if (state.auto && isAuthority()) {
       updateAutopilot(dt);
-    } else if (isDriver && driveInput) {
-      const throttle = T.MathUtils.clamp(driveInput.throttle || 0, -1, 1);
-      const steerIn = T.MathUtils.clamp(driveInput.steer || 0, -1, 1);
-      const boost = driveInput.boost ? 1.38 : 1.0;
+    } else if (steering) {
+      const pp =
+        state.partnerSeat !== -1 && state.partnerPedal && performance.now() - state.partnerPedal.at < PEDAL_STALE_MS
+          ? state.partnerPedal
+          : null;
+      const myT = T.MathUtils.clamp(driveInput?.throttle || 0, -1, 1);
+      const myS = T.MathUtils.clamp(driveInput?.steer || 0, -1, 1);
+      const throttle = T.MathUtils.clamp(myT + (pp?.t || 0), -1, 1);
+      const steerIn = T.MathUtils.clamp(myS + (pp?.s || 0), -1, 1);
+      const together = !!pp && myT > 0.3 && pp.t > 0.3;
+      if (together && t - state.togetherToastAt > 45) {
+        state.togetherToastAt = t;
+        toast?.('💞 Pedalling together — the swan glides faster!', 2600);
+      }
+      const boost = (driveInput?.boost || pp?.b ? 1.38 : 1.0) * (together ? 1.22 : 1.0);
 
       const targetSpeed = (throttle >= 0 ? throttle * 4.5 : throttle * 1.9) * boost;
       state.speed += (targetSpeed - state.speed) * Math.min(1, dt * 3.4);
@@ -653,9 +710,9 @@ export function createSwanBoat({ scene, lib, net, onLanternLit, toast, chime }) 
         Math.hypot(state.x - SWAN_LAKE.islandX, state.z - SWAN_LAKE.islandZ) <= SWAN_LAKE.islandR + 4.0;
       if (nearPier) return 'Press [F] to dock at Pier · [WASD] steer · [Tab] swap seat';
       if (nearIsland) return 'Press [F] to step onto Moon Island · [WASD] steer · [Tab] swap seat';
-      return state.localSeat === 0
+      return isAuthority()
         ? 'Cruising Moonlight Lake · [WASD] steer · [F] sail to the nearest mooring & step out · [Tab] swap seat'
-        : 'Relaxing in Swan Boat · [F] sail to the nearest mooring & step out · [Tab] swap seat';
+        : 'Passenger seat · [W] pedal together · [A/D] lean to steer · [F] sail to the nearest mooring & step out';
     }
     if (canLocalBoard(px, pz)) {
       return 'Press [E] to board 2-Seater Swan Boat';
@@ -687,7 +744,12 @@ export function createSwanBoat({ scene, lib, net, onLanternLit, toast, chime }) 
     setPartnerSeat(seatIdx) {
       state.partnerSeat = typeof seatIdx === 'number' ? seatIdx : -1;
       if (state.partnerSeat !== -1 && !state.auto?.riders) state.auto = null;
+      if (state.partnerSeat === -1) state.partnerPedal = null;
+      // whoever steers re-sends the boat's exact spot so the newcomer starts from the same place
+      if (state.localSeat !== -1 && isAuthority()) syncShared();
     },
+    yieldSeat,
+    applyPartnerPedal,
     isLocalAboard() {
       return state.localSeat !== -1;
     },

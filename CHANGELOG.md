@@ -16,6 +16,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Constellations**: lie on the stargazing blanket and connect real stars in the night sky. Both players draw into the same sketch; saved constellations stay in the sky for both.
 - **Shared rooms with their own save**: a permanent room that anyone with the code can join. Progress inside starts from zero, is stored in a separate save slot (your normal garden is untouched) and is kept for the next visit; the room has no owner and is never deleted.
 - Sky shows rebuilt on a new particle engine: rockets with trails, willow, ring, crackle and shaped bursts, glitter rain, a full dot-matrix alphabet, meteor showers and an aurora.
+- **Bow** emote (`N`, also in the emote bar): hands folded in front, a slow bow from the waist and back up. Bow to each other within a few seconds while close and petals rise between you.
+- **Pedal together** in the Swan Boat: the passenger's `W/A/S/D` now pedals and leans too, and pedalling at the same time is faster.
 
 ### Changed
 - Vehicles park themselves: leaving the balloon mid-air or the boat on open water flies/sails it home first, then you step out (`F` again cancels). After fast travel the empty vehicle returns on its own.
@@ -30,6 +32,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Pressing `E` while writing a gift no longer resets the message.
 - Walking side by side is now a true leader/led link, so lag can no longer pull the pair apart.
 - Two players can no longer sit on the same cushion or bench.
+- Swan Boat with two riders: the passenger's keys did nothing, so the boat seemed stuck; boarding at the same moment put both players in the driver seat and each screen steered its own copy of the boat. One rider now gives way to the other seat (the balloon too), and the boat's position is re-sent whenever someone boards.
 - Joining a room with a display name filled in no longer fails with "Room codes have 5 letters/numbers" (saving the name was clearing the code field before it was read); typed text now survives panel refreshes.
 
 ## [1.7.0] — 2026-12-09

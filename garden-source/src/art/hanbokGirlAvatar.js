@@ -179,10 +179,23 @@ function enhanceRiggedMaterial(origMat, cacheKey, faceSpec) {
   return mat;
 }
 
+// Bow emote: 0.55 s down, hold, rise by 2.3 s
+export const BOW_SECONDS = 2.6;
+const BOW_POSE = { upperY: -0.42, foreY: -1.05, foreZ: 0.22, handY: -0.2, handZ: 0.12 };
+const smooth01 = (x) => {
+  const t = Math.min(1, Math.max(0, x));
+  return t * t * (3 - 2 * t);
+};
+function bowCurve(et) {
+  if (et < 0.55) return smooth01(et / 0.55);
+  if (et < 1.55) return 1;
+  return 1 - smooth01((et - 1.55) / 0.75);
+}
+
 /**
  * Shared 17-bone Rigged Chibi Avatar Factory for both Hanbok Girl & Korean Prince.
  * Supports smooth walking/running, breathing idle, sitting anywhere, and synced RPG emotes
- * ('wave', 'cheer', 'dance', 'laugh', 'sparkler', 'sit') with zero per-frame allocations!
+ * ('wave', 'cheer', 'dance', 'laugh', 'sparkler', 'sit', 'bow') with zero per-frame allocations!
  */
 export function createRiggedCharacterAvatar(scene, {
   modelUrl,
@@ -303,7 +316,7 @@ export function createRiggedCharacterAvatar(scene, {
       return;
     }
     const persistent = id === 'sparkler';
-    activeEmote = { id, timer: persistent ? 12.0 : duration, elapsed: 0, persistent };
+    activeEmote = { id, timer: persistent ? 12.0 : id === 'bow' ? BOW_SECONDS : duration, elapsed: 0, persistent };
   }
 
   function setExpression(mode, duration = 2.4) {
@@ -718,6 +731,43 @@ export function createRiggedCharacterAvatar(scene, {
         }
         if (LeftForearm) LeftForearm.rotation.y = T.MathUtils.lerp(LeftForearm.rotation.y, -0.68, env);
         if (RightForearm) RightForearm.rotation.y = T.MathUtils.lerp(RightForearm.rotation.y, 0.68, env);
+      } else if (eid === 'bow') {
+        // a polite hanbok bow: hands folded in front (gongsu), bend from the waist, hold, rise
+        const k = bowCurve(et);
+        const kh = T.MathUtils.clamp(et / 0.35, 0, 1) * T.MathUtils.clamp((BOW_SECONDS - et) / 0.4, 0, 1); // hands fold first, release last
+        Pelvis.rotation.x += 0.12 * k;
+        Pelvis.position.y -= 0.012 * k;
+        if (Spine) Spine.rotation.x += 0.58 * k;
+        if (Neck) Neck.rotation.x += 0.1 * k;
+        if (Head) {
+          Head.rotation.x += 0.16 * k;
+          Head.rotation.y *= 1 - k;
+          Head.rotation.z *= 1 - k;
+        }
+        if (LeftUpperArm) {
+          LeftUpperArm.rotation.z = T.MathUtils.lerp(LeftUpperArm.rotation.z, -armRelaxZ + 0.1, kh);
+          LeftUpperArm.rotation.y = T.MathUtils.lerp(LeftUpperArm.rotation.y, BOW_POSE.upperY, kh);
+          LeftUpperArm.rotation.x = T.MathUtils.lerp(LeftUpperArm.rotation.x, 0, kh);
+        }
+        if (RightUpperArm) {
+          RightUpperArm.rotation.z = T.MathUtils.lerp(RightUpperArm.rotation.z, armRelaxZ - 0.1, kh);
+          RightUpperArm.rotation.y = T.MathUtils.lerp(RightUpperArm.rotation.y, -BOW_POSE.upperY, kh);
+          RightUpperArm.rotation.x = T.MathUtils.lerp(RightUpperArm.rotation.x, 0, kh);
+        }
+        if (LeftForearm) {
+          LeftForearm.rotation.y = T.MathUtils.lerp(LeftForearm.rotation.y, BOW_POSE.foreY, kh);
+          LeftForearm.rotation.z = T.MathUtils.lerp(LeftForearm.rotation.z, BOW_POSE.foreZ, kh);
+          LeftForearm.rotation.x = T.MathUtils.lerp(LeftForearm.rotation.x, 0, kh);
+        }
+        if (RightForearm) {
+          RightForearm.rotation.y = T.MathUtils.lerp(RightForearm.rotation.y, -BOW_POSE.foreY, kh);
+          RightForearm.rotation.z = T.MathUtils.lerp(RightForearm.rotation.z, -BOW_POSE.foreZ, kh);
+          RightForearm.rotation.x = T.MathUtils.lerp(RightForearm.rotation.x, 0, kh);
+        }
+        if (LeftHand) LeftHand.rotation.set(0, T.MathUtils.lerp(LeftHand.rotation.y, BOW_POSE.handY, kh), T.MathUtils.lerp(LeftHand.rotation.z, BOW_POSE.handZ, kh));
+        if (RightHand) RightHand.rotation.set(0, T.MathUtils.lerp(RightHand.rotation.y, -BOW_POSE.handY, kh), T.MathUtils.lerp(RightHand.rotation.z, -BOW_POSE.handZ, kh));
+        if (SkirtFront) SkirtFront.rotation.x -= 0.1 * k;
+        if (SkirtBack) SkirtBack.rotation.x += 0.06 * k;
       } else if (eid === 'sparkler' && RightUpperArm && RightForearm && RightHand) {
         const sw = Math.sin(et * 2.6) * 0.14;
         RightUpperArm.rotation.z = T.MathUtils.lerp(RightUpperArm.rotation.z, 0.05, env);
