@@ -6,8 +6,10 @@
 //    the leader's side (leader transform + fixed offset), facing the same way, so latency can
 //    never pull the hands apart or tug the leader backwards.
 //  • Whoever starts walking while the pair stands still takes the lead (hhLead event).
-//  • The inner arms reach for each other; arm height and the side gap are corrected every frame
-//    from the real hand-bone positions, so the hands meet whatever the two characters' sizes.
+//  • The held arms are posed with two-bone IK onto one shared clasp point, a little in front of
+//    the hips between the two bodies; the arms hang and angle in toward each other, elbows soft
+//    and pointing back, one hand wrapped just in front of the other — like real hand-holding.
+//    Spacing is planned from both characters' measured shoulders and arm lengths.
 //  • It cannot be released for the first 7 seconds; after that 7 lets go.
 // ============================================================================
 import * as T from 'three';
@@ -15,6 +17,8 @@ import * as T from 'three';
 const LOCK_SECONDS = 7;
 const START_RANGE = 2.6;
 const BASE_GAP = 0.6;
+const HAND_TWIST = -1.57; // palm roll around the finger axis so the two palms face each other (tuned visually)
+const HAND_LAYER = 0.022; // how far the front hand sits ahead of the back one
 
 export function createHandHold({ player, net, fx, getPartner, getAvatarApi, isBlocked, getWalkable, inVehicle }) {
   let holding = false;
@@ -23,8 +27,7 @@ export function createHandHold({ player, net, fx, getPartner, getAvatarApi, isBl
   let leader = false;
   let attach = 0; // 0 → 1 while the led player eases into place
   let gap = BASE_GAP;
-  let raiseMe = 0.42;
-  let raiseThem = 0.42;
+  let swingPhase = 0;
   let leaderSpeed = 0; // smoothed speed of whoever leads (drives the led avatar's walk cycle)
   let leaderIdle = 0;
   let lastLX = 0;
@@ -34,6 +37,13 @@ export function createHandHold({ player, net, fx, getPartner, getAvatarApi, isBl
   let handGap = 0;
   const hA = new T.Vector3();
   const hB = new T.Vector3();
+  const shA = new T.Vector3();
+  const shB = new T.Vector3();
+  const clasp = new T.Vector3();
+  const tgt = new T.Vector3();
+  const pole = new T.Vector3();
+  const fwd = new T.Vector3();
+  const across = new T.Vector3();
   const now = () => performance.now() / 1000;
   const other = (side) => (side === 'R' ? 'L' : 'R');
 
@@ -46,7 +56,6 @@ export function createHandHold({ player, net, fx, getPartner, getAvatarApi, isBl
     leader = iLead;
     attach = 0;
     gap = BASE_GAP;
-    raiseMe = raiseThem = 0.42;
     leaderSpeed = 0;
     leaderIdle = 0;
     lastOwnX = player.position.x;
@@ -201,24 +210,82 @@ export function createHandHold({ player, net, fx, getPartner, getAvatarApi, isBl
       }
     }
 
-    // make the two hands actually meet: correct arm height (each toward the midpoint) and the side gap
-    if (me?.getHandWorld && partner.avatar.getHandWorld) {
-      me.getHandWorld(mySide, hA);
-      partner.avatar.getHandWorld(other(mySide), hB);
-      const midY = (hA.y + hB.y) / 2;
-      raiseMe = T.MathUtils.clamp(raiseMe + (midY - hA.y) * dt * 3.2, 0.12, 0.95);
-      raiseThem = T.MathUtils.clamp(raiseThem + (midY - hB.y) * dt * 3.2, 0.12, 0.95);
-      // signed overlap along the axis between the two bodies (+ = hands have not reached each other yet)
-      const ax = them.position.x - player.position.x;
-      const az = them.position.z - player.position.z;
-      const al = Math.max(0.01, Math.hypot(ax, az));
-      const apart = ((hB.x - hA.x) * ax + (hB.z - hA.z) * az) / al;
-      if (attach >= 1 && !s.tucked) gap = T.MathUtils.clamp(gap - apart * dt * 2.2, 0.36, 0.86);
-      else if (s.tucked) gap += (BASE_GAP - gap) * Math.min(1, dt * 2);
-      handGap = hA.distanceTo(hB);
+    poseHands(dt, me, partner, them);
+  }
+
+  /**
+   * Plan the clasp point from both characters' real shoulders and solve both held arms onto it.
+   * Runs every frame after both bodies are placed, on both clients (each poses both avatars).
+   */
+  function poseHands(dt, me, partner, them) {
+    if (!me?.solveHandHold || !partner.avatar.solveHandHold) return;
+    const sideMe = mySide;
+    const sideThem = other(mySide);
+    me.setHandHold?.(sideMe);
+    partner.avatar.setHandHold?.(sideThem);
+    const lenA = me.getArmInfo(sideMe, shA);
+    const lenB = partner.avatar.getArmInfo(sideThem, shB);
+    if (!lenA || !lenB) return;
+
+    // facing direction shared by the pair (leader's heading) and the line across the pair
+    const ry = leader ? player.rotation.y : them.rotation.y;
+    fwd.set(Math.sin(ry), 0, Math.cos(ry));
+    across.set(shB.x - shA.x, 0, shB.z - shA.z);
+    const span = Math.max(0.01, across.length());
+    across.multiplyScalar(1 / span);
+
+    // spacing that lets both arms hang at a gentle angle (≈ 25–30° off vertical), never so close the bodies clip
+    if (attach >= 1 && !s.tucked) {
+      const wA = Math.hypot(shA.x - player.position.x, shA.z - player.position.z);
+      const wB = Math.hypot(shB.x - them.position.x, shB.z - them.position.z);
+      const want = T.MathUtils.clamp(wA + wB + 0.5 * (lenA + lenB), 0.56, 0.95);
+      gap += (want - gap) * Math.min(1, dt * 3);
     }
-    me?.setHandHold?.(mySide, raiseMe);
-    partner.avatar.setHandHold?.(other(mySide), raiseThem);
+
+    // clasp point: between the inner shoulders, a little forward, hands swinging gently as they walk
+    swingPhase += dt * (3.2 + leaderSpeed * 1.6);
+    const swing = Math.sin(swingPhase) * 0.07 * Math.min(1, leaderSpeed / 2);
+    clasp.addVectors(shA, shB).multiplyScalar(0.5);
+    clasp.x += fwd.x * (0.07 + swing);
+    clasp.z += fwd.z * (0.07 + swing);
+    // the highest point both arms can reach comfortably (≈ 92 % straight) sets the height
+    const hA2 = Math.hypot(clasp.x - shA.x, clasp.z - shA.z);
+    const hB2 = Math.hypot(clasp.x - shB.x, clasp.z - shB.z);
+    const dropA = Math.sqrt(Math.max(0, (0.92 * lenA) ** 2 - hA2 * hA2));
+    const dropB = Math.sqrt(Math.max(0, (0.92 * lenB) ** 2 - hB2 * hB2));
+    clasp.y = Math.max(shA.y - dropA, shB.y - dropB);
+
+    // the wrists sit either side of the clasp point; one hand wraps just in front of the other
+    const handLenA = lenA * 0.22;
+    const handLenB = lenB * 0.22;
+    const frontA = sideMe === 'R' ? 1 : -1; // the right hand of the pair takes the front, as in the reference
+    solveOne(me, shA, lenA, 1, handLenA, frontA, sideMe); // `across` points from my shoulder to theirs
+    solveOne(partner.avatar, shB, lenB, -1, handLenB, -frontA, sideThem);
+
+    // measured result (for tests): distance between the two wrists
+    me.getHandWorld(sideMe, hA);
+    partner.avatar.getHandWorld(sideThem, hB);
+    handGap = hA.distanceTo(hB);
+  }
+
+  const fingers = new T.Vector3();
+  function solveOne(avatar, shoulder, len, toPartner, handLen, front, side) {
+    // wrist: half a hand back from the clasp point toward its own body, so the two palms overlap there
+    tgt.copy(clasp);
+    tgt.x -= across.x * toPartner * handLen * 0.3;
+    tgt.z -= across.z * toPartner * handLen * 0.3;
+    // one hand wraps just in front of the other
+    tgt.x += fwd.x * front * HAND_LAYER;
+    tgt.z += fwd.z * front * HAND_LAYER;
+    // elbow points back and a little out, away from the partner
+    pole.copy(shoulder);
+    pole.x += -fwd.x * len * 0.9 - across.x * toPartner * len * 0.3;
+    pole.z += -fwd.z * len * 0.9 - across.z * toPartner * len * 0.3;
+    pole.y -= len * 0.35;
+    // fingers reach across toward the partner, angled down and slightly forward
+    fingers.set(across.x * toPartner * 0.78 + fwd.x * 0.12, -0.6, across.z * toPartner * 0.78 + fwd.z * 0.12).normalize();
+    const twist = HAND_TWIST * (side === 'L' ? -1 : 1);
+    avatar.solveHandHold(tgt, pole, fingers, twist);
   }
 
   return {
@@ -241,7 +308,7 @@ export function createHandHold({ player, net, fx, getPartner, getAvatarApi, isBl
       return leaderSpeed;
     },
     get debug() {
-      return { leader, mySide, gap: +gap.toFixed(2), handGap: +handGap.toFixed(3), raiseMe: +raiseMe.toFixed(2), raiseThem: +raiseThem.toFixed(2) };
+      return { leader, mySide, gap: +gap.toFixed(2), handGap: +handGap.toFixed(3), clasp: clasp.toArray().map((v) => +v.toFixed(2)) };
     }
   };
 }

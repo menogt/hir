@@ -314,14 +314,109 @@ export function createRiggedCharacterAvatar(scene, {
     forcedExpr = { mode, timer: duration };
   }
 
-  let handHoldSide = null; // 'L' | 'R' | null
-  let lastHandHoldSide = 'R';
+  // ---------------------------------------------------------------- hand in hand (two-bone IK)
+  let handHoldSide = null; // 'L' | 'R' | null — which of this character's hands is held
   let handHoldBlend = 0;
-  let handHoldRaise = 0.42;
-  function setHandHold(side, raise = handHoldRaise) {
+  function setHandHold(side) {
     handHoldSide = side === 'L' || side === 'R' ? side : null;
-    if (handHoldSide) lastHandHoldSide = handHoldSide;
-    handHoldRaise = raise;
+  }
+  const ik = {
+    s: new T.Vector3(),
+    e: new T.Vector3(),
+    w: new T.Vector3(),
+    dir: new T.Vector3(),
+    perp: new T.Vector3(),
+    elbow: new T.Vector3(),
+    from: new T.Vector3(),
+    to: new T.Vector3(),
+    q: new T.Quaternion(),
+    qw: new T.Quaternion(),
+    qp: new T.Quaternion(),
+    saved: [new T.Quaternion(), new T.Quaternion(), new T.Quaternion()],
+    touched: null // the three bones overridden last frame (restored before the next animation pass)
+  };
+  /** rotate `bone` (in world space) so the direction `from` becomes `to` */
+  function aimBone(bone, from, to) {
+    ik.q.setFromUnitVectors(from.normalize(), to.normalize());
+    bone.getWorldQuaternion(ik.qw).premultiply(ik.q);
+    bone.parent.getWorldQuaternion(ik.qp).invert();
+    bone.quaternion.copy(ik.qp.multiply(ik.qw));
+    bone.updateMatrixWorld(true);
+  }
+  /** shoulder position + arm length, for planning where two characters' hands meet */
+  function getArmInfo(side, outShoulder) {
+    const ua = side === 'L' ? bones.LeftUpperArm : bones.RightUpperArm;
+    const fa = side === 'L' ? bones.LeftForearm : bones.RightForearm;
+    const hd = side === 'L' ? bones.LeftHand : bones.RightHand;
+    if (!ua || !fa || !hd) return 0;
+    player.updateMatrixWorld(true);
+    outShoulder.setFromMatrixPosition(ua.matrixWorld);
+    ik.e.setFromMatrixPosition(fa.matrixWorld);
+    ik.w.setFromMatrixPosition(hd.matrixWorld);
+    return outShoulder.distanceTo(ik.e) + ik.e.distanceTo(ik.w);
+  }
+  /**
+   * Final pass, run after both characters are positioned for the frame: bend the held arm so the
+   * wrist lands on `target`, the elbow bending toward `pole`, then roll the hand by `twist` around
+   * the forearm so the palm turns to meet the other hand.
+   */
+  function solveHandHold(target, pole, fingerDir = null, twist = 0) {
+    if (!handHoldSide || handHoldBlend < 0.01) return;
+    const L = handHoldSide === 'L';
+    const ua = L ? bones.LeftUpperArm : bones.RightUpperArm;
+    const fa = L ? bones.LeftForearm : bones.RightForearm;
+    const hd = L ? bones.LeftHand : bones.RightHand;
+    if (!ua || !fa || !hd || !ua.parent || !fa.parent || !hd.parent) return;
+    ik.saved[0].copy(ua.quaternion);
+    ik.saved[1].copy(fa.quaternion);
+    ik.saved[2].copy(hd.quaternion);
+    ik.touched = [ua, fa, hd];
+    player.updateMatrixWorld(true);
+    ik.s.setFromMatrixPosition(ua.matrixWorld);
+    ik.e.setFromMatrixPosition(fa.matrixWorld);
+    ik.w.setFromMatrixPosition(hd.matrixWorld);
+    const a = ik.s.distanceTo(ik.e);
+    const b = ik.e.distanceTo(ik.w);
+    ik.dir.subVectors(target, ik.s);
+    const d = T.MathUtils.clamp(ik.dir.length(), Math.abs(a - b) + 1e-3, a + b - 1e-3);
+    ik.dir.normalize();
+    const cosA = T.MathUtils.clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1);
+    const sinA = Math.sqrt(1 - cosA * cosA);
+    ik.perp.subVectors(pole, ik.s);
+    ik.perp.addScaledVector(ik.dir, -ik.perp.dot(ik.dir));
+    if (ik.perp.lengthSq() < 1e-8) ik.perp.set(0, -1, 0);
+    ik.perp.normalize();
+    ik.elbow.copy(ik.s).addScaledVector(ik.dir, a * cosA).addScaledVector(ik.perp, a * sinA);
+    // upper arm: point at the elbow
+    aimBone(ua, ik.from.subVectors(ik.e, ik.s), ik.to.subVectors(ik.elbow, ik.s));
+    // forearm: point at the target
+    ik.e.setFromMatrixPosition(fa.matrixWorld);
+    ik.w.setFromMatrixPosition(hd.matrixWorld);
+    ik.to.copy(ik.s).addScaledVector(ik.dir, d); // reachable point on the target line
+    aimBone(fa, ik.from.subVectors(ik.w, ik.e), ik.to.sub(ik.e));
+    // hand: keep its natural pose relative to the forearm, rolled so the palm faces the other hand
+    hd.updateMatrixWorld(true);
+    ik.w.setFromMatrixPosition(hd.matrixWorld);
+    ik.e.setFromMatrixPosition(fa.matrixWorld);
+    ik.from.subVectors(ik.w, ik.e).normalize(); // the hand continues the forearm in the animated pose
+    if (fingerDir) {
+      // bend the wrist so the fingers reach across and wrap around the other hand
+      aimBone(hd, ik.from, ik.to.copy(fingerDir));
+      ik.from.copy(fingerDir).normalize();
+    }
+    if (twist) {
+      ik.q.setFromAxisAngle(ik.from, twist);
+      hd.getWorldQuaternion(ik.qw).premultiply(ik.q);
+      hd.parent.getWorldQuaternion(ik.qp).invert();
+      hd.quaternion.copy(ik.qp.multiply(ik.qw));
+    }
+    // blend in and out smoothly over the animated pose
+    if (handHoldBlend < 0.999) {
+      ua.quaternion.slerpQuaternions(ik.saved[0], ua.quaternion, handHoldBlend);
+      fa.quaternion.slerpQuaternions(ik.saved[1], fa.quaternion, handHoldBlend);
+      hd.quaternion.slerpQuaternions(ik.saved[2], hd.quaternion, handHoldBlend);
+    }
+    ua.updateMatrixWorld(true);
   }
   function getHandWorld(side, outVec) {
     const bone = side === 'L' ? bones.LeftHand : bones.RightHand;
@@ -352,6 +447,11 @@ export function createRiggedCharacterAvatar(scene, {
 
   function updateAvatar(dt, time, speed, reducedMotion = false) {
     if (!riggedRoot || !bones.Pelvis) return;
+    // undo last frame's hand-hold IK so the animation below starts from its own pose
+    if (ik.touched) {
+      ik.touched.forEach((bone, i) => bone.quaternion.copy(ik.saved[i]));
+      ik.touched = null;
+    }
 
     // Animated Eyes & Facial Expression update (automatic blinking + glance + happy/relaxed blend)
     if (forcedExpr) {
@@ -627,25 +727,8 @@ export function createRiggedCharacterAvatar(scene, {
       }
     }
 
-    // Reaching one arm out to the side (walking hand in hand); blends over whatever the arm was doing
-    handHoldBlend += ((handHoldSide ? 1 : 0) - handHoldBlend) * Math.min(1, dt * 7);
-    if (handHoldBlend > 0.01) {
-      const left = (handHoldSide || lastHandHoldSide) === 'L';
-      const arm = left ? LeftUpperArm : RightUpperArm;
-      if (arm) {
-        // "raise" lifts the arm away from the relaxed hang; the linked arms swing together while walking
-        const z = left ? -armRelaxZ + handHoldRaise : armRelaxZ - handHoldRaise;
-        arm.rotation.z = T.MathUtils.lerp(arm.rotation.z, z, handHoldBlend);
-        arm.rotation.y = T.MathUtils.lerp(arm.rotation.y, 0, handHoldBlend);
-        arm.rotation.x = T.MathUtils.lerp(arm.rotation.x, Math.sin(time * 6.2) * 0.13 * smoothSpeed, handHoldBlend);
-        const fore = left ? LeftForearm : RightForearm;
-        if (fore) {
-          fore.rotation.x = T.MathUtils.lerp(fore.rotation.x, 0, handHoldBlend);
-          fore.rotation.y = T.MathUtils.lerp(fore.rotation.y, 0, handHoldBlend);
-          fore.rotation.z = T.MathUtils.lerp(fore.rotation.z, 0, handHoldBlend);
-        }
-      }
-    }
+    // hand in hand: the arm itself is posed by solveHandHold() once both characters are placed
+    handHoldBlend += ((handHoldSide ? 1 : 0) - handHoldBlend) * Math.min(1, dt * 6);
   }
 
   function applyWardrobe(outfitId = currentWardrobe.outfitId, headbandId = currentWardrobe.headbandId, persist = true) {
@@ -688,6 +771,8 @@ export function createRiggedCharacterAvatar(scene, {
     },
     getRightHandWorldPos,
     setHandHold,
+    solveHandHold,
+    getArmInfo,
     getHandWorld,
     getHeadWorld
   };
