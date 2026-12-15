@@ -41,6 +41,7 @@ import { getTerrainHeight, buildTerrainAndFoliage } from './src/art/terrain.js';
 import { buildSakuraTrees } from './src/art/trees.js';
 import { buildGardenPavilion, placeGardenLanterns } from './src/art/architecture.js';
 import { buildReflectivePond } from './src/art/pond.js';
+import { buildGardenAtmosphere } from './src/art/atmosphere.js';
 import { createSnowfallSystem } from './src/art/snowfall.js';
 import {
   buildMemoryLandmark,
@@ -215,6 +216,7 @@ const pavilion = buildGardenPavilion(scene, lib);
 colliders.push(...pavilion.colliders);
 const lanterns = placeGardenLanterns(scene, lib);
 const pond = buildReflectivePond(scene, lib, sun.position);
+const atmosphere = buildGardenAtmosphere(scene);
 const layoutAudit = validateLayout();
 
 const animatedProps = {};
@@ -703,9 +705,9 @@ function applyQualityPreset(level) {
     sun.castShadow = true;
     usePostFX = true;
     bloomPass.enabled = true;
-    bloomPass.threshold = 0.82;
-    bloomPass.strength = 0.34;
-    bloomPass.radius = 0.55;
+    bloomPass.threshold = 0.78;
+    bloomPass.strength = 0.38;
+    bloomPass.radius = 0.62;
     gradePass.uniforms.uSharpen.value = 0.32;
     pond.setWaterMode('high');
     petals.visible = !reduced;
@@ -713,6 +715,7 @@ function applyQualityPreset(level) {
     guideOrb.visible = true;
     activeLightCount = LIGHT_POOL_SIZE;
   }
+  atmosphere.setQuality(level);
   snowfall.setQuality(level, renderer.getPixelRatio());
   glowPointsMat.uniforms.uPixelRatio.value = renderer.getPixelRatio();
   composer.setSize(innerWidth, innerHeight);
@@ -3082,6 +3085,8 @@ function frame(now) {
   moonHalo.material.opacity = T.MathUtils.lerp(moonHalo.material.opacity, targetMood.moonOp, moodLerp);
   moonHalo.visible = QUALITY_LEVELS[qualityIndex] !== 'low' && moonHalo.material.opacity > 0.02;
   curMoodLightScale = T.MathUtils.lerp(curMoodLightScale, targetMood.lightScale * moodLightBoost, moodLerp);
+  atmosphere.update(t, targetMood.key, curMoodLightScale);
+  pond.setShimmerMood?.(targetMood.key);
 
   // Nearest interactive station + Living Daily Envelope / Visitor / Cozy Seat / Bridge Koi feeding
   nearest = -1;

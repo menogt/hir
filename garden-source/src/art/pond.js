@@ -1,7 +1,17 @@
 import * as T from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createRng } from './materials.js';
-import { WATER_LEVEL, SWAN_LAKE, pondSignedDistance, lakeSignedDistance } from '../../layout.js';
+import {
+  WATER_LEVEL,
+  SWAN_LAKE,
+  pondSignedDistance,
+  lakeSignedDistance,
+  waterSignedDistance,
+  pathCorridorSignedDistance,
+  isOnBridge,
+  isOnSwanPier
+} from '../../layout.js';
 
 /**
  * Centered Reflecting Pond at (0, 0) spanning the north & south lobes under the arched stone bridge.
@@ -93,6 +103,8 @@ export function buildReflectivePond(scene, lib) {
       uSkyHorizon: { value: new T.Color('#8ec3ec') },
       uDeepWater: { value: new T.Color('#1d3a42') },
       uBlossomRefl: { value: new T.Color('#ecc6d4') },
+      uShimmerColor: { value: new T.Color('#fff2cc') },
+      uLightDir: { value: new T.Vector3(0.45, 0.55, -0.70).normalize() },
       uMode: { value: 1.0 } // 0 = LOW sky gradient, 1 = MEDIUM Fresnel ripple
     },
     vertexShader: /* glsl */ `
@@ -109,6 +121,8 @@ export function buildReflectivePond(scene, lib) {
       uniform vec3 uSkyHorizon;
       uniform vec3 uDeepWater;
       uniform vec3 uBlossomRefl;
+      uniform vec3 uShimmerColor;
+      uniform vec3 uLightDir;
       uniform float uMode;
       varying vec3 vWorldPos;
 
@@ -119,7 +133,7 @@ export function buildReflectivePond(scene, lib) {
         float d3 = dot(vWorldPos.xz, vec2(0.28, -0.96));
         float w1 = sin(d1 * 1.15 + uTime * 0.75) * 0.5 + sin(d2 * 1.65 - uTime * 0.55) * 0.5;
         float w2 = cos(d2 * 1.35 + uTime * 0.65) * 0.5 + sin(d3 * 2.1 - uTime * 0.85) * 0.5;
-        vec3 n = normalize(vec3(w1 * 0.028 * uMode, 1.0, w2 * 0.028 * uMode));
+        vec3 n = normalize(vec3(w1 * 0.036 * uMode, 1.0, w2 * 0.036 * uMode));
 
         float ndotv = clamp(dot(n, viewDir), 0.0, 1.0);
         float fresnel = mix(0.28, 0.92, pow(1.0 - ndotv, 2.4));
@@ -133,6 +147,9 @@ export function buildReflectivePond(scene, lib) {
 
         vec3 col = mix(uDeepWater, skyRefl, fresnel);
         col += vec3(0.032, 0.038, 0.045) * smoothstep(0.55, 1.0, (w1 * 0.5 + 0.5) * (w2 * 0.5 + 0.5)) * uMode;
+        vec3 reflDir = reflect(-normalize(uLightDir), n);
+        float spec = pow(max(dot(reflDir, viewDir), 0.0), 48.0);
+        col += uShimmerColor * spec * 0.55 * uMode;
         gl_FragColor = vec4(col, 1.0);
       }
     `
@@ -291,6 +308,74 @@ export function buildReflectivePond(scene, lib) {
   koiInst.layers.set(1);
   pondGroup.add(koiInst);
 
+  // 5. Stylized Shoreline Cattail Reeds & Water-Iris Tufts (1 InstancedMesh along quiet pond/lake banks)
+  const reedParts = [];
+  for (let b = 0; b < 5; b++) {
+    const a = (b / 5) * Math.PI * 2 + 0.2;
+    const h = 0.62 + (b % 3) * 0.16;
+    const stalk = new T.CylinderGeometry(0.012, 0.024, h, 5, 1);
+    stalk.translate(Math.cos(a) * 0.08, h * 0.5, Math.sin(a) * 0.08);
+    stalk.rotateZ((b % 2 === 0 ? 1 : -1) * 0.08);
+    const sNI = stalk.toNonIndexed();
+    stalk.dispose();
+    const sp = sNI.attributes.position;
+    const sc = new Float32Array(sp.count * 3);
+    for (let k = 0; k < sp.count; k++) {
+      const f = T.MathUtils.clamp(sp.getY(k) / h, 0, 1);
+      sc[k * 3] = 0.18 + f * 0.16;
+      sc[k * 3 + 1] = 0.42 + f * 0.24;
+      sc[k * 3 + 2] = 0.18 + f * 0.10;
+    }
+    sNI.setAttribute('color', new T.BufferAttribute(sc, 3));
+    reedParts.push(sNI);
+    if (b < 2) {
+      const head = new T.CylinderGeometry(0.032, 0.032, 0.14, 6, 1);
+      head.translate(Math.cos(a) * 0.08, h - 0.12, Math.sin(a) * 0.08);
+      const hNI = head.toNonIndexed();
+      head.dispose();
+      const hp = hNI.attributes.position;
+      const hc = new Float32Array(hp.count * 3);
+      for (let k = 0; k < hp.count; k++) {
+        hc[k * 3] = 0.42;
+        hc[k * 3 + 1] = 0.26;
+        hc[k * 3 + 2] = 0.16;
+      }
+      hNI.setAttribute('color', new T.BufferAttribute(hc, 3));
+      reedParts.push(hNI);
+    }
+  }
+  const reedGeo = mergeGeometries(reedParts, false);
+  reedParts.forEach((p) => p.dispose());
+  reedGeo.computeVertexNormals();
+  const reedMat = new T.MeshLambertMaterial({ vertexColors: true });
+
+  const reedSpots = [];
+  for (let i = 0; i < 420 && reedSpots.length < 68; i++) {
+    const inLake = i % 3 !== 0;
+    const rx = inLake ? SWAN_LAKE.cx + (rng() - 0.5) * 32.0 : (rng() - 0.5) * 12.0;
+    const rz = inLake ? SWAN_LAKE.cz + (rng() - 0.5) * 35.0 : -12.0 + rng() * 23.0;
+    const dw = waterSignedDistance(rx, rz);
+    if (dw < -0.18 || dw > 0.32) continue;
+    if (pathCorridorSignedDistance(rx, rz) < 0.7) continue;
+    if (isOnBridge(rx, rz, 1.4, 1.4) || isOnSwanPier(rx, rz, 1.8, 1.6)) continue;
+    reedSpots.push([rx, rz, 0.78 + rng() * 0.48, rng() * Math.PI * 2]);
+  }
+  const reedInst = new T.InstancedMesh(reedGeo, reedMat, Math.max(1, reedSpots.length));
+  reedSpots.forEach(([rx, rz, sc, rot], i) => {
+    dummy.position.set(rx, WATER_LEVEL - 0.05, rz);
+    dummy.rotation.set(0, rot, 0);
+    dummy.scale.setScalar(sc);
+    dummy.updateMatrix();
+    reedInst.setMatrixAt(i, dummy.matrix);
+  });
+  reedInst.count = reedSpots.length;
+  reedInst.layers.set(1);
+  pondGroup.add(reedInst);
+
+  const cShimDay = new T.Color('#fff4d4');
+  const cShimGold = new T.Color('#ffd088');
+  const cShimTwil = new T.Color('#d2e4ff');
+
   let feedTimer = 0;
   const feedTarget = new T.Vector2(0, 2.2);
   let nextRippleIdx = 0;
@@ -312,6 +397,11 @@ export function buildReflectivePond(scene, lib) {
       floatPetals.visible = !isLow;
       rippleInst.visible = !isLow;
       koiInst.visible = !isLow;
+      reedInst.visible = !isLow;
+    },
+    setShimmerMood(moodKey) {
+      const target = moodKey === 'twilight' ? cShimTwil : moodKey === 'golden' ? cShimGold : cShimDay;
+      fallbackMat.uniforms.uShimmerColor.value.lerp(target, 0.08);
     },
     setReflectiveEnabled(enabled) {
       this.setWaterMode(enabled ? 'high' : 'medium');
