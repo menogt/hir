@@ -108,7 +108,7 @@ const scene = new T.Scene();
 scene.background = new T.Color('#68a4dc');
 scene.fog = new T.FogExp2('#88b8e2', 0.0019);
 
-const camera = new T.PerspectiveCamera(mobile ? 58 : 48, innerWidth / innerHeight, 0.1, 220);
+const camera = new T.PerspectiveCamera(mobile ? 58 : 48, innerWidth / innerHeight, 0.1, 280);
 camera.layers.enable(1);
 
 const lib = createMaterialLibrary(renderer);
@@ -116,7 +116,7 @@ const { textures } = lib;
 
 // Rich hand-painted Albion stylized sky dome & procedural PMREM environment reflections
 const skyMat = new T.MeshBasicMaterial({ map: textures.skyTex, side: T.BackSide, fog: false });
-const skyDome = new T.Mesh(new T.SphereGeometry(125, 36, 20), skyMat);
+const skyDome = new T.Mesh(new T.SphereGeometry(168, 36, 20), skyMat);
 skyDome.rotation.y = Math.PI * 0.5;
 scene.add(skyDome);
 
@@ -179,20 +179,20 @@ starField.visible = false;
 starField.layers.set(1);
 scene.add(starField);
 
-// Crisp, clear Albion-style warm-sun / cool-azure daylight lighting (zero blinding haze!)
-const hemi = new T.HemisphereLight('#8ac2ff', '#4f7a3c', 0.9);
+// Crisp Genshin-style warm-sun / rich cool-azure shadow contrast
+const hemi = new T.HemisphereLight('#78bcff', '#2f5838', 0.64);
 scene.add(hemi);
 
-const sun = new T.DirectionalLight('#ffd9a8', 2.45);
+const sun = new T.DirectionalLight('#ffdfa8', 2.95);
 sun.position.set(24, 34, 18);
 sun.castShadow = true;
-sun.shadow.mapSize.set(1536, 1536);
+sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 4, far: 108 });
-sun.shadow.bias = -0.0004;
-sun.shadow.normalBias = 0.024;
+sun.shadow.bias = -0.00035;
+sun.shadow.normalBias = 0.022;
 scene.add(sun);
 
-const coolFill = new T.DirectionalLight('#7f8cff', 0.42);
+const coolFill = new T.DirectionalLight('#6b88ff', 0.36);
 coolFill.position.set(-24, 18, -22);
 scene.add(coolFill);
 
@@ -216,7 +216,7 @@ const pavilion = buildGardenPavilion(scene, lib);
 colliders.push(...pavilion.colliders);
 const lanterns = placeGardenLanterns(scene, lib);
 const pond = buildReflectivePond(scene, lib, sun.position);
-const atmosphere = buildGardenAtmosphere(scene);
+const atmosphere = buildGardenAtmosphere(scene, lib);
 const layoutAudit = validateLayout();
 
 const animatedProps = {};
@@ -746,11 +746,11 @@ const MOOD_PRESETS = [
     fog: new T.Color('#88b8e2'),
     fogDensity: 0.0019,
     skyTint: new T.Color('#ffffff'),
-    sunColor: new T.Color('#ffd9a8'),
-    sunInt: 2.45,
-    hemiSky: new T.Color('#8ac2ff'),
-    hemiGround: new T.Color('#4f7a3c'),
-    hemiInt: 0.9,
+    sunColor: new T.Color('#ffdfa8'),
+    sunInt: 2.95,
+    hemiSky: new T.Color('#78bcff'),
+    hemiGround: new T.Color('#2f5838'),
+    hemiInt: 0.64,
     lightScale: 0.96,
     starOp: 0.0,
     moonOp: 0.0
@@ -762,11 +762,11 @@ const MOOD_PRESETS = [
     fog: new T.Color('#d4a994'),
     fogDensity: 0.0024,
     skyTint: new T.Color('#ffdec2'),
-    sunColor: new T.Color('#ffc886'),
-    sunInt: 2.20,
-    hemiSky: new T.Color('#f2c4a6'),
-    hemiGround: new T.Color('#5c5a30'),
-    hemiInt: 0.86,
+    sunColor: new T.Color('#ffbe70'),
+    sunInt: 2.65,
+    hemiSky: new T.Color('#eba886'),
+    hemiGround: new T.Color('#424426'),
+    hemiInt: 0.62,
     lightScale: 1.08,
     starOp: 0.0,
     moonOp: 0.08
@@ -779,10 +779,10 @@ const MOOD_PRESETS = [
     fogDensity: 0.0042,
     skyTint: new T.Color('#7a88b2'),
     sunColor: new T.Color('#f2bf8c'),
-    sunInt: 1.25,
-    hemiSky: new T.Color('#7f86d0'),
-    hemiGround: new T.Color('#2c2f52'),
-    hemiInt: 0.72,
+    sunInt: 1.45,
+    hemiSky: new T.Color('#7480d4'),
+    hemiGround: new T.Color('#222648'),
+    hemiInt: 0.56,
     lightScale: 1.55,
     starOp: 0.72,
     moonOp: 0.65

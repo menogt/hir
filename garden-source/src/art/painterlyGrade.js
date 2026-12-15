@@ -14,15 +14,15 @@ const PainterlyGradeShader = {
   uniforms: {
     tDiffuse: { value: null },
     uResolution: { value: new T.Vector2(1, 1) },
-    uVibrance: { value: 0.42 },
-    uSaturation: { value: 1.08 },
-    uContrast: { value: 0.16 },
-    uShadowTint: { value: new T.Color(0.52, 0.44, 0.80) },
-    uHighlightTint: { value: new T.Color(1.0, 0.82, 0.55) },
-    uSplitStrength: { value: 0.11 },
-    uSharpen: { value: 0.32 },
-    uVignette: { value: 0.32 },
-    uLift: { value: 0.012 }
+    uVibrance: { value: 0.46 },
+    uSaturation: { value: 1.10 },
+    uContrast: { value: 0.22 },
+    uShadowTint: { value: new T.Color(0.44, 0.50, 0.86) },
+    uHighlightTint: { value: new T.Color(1.0, 0.90, 0.72) },
+    uSplitStrength: { value: 0.13 },
+    uSharpen: { value: 0.36 },
+    uVignette: { value: 0.22 },
+    uLift: { value: 0.008 }
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;

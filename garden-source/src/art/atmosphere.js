@@ -16,61 +16,31 @@ import {
 } from '../../layout.js';
 
 function createStylizedGrassTuftGeometry() {
+  // 3 crossed gently arched alpha-card planes per tuft (= ~60 painted delicate anime grass blades per tuft!)
   const parts = [];
-  // Ground-matched Genshin meadow palette: seamless moss-green base -> sunlit golden-lime tip
-  const baseCol = new T.Color('#5a963d');
-  const midCol = new T.Color('#80be48');
-  const tipCol = new T.Color('#c8f26a');
-  const tmp = new T.Color();
-  const upNorm = new T.Vector3();
-
-  // 5 delicate curved tapered blades per clump with upward-biased normals
-  for (let b = 0; b < 5; b++) {
-    const ang = (b / 5) * Math.PI * 2 + 0.28 + (b % 2) * 0.22;
-    const w = 0.062;
-    const h = 0.19 + (b % 3) * 0.048;
-    const lean = 0.10 + (b % 2) * 0.045;
-    const rOff = 0.035 + (b % 2) * 0.025;
-    const cosA = Math.cos(ang);
-    const sinA = Math.sin(ang);
-    const ox = cosA * rOff;
-    const oz = sinA * rOff;
-    const perpX = -sinA;
-    const perpZ = cosA;
-
-    const g = new T.BufferGeometry();
-    const verts = new Float32Array([
-      // bottom-left, bottom-right, mid-left, mid-right, tip
-      ox + perpX * -w, 0, oz + perpZ * -w,
-      ox + perpX * w, 0, oz + perpZ * w,
-      ox + perpX * -w * 0.58 + cosA * lean * 0.42, h * 0.54, oz + perpZ * -w * 0.58 + sinA * lean * 0.42,
-      ox + perpX * w * 0.58 + cosA * lean * 0.42, h * 0.54, oz + perpZ * w * 0.58 + sinA * lean * 0.42,
-      ox + cosA * lean, h, oz + sinA * lean
-    ]);
-    const idx = [0, 1, 2, 1, 3, 2, 2, 3, 4];
-    g.setAttribute('position', new T.BufferAttribute(verts, 3));
-    g.setIndex(idx);
-    const nonIdx = g.toNonIndexed();
-    g.dispose();
-
-    const pAttr = nonIdx.attributes.position;
-    const cols = new Float32Array(pAttr.count * 3);
-    const norms = new Float32Array(pAttr.count * 3);
-    for (let i = 0; i < pAttr.count; i++) {
-      const f = T.MathUtils.clamp(pAttr.getY(i) / h, 0, 1);
-      if (f < 0.5) tmp.lerpColors(baseCol, midCol, f * 2);
-      else tmp.lerpColors(midCol, tipCol, (f - 0.5) * 2);
-      cols[i * 3] = tmp.r;
-      cols[i * 3 + 1] = tmp.g;
-      cols[i * 3 + 2] = tmp.b;
-
-      // Upward-biased soft normal (Genshin grass technique so blades blend seamlessly into meadow terrain)
-      upNorm.set(cosA * 0.16, 0.96, sinA * 0.16).normalize();
-      norms[i * 3] = upNorm.x;
-      norms[i * 3 + 1] = upNorm.y;
-      norms[i * 3 + 2] = upNorm.z;
+  const w = 0.62;
+  const h = 0.36;
+  for (let b = 0; b < 3; b++) {
+    const ang = (b / 3) * Math.PI + 0.25;
+    const p = new T.PlaneGeometry(w, h, 2, 2);
+    const pos = p.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const py = pos.getY(i) + h * 0.5; // shift base to y = 0
+      const frac = T.MathUtils.clamp(py / h, 0, 1);
+      // Gentle natural outward arch toward blade tips
+      pos.setY(i, py);
+      pos.setZ(i, pos.getZ(i) + frac * frac * 0.08);
     }
-    nonIdx.setAttribute('color', new T.BufferAttribute(cols, 3));
+    p.rotateY(ang);
+    const nonIdx = p.toNonIndexed();
+    p.dispose();
+    const count = nonIdx.attributes.position.count;
+    const norms = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      norms[i * 3] = 0;
+      norms[i * 3 + 1] = 1;
+      norms[i * 3 + 2] = 0;
+    }
     nonIdx.setAttribute('normal', new T.BufferAttribute(norms, 3));
     parts.push(nonIdx);
   }
@@ -211,19 +181,19 @@ function isGrassAllowed(x, z) {
   return true;
 }
 
-export function buildGardenAtmosphere(scene) {
+export function buildGardenAtmosphere(scene, lib) {
   const rng = createRng(912);
   const dummy = new T.Object3D();
 
-  // 1. Lush Genshin-style Wind-Swaying 3D Meadow Grass (1 InstancedMesh, organic meadow drifts)
+  // 1. Lush Genshin-style Wind-Swaying Alpha-Cutout Meadow Grass (1 InstancedMesh, organic meadow drifts)
   const grassSpots = [];
-  const maxGrassTarget = 4200;
+  const maxGrassTarget = 3600;
   // Seed ~150 organic meadow drift centers so grass forms lush carpets instead of sparse dots
   const driftCenters = [];
   for (let d = 0; d < 240 && driftCenters.length < 150; d++) {
     const cx = -24.5 + rng() * 76.0;
     const cz = -22.5 + rng() * 42.0;
-    if (isGrassAllowed(cx, cz)) driftCenters.push([cx, cz, 1.4 + rng() * 2.6]);
+    if (isGrassAllowed(cx, cz)) driftCenters.push([cx, cz, 1.5 + rng() * 2.6]);
   }
   // 70% clustered meadow drifts, 30% broad field fill
   const clusterQuota = Math.floor(maxGrassTarget * 0.70);
@@ -235,22 +205,23 @@ export function buildGardenAtmosphere(scene) {
     const z = c[1] + Math.sin(a) * r;
     if (!isGrassAllowed(x, z)) continue;
     const y = getGroundHeight(x, z);
-    grassSpots.push([x, y - 0.025, z, 0.85 + rng() * 0.65, rng() * Math.PI * 2, 0.90 + rng() * 0.20]);
+    grassSpots.push([x, y - 0.03, z, 0.80 + rng() * 0.58, rng() * Math.PI * 2, 0.90 + rng() * 0.20]);
   }
   for (let attempt = 0; attempt < 8000 && grassSpots.length < maxGrassTarget; attempt++) {
     const x = -25.5 + rng() * 79.0;
     const z = -23.5 + rng() * 44.0;
     if (!isGrassAllowed(x, z)) continue;
     const y = getGroundHeight(x, z);
-    grassSpots.push([x, y - 0.025, z, 0.78 + rng() * 0.62, rng() * Math.PI * 2, 0.90 + rng() * 0.20]);
+    grassSpots.push([x, y - 0.03, z, 0.75 + rng() * 0.55, rng() * Math.PI * 2, 0.90 + rng() * 0.20]);
   }
 
   const grassGeo = createStylizedGrassTuftGeometry();
   const grassMat = new T.MeshLambertMaterial({
-    vertexColors: true,
+    map: lib?.textures?.grassTuftCardTex || null,
+    alphaTest: 0.42,
     side: T.DoubleSide
   });
-  attachWindSway(grassMat, 'genshin-grass-sway-v2', 0.16, true);
+  attachWindSway(grassMat, 'genshin-grass-card-v3', 0.16, true);
   const grassInst = new T.InstancedMesh(grassGeo, grassMat, Math.max(1, grassSpots.length));
   grassInst.castShadow = false;
   grassInst.receiveShadow = true;

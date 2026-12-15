@@ -470,60 +470,71 @@ function buildCherryBarkMaps(aniso) {
 }
 
 /**
- * 7. Hand-Painted Albion Stylized Meadow Grass (clean low-noise painterly strokes & dappled spring sage)
+ * 7. Hand-Painted 1024×1024 Genshin-Style Meadow Ground (rich painterly brushwork, moss & sunlight dapple)
  */
 function buildMossyGrassMaps(aniso) {
   const rng = makeRng(707);
-  const [cCol, ctxC] = makeCanvas(512);
-  const [cBmp, ctxB] = makeCanvas(512);
-  const [cRgh, ctxR] = makeCanvas(512);
+  const S = 1024;
+  const [cCol, ctxC] = makeCanvas(S);
+  const [cBmp, ctxB] = makeCanvas(S);
+  const [cRgh, ctxR] = makeCanvas(S);
 
-  ctxC.fillStyle = '#9cc078';
-  ctxC.fillRect(0, 0, 512, 512);
+  ctxC.fillStyle = '#86b864';
+  ctxC.fillRect(0, 0, S, S);
   ctxB.fillStyle = '#808080';
-  ctxB.fillRect(0, 0, 512, 512);
+  ctxB.fillRect(0, 0, S, S);
   ctxR.fillStyle = '#e6e6e6';
-  ctxR.fillRect(0, 0, 512, 512);
+  ctxR.fillRect(0, 0, S, S);
 
-  // Broad painterly meadow patches (warm yellow-sage sun patches vs cool teal-green shade)
-  for (let i = 0; i < 140; i++) {
-    const x = rng() * 512;
-    const y = rng() * 512;
-    const rx = 24 + rng() * 54;
-    const ry = 18 + rng() * 38;
+  // Broad painterly meadow patches (warm sunlit chartreuse vs cool emerald-teal shade)
+  for (let i = 0; i < 240; i++) {
+    const x = rng() * S;
+    const y = rng() * S;
+    const rx = 42 + rng() * 98;
+    const ry = 28 + rng() * 68;
     const pick = rng();
     ctxC.fillStyle =
       pick < 0.34
-        ? 'rgba(62, 120, 92, 0.26)'   // cool forest-teal shade
-        : pick < 0.70
-          ? 'rgba(196, 214, 104, 0.28)' // warm sunlit spring sage
-          : 'rgba(110, 144, 96, 0.22)';
-    ctxC.beginPath();
-    ctxC.ellipse(x, y, rx, ry, rng() * Math.PI, 0, Math.PI * 2);
-    ctxC.fill();
+        ? 'rgba(48, 114, 82, 0.28)'    // cool forest-emerald shade
+        : pick < 0.72
+          ? 'rgba(188, 222, 96, 0.30)' // warm sunlit golden-lime meadow
+          : 'rgba(98, 152, 82, 0.24)';
+    for (const ox of [-S, 0, S]) {
+      for (const oy of [-S, 0, S]) {
+        if (x + ox + rx < 0 || x + ox - rx > S || y + oy + ry < 0 || y + oy - ry > S) continue;
+        ctxC.beginPath();
+        ctxC.ellipse(x + ox, y + oy, rx, ry, rng() * Math.PI, 0, Math.PI * 2);
+        ctxC.fill();
+      }
+    }
   }
 
-  // Stylized painterly grass blade clusters (bold clean strokes, not noisy pixels)
-  for (let i = 0; i < 520; i++) {
-    const x = rng() * 512;
-    const y = rng() * 512;
-    const blades = 3;
-    const light = rng() > 0.45;
-    ctxC.strokeStyle = light ? 'rgba(168, 194, 130, 0.42)' : 'rgba(66, 96, 68, 0.38)';
-    ctxC.lineWidth = 2.6;
+  // Crisp painterly grass stroke tufts & clover accents
+  for (let i = 0; i < 1400; i++) {
+    const x = rng() * S;
+    const y = rng() * S;
+    const blades = 3 + (i % 2);
+    const pick = rng();
+    ctxC.strokeStyle =
+      pick > 0.55
+        ? 'rgba(186, 224, 112, 0.48)'
+        : pick > 0.22
+          ? 'rgba(72, 128, 68, 0.42)'
+          : 'rgba(46, 94, 62, 0.38)';
+    ctxC.lineWidth = 3.2;
     ctxC.lineCap = 'round';
     for (let b = 0; b < blades; b++) {
-      const ox = (b - 1) * 4;
-      const h = 8 + rng() * 10;
-      const lean = (b - 1) * 4 + (rng() - 0.5) * 3;
+      const ox = (b - 1) * 5.5;
+      const h = 11 + rng() * 14;
+      const lean = (b - 1) * 5 + (rng() - 0.5) * 4;
       ctxC.beginPath();
       ctxC.moveTo(x + ox, y);
       ctxC.quadraticCurveTo(x + ox + lean * 0.5, y - h * 0.6, x + ox + lean, y - h);
       ctxC.stroke();
     }
-    const bv = light ? 172 : 96;
+    const bv = pick > 0.5 ? 176 : 92;
     ctxB.fillStyle = `rgba(${bv},${bv},${bv},0.35)`;
-    ctxB.fillRect(x - 4, y - 6, 8, 6);
+    ctxB.fillRect(x - 5, y - 8, 10, 8);
   }
 
   return {
@@ -858,6 +869,154 @@ function buildLilyPadTexture(aniso) {
   return toTex(c, { srgb: true, clamp: true, aniso });
 }
 
+/**
+ * 12. Bleed-Safe Hand-Painted Genshin Leaf-Cluster Alpha Card for Shrubs & Bushes (512×512)
+ * Crisp overlapping anime leaves: deep emerald underside -> lush leaf green -> golden-lime sunlit tips + tiny blossoms!
+ */
+function buildShrubLeafAlphaCard(aniso) {
+  const rng = makeRng(1212);
+  const [rgbCanvas, rgbCtx] = makeCanvas(512);
+  const [maskCanvas, maskCtx] = makeCanvas(512);
+
+  rgbCtx.fillStyle = '#3d8842';
+  rgbCtx.fillRect(0, 0, 512, 512);
+  maskCtx.clearRect(0, 0, 512, 512);
+
+  function drawLeaf(cx, cy, len, wid, rot, baseCol, tipCol) {
+    for (const [ctx, isMask] of [[rgbCtx, false], [maskCtx, true]]) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(rot);
+      if (isMask) {
+        ctx.fillStyle = '#ffffff';
+      } else {
+        const g = ctx.createLinearGradient(0, 0, len, 0);
+        g.addColorStop(0, baseCol);
+        g.addColorStop(1, tipCol);
+        ctx.fillStyle = g;
+      }
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(len * 0.45, -wid, len, 0);
+      ctx.quadraticCurveTo(len * 0.45, wid, 0, 0);
+      ctx.closePath();
+      ctx.fill();
+      if (!isMask) {
+        ctx.strokeStyle = 'rgba(225, 252, 165, 0.25)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(len * 0.1, 0);
+        ctx.lineTo(len * 0.82, 0);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  // Layer 1: deep shaded emerald-teal inner leaves
+  for (let i = 0; i < 62; i++) {
+    const a = rng() * Math.PI * 2;
+    const rad = Math.pow(rng(), 0.62) * 165;
+    drawLeaf(256 + Math.cos(a) * rad, 276 + Math.sin(a) * rad * 0.85, 58 + rng() * 34, 24 + rng() * 14, a + (rng() - 0.5) * 0.8, '#1a4c36', '#2d7244');
+  }
+  // Layer 2: rich mid-green foliage body
+  for (let i = 0; i < 72; i++) {
+    const a = rng() * Math.PI * 2;
+    const rad = Math.pow(rng(), 0.72) * 162;
+    drawLeaf(256 + Math.cos(a) * rad, 250 + Math.sin(a) * rad * 0.86, 52 + rng() * 30, 21 + rng() * 12, a + (rng() - 0.5) * 0.9, '#2e7a3e', '#65b44a');
+  }
+  // Layer 3: bright sunlit golden-lime crown leaves
+  for (let i = 0; i < 48; i++) {
+    const a = rng() * Math.PI * 2;
+    const rad = Math.pow(rng(), 0.76) * 138;
+    drawLeaf(256 + Math.cos(a) * rad, 214 + Math.sin(a) * rad * 0.78, 44 + rng() * 24, 18 + rng() * 10, a + (rng() - 0.5) * 0.9, '#6db84b', '#bce866');
+  }
+  // Tiny painterly bush blossoms tucked into the sunlit crown
+  const dotCols = ['#ffd2e4', '#fff5d6', '#ffe4f0'];
+  for (let i = 0; i < 10; i++) {
+    const a = rng() * Math.PI * 2;
+    const rad = rng() * 130;
+    const bx = 256 + Math.cos(a) * rad;
+    const by = 220 + Math.sin(a) * rad * 0.75;
+    rgbCtx.fillStyle = dotCols[i % dotCols.length];
+    maskCtx.fillStyle = '#ffffff';
+    for (const ctx of [rgbCtx, maskCtx]) {
+      ctx.beginPath();
+      ctx.arc(bx, by, 7 + rng() * 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  const [outCanvas, outCtx] = makeCanvas(512);
+  const rgbData = rgbCtx.getImageData(0, 0, 512, 512);
+  const maskData = maskCtx.getImageData(0, 0, 512, 512);
+  const outImg = outCtx.createImageData(512, 512);
+  for (let i = 0; i < rgbData.data.length; i += 4) {
+    outImg.data[i] = rgbData.data[i];
+    outImg.data[i + 1] = rgbData.data[i + 1];
+    outImg.data[i + 2] = rgbData.data[i + 2];
+    outImg.data[i + 3] = maskData.data[i + 3];
+  }
+  outCtx.putImageData(outImg, 0, 0);
+  return toTex(outCanvas, { srgb: true, clamp: true, aniso });
+}
+
+/**
+ * 13. Bleed-Safe Hand-Painted Genshin Grass & Fern Tuft Alpha Card (512×512)
+ * Delicate overlapping arching grass blades & wildflower stems (replaces blocky triangle blades!)
+ */
+function buildGrassTuftAlphaCard(aniso) {
+  const rng = makeRng(1313);
+  const [rgbCanvas, rgbCtx] = makeCanvas(512);
+  const [maskCanvas, maskCtx] = makeCanvas(512);
+
+  rgbCtx.fillStyle = '#74b246';
+  rgbCtx.fillRect(0, 0, 512, 512);
+  maskCtx.clearRect(0, 0, 512, 512);
+
+  const bladeCount = 22;
+  for (let i = 0; i < bladeCount; i++) {
+    const u = i / (bladeCount - 1);
+    const bx = 88 + u * 336 + (rng() - 0.5) * 28;
+    const by = 512;
+    const h = 210 + Math.sin(u * Math.PI) * 190 + rng() * 75;
+    const lean = (u - 0.5) * 165 + (rng() - 0.5) * 58;
+    const baseW = 14 + rng() * 10;
+
+    for (const [ctx, isMask] of [[rgbCtx, false], [maskCtx, true]]) {
+      if (isMask) {
+        ctx.fillStyle = '#ffffff';
+      } else {
+        const g = ctx.createLinearGradient(bx, by, bx + lean, by - h);
+        g.addColorStop(0.0, '#4f8e3a');  // terrain-matched moss base
+        g.addColorStop(0.42, '#72b644'); // lush emerald mid-blade
+        g.addColorStop(0.82, '#a8e058'); // sunlit chartreuse upper blade
+        g.addColorStop(1.0, '#d8f87c');  // crisp golden-lime tip
+        ctx.fillStyle = g;
+      }
+      ctx.beginPath();
+      ctx.moveTo(bx - baseW * 0.5, by);
+      ctx.quadraticCurveTo(bx + lean * 0.36 - baseW * 0.25, by - h * 0.58, bx + lean, by - h);
+      ctx.quadraticCurveTo(bx + lean * 0.36 + baseW * 0.32, by - h * 0.54, bx + baseW * 0.5, by);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  const [outCanvas, outCtx] = makeCanvas(512);
+  const rgbData = rgbCtx.getImageData(0, 0, 512, 512);
+  const maskData = maskCtx.getImageData(0, 0, 512, 512);
+  const outImg = outCtx.createImageData(512, 512);
+  for (let i = 0; i < rgbData.data.length; i += 4) {
+    outImg.data[i] = rgbData.data[i];
+    outImg.data[i + 1] = rgbData.data[i + 1];
+    outImg.data[i + 2] = rgbData.data[i + 2];
+    outImg.data[i + 3] = maskData.data[i + 3];
+  }
+  outCtx.putImageData(outImg, 0, 0);
+  return toTex(outCanvas, { srgb: true, clamp: true, aniso });
+}
+
 export function createProceduralPBRTextures(aniso = 4) {
   const granite = buildGraniteMaps(aniso);
   const gravel = buildGravelMaps(aniso);
@@ -868,6 +1027,8 @@ export function createProceduralPBRTextures(aniso = 4) {
   const grass = buildMossyGrassMaps(aniso);
   const sakuraCardTex = buildSakuraAlphaCard(aniso);
   const evergreenCardTex = buildEvergreenAlphaCard(aniso);
+  const shrubLeafCardTex = buildShrubLeafAlphaCard(aniso);
+  const grassTuftCardTex = buildGrassTuftAlphaCard(aniso);
   const skyTex = buildSpringSkyTexture(aniso);
   const lilyPadTex = buildLilyPadTexture(aniso);
 
@@ -881,6 +1042,8 @@ export function createProceduralPBRTextures(aniso = 4) {
     ...grass,
     sakuraCardTex,
     evergreenCardTex,
+    shrubLeafCardTex,
+    grassTuftCardTex,
     skyTex,
     lilyPadTex
   };

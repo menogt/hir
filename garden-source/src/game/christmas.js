@@ -56,7 +56,7 @@ export function createChristmas({ scene, camera, lib, fx, net, player, getPartne
 
   // ---------------------------------------------------------------- tree (static)
   const stat = new T.Group();
-  const needleMat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, flatShading: true });
+  const needleMat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.90 });
   const snowMat = new T.MeshStandardMaterial({ color: '#eef3f8', roughness: 1 });
   const tiers = [
     { y: 0.75, h: 1.75, r: 2.3 },
@@ -65,34 +65,32 @@ export function createChristmas({ scene, camera, lib, fx, net, player, getPartne
     { y: 3.8, h: 1.3, r: 1.1 },
     { y: 4.65, h: 1.2, r: 0.72 }
   ];
-  const deep = new T.Color('#173f2a');
-  const tipC = new T.Color('#2f6b43');
+  const deep = new T.Color('#143b27');
+  const tipC = new T.Color('#2d6b41');
   const snowC = new T.Color('#e9f0f5');
   const jitter = (a, b) => Math.sin(a * 12.9898 + b * 78.233) * 0.5 + 0.5;
   const tmpC = new T.Color();
+  // Shaded inner pine core (slightly recessed so outer painted pine bough cards create lush natural silhouette)
   tiers.forEach((tier, ti) => {
     const segs = 18;
-    const g = new T.ConeGeometry(tier.r, tier.h, segs, 5, true);
+    const g = new T.ConeGeometry(tier.r * 0.84, tier.h, segs, 5, true);
     const pos = g.attributes.position;
     const cols = new Float32Array(pos.count * 3);
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
       const y = pos.getY(i);
       const z = pos.getZ(i);
-      const v = (y + tier.h / 2) / tier.h; // 0 base → 1 tip
+      const v = (y + tier.h / 2) / tier.h;
       const ang = Math.atan2(z, x);
-      // saw-tooth branch tips around the skirt + droop
-      const clump = 0.9 + 0.2 * jitter(ang * 3 + ti, v * 7);
-      const k = (1 - v) * (1 + 0.16 * Math.cos(ang * segs * 0.5)) * (v > 0.01 ? clump : 1);
+      const clump = 0.9 + 0.18 * jitter(ang * 3 + ti, v * 7);
+      const k = (1 - v) * (1 + 0.14 * Math.cos(ang * segs * 0.5)) * (v > 0.01 ? clump : 1);
       if (v < 0.99) {
         const rr = Math.hypot(x, z) || 1;
-        pos.setX(i, (x / rr) * tier.r * k);
-        pos.setZ(i, (z / rr) * tier.r * k);
-        if (v < 0.01) pos.setY(i, y - 0.12 * (1 + Math.cos(ang * segs * 0.5)) * 0.5);
+        pos.setX(i, (x / rr) * tier.r * 0.84 * k);
+        pos.setZ(i, (z / rr) * tier.r * 0.84 * k);
       }
-      tmpC.copy(deep).lerp(tipC, 0.25 + 0.55 * v * jitter(ang + ti, v));
-      // snow dusting only on the drooping branch tips
-      if (v < 0.01) tmpC.lerp(snowC, 0.55 + 0.25 * Math.max(0, Math.cos(ang * segs * 0.5)));
+      tmpC.copy(deep).lerp(tipC, 0.22 + 0.50 * v * jitter(ang + ti, v));
+      if (v < 0.03) tmpC.lerp(snowC, 0.35);
       cols[i * 3] = tmpC.r;
       cols[i * 3 + 1] = tmpC.g;
       cols[i * 3 + 2] = tmpC.b;
@@ -106,6 +104,43 @@ export function createChristmas({ scene, camera, lib, fx, net, player, getPartne
     m.receiveShadow = true;
     stat.add(m);
   });
+
+  // Layered painted pine bough alpha cards clothing all 5 tiers (replaces primitive stacked-cone look!)
+  if (materials.evergreenMat) {
+    const boughGeo = new T.PlaneGeometry(1.15, 1.05);
+    const boughMatrices = [];
+    const boughColors = [];
+    const bDummy = new T.Object3D();
+    tiers.forEach((tier, ti) => {
+      const rings = 3;
+      for (let rIdx = 0; rIdx < rings; rIdx++) {
+        const frac = rIdx / rings;
+        const rad = tier.r * (0.94 - frac * 0.44);
+        const by = ty + tier.y + 0.25 + frac * (tier.h * 0.72);
+        const count = Math.max(6, Math.round(rad * 6.5));
+        for (let c = 0; c < count; c++) {
+          const a = (c / count) * Math.PI * 2 + ti * 0.6 + rIdx * 0.4;
+          bDummy.position.set(tx + Math.cos(a) * rad * 0.78, by, tz + Math.sin(a) * rad * 0.78);
+          bDummy.rotation.set(0.32 + frac * 0.14, -a + Math.PI / 2, (c % 2 === 0 ? 1 : -1) * 0.14);
+          const sc = (0.72 + (1 - frac) * 0.48) * (0.72 + (1 - ti / tiers.length) * 0.45);
+          bDummy.scale.set(sc * 1.15, sc, sc);
+          bDummy.updateMatrix();
+          boughMatrices.push(bDummy.matrix.clone());
+          const cCol = new T.Color('#1f5a38').lerp(new T.Color('#4a9454'), frac * 0.65 + (ti / tiers.length) * 0.35);
+          if (frac < 0.25 && c % 2 === 0) cCol.lerp(snowC, 0.32);
+          boughColors.push(cCol);
+        }
+      }
+    });
+    const boughInst = new T.InstancedMesh(boughGeo, materials.evergreenMat, boughMatrices.length);
+    boughInst.castShadow = true;
+    boughInst.receiveShadow = true;
+    boughMatrices.forEach((m, i) => {
+      boughInst.setMatrixAt(i, m);
+      boughInst.setColorAt(i, boughColors[i]);
+    });
+    scene.add(boughInst);
+  }
   const trunk = new T.Mesh(new T.CylinderGeometry(0.24, 0.34, 1.1, 10), materials.barkMat || materials.woodDarkMat);
   trunk.position.set(tx, ty + 0.5, tz);
   stat.add(trunk);

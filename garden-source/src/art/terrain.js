@@ -227,181 +227,191 @@ function createMossyBoulderGeometry(rng) {
 }
 
 /**
- * Lush Genshin/Ghibli stylized multi-lobe shrub cushion
- * (smooth puffy foliage lobes with sphericalized outward normals and rich painterly AO gradient).
+ * Lush Genshin/Ghibli multi-layered alpha-leaf shrub geometry:
+ * 10 crossed cupped hand-painted leaf-cluster cards with sphericalized outward normals
+ * so every bush reads as intricate sunlit anime foliage instead of a smooth solid blob.
  */
 function createShrubCushionGeometry(rng) {
-  const parts = [];
-  const lobeSpecs = [{ x: 0.0, y: 0.42, z: 0.0, rx: 0.92, ry: 0.62, rz: 0.86 }];
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2 + rng() * 0.4;
-    const d = 0.42 + rng() * 0.16;
-    const r = 0.44 + rng() * 0.18;
-    lobeSpecs.push({ x: Math.cos(a) * d, y: 0.22 + rng() * 0.16, z: Math.sin(a) * d, rx: r, ry: r * 0.78, rz: r });
-  }
+  const pieces = [];
+  const cards = [
+    [0.0, 0.42, 0.0, 0.18, 0.0, 0.12, 1.38],
+    [0.0, 0.44, 0.0, -0.22, Math.PI * 0.35, -0.10, 1.35],
+    [0.0, 0.40, 0.0, 0.24, Math.PI * 0.70, 0.14, 1.32],
+    [0.0, 0.56, 0.0, Math.PI * 0.42, 0.25, 0.08, 1.25],
+    [0.46, 0.28, 0.08, 0.28, 0.2, 0.14, 1.05],
+    [-0.45, 0.28, -0.10, -0.26, 1.1, -0.12, 1.05],
+    [0.10, 0.26, 0.46, 0.30, 1.9, 0.10, 1.04],
+    [-0.12, 0.28, -0.45, -0.28, 2.7, -0.14, 1.04],
+    [0.34, 0.32, -0.34, 0.24, 3.6, 0.12, 0.98],
+    [-0.34, 0.30, 0.34, -0.24, 4.5, -0.10, 0.98]
+  ];
 
-  const cBase = new T.Color('#235436'); // rich emerald-teal ground AO
-  const cMid = new T.Color('#4ca044');  // lush Genshin leaf green
-  const cTop = new T.Color('#b6e660');  // sunlit golden-lime crown tips
-  const tmp = new T.Color();
-  const n = new T.Vector3();
-  const center = new T.Vector3(0, 0.14, 0);
-
-  const shadeFor = (wy, ny) => {
-    const hNorm = T.MathUtils.clamp(wy / 0.95, 0, 1);
-    const facetSun = T.MathUtils.clamp(ny * 0.5 + 0.5, 0, 1);
-    const t = T.MathUtils.clamp(hNorm * 0.58 + facetSun * 0.42, 0, 1);
-    if (t < 0.48) tmp.lerpColors(cBase, cMid, t / 0.48);
-    else tmp.lerpColors(cMid, cTop, (t - 0.48) / 0.52);
-    return tmp;
-  };
-
-  for (let l = 0; l < lobeSpecs.length; l++) {
-    const s = lobeSpecs[l];
-    const seed = l * 3.7 + rng() * 6;
-    const g = new T.IcosahedronGeometry(1, 2);
-    const ni = g.toNonIndexed();
-    g.dispose();
-
-    const pos = ni.attributes.position;
-    const norm = new Float32Array(pos.count * 3);
-    const cols = new Float32Array(pos.count * 3);
-
+  for (const [tx, ty, tz, rx, ry, rz, sc] of cards) {
+    const p = new T.PlaneGeometry(sc, sc * 0.92, 2, 2);
+    const pos = p.attributes.position;
     for (let i = 0; i < pos.count; i++) {
-      let x = pos.getX(i);
-      let y = pos.getY(i);
-      let z = pos.getZ(i);
-      const bump = 1 + Math.sin(x * 4.6 + seed) * Math.cos(z * 4.4 - seed) * 0.08;
-      x = x * s.rx * bump + s.x;
-      y = Math.max(0.02, (y < -0.15 ? -0.15 + (y + 0.15) * 0.2 : y) * s.ry * bump + s.y);
-      z = z * s.rz * bump + s.z;
-      pos.setXYZ(i, x, y, z);
-
-      // Sphericalized outward normal transfer for soft anime cel-shaded shrub silhouettes
-      n.set(x - center.x, (y - center.y) + 0.24, z - center.z);
-      if (n.lengthSq() > 1e-5) n.normalize();
-      else n.set(0, 1, 0);
-      norm[i * 3] = n.x;
-      norm[i * 3 + 1] = n.y;
-      norm[i * 3 + 2] = n.z;
-
-      shadeFor(y, n.y);
-      // Painterly dappled leaf cluster variation so smooth shrubs read as rich foliage, not plain balloons
-      const dapple = Math.sin(x * 11.5 + seed) * Math.cos(z * 11.2 - seed) * Math.sin(y * 9.5 + seed);
-      const leafMul = 0.90 + (dapple * 0.5 + 0.5) * 0.22;
-      cols[i * 3] = tmp.r * leafMul;
-      cols[i * 3 + 1] = tmp.g * leafMul;
-      cols[i * 3 + 2] = tmp.b * (0.94 + (1 - (dapple * 0.5 + 0.5)) * 0.12);
+      const px = pos.getX(i) / (sc * 0.5);
+      const py = pos.getY(i) / (sc * 0.46);
+      const r2 = Math.min(1, (px * px + py * py) * 0.65);
+      pos.setZ(i, 0.14 * sc * (1 - r2));
     }
-
-    ni.setAttribute('normal', new T.BufferAttribute(norm, 3));
-    ni.setAttribute('color', new T.BufferAttribute(cols, 3));
-    parts.push(ni);
+    p.computeVertexNormals();
+    p.rotateX(rx);
+    p.rotateY(ry + (rng() - 0.5) * 0.25);
+    p.rotateZ(rz);
+    p.translate(tx, ty, tz);
+    pieces.push(p);
   }
 
-  // 3) Tiny blossoms dotted over the crown (pink, cream, a few golden centres)
-  const blossomCols = ['#f4a9c4', '#fbe3ec', '#ffd27a', '#f08bb0'];
-  for (let b = 0; b < 14; b++) {
-    const a = rng() * Math.PI * 2;
-    const d = Math.sqrt(rng()) * 0.95;
-    const fx = Math.cos(a) * d;
-    const fz = Math.sin(a) * d;
-    const fy = 0.36 + (1 - d) * 0.62 + rng() * 0.06;
-    const fl = new T.OctahedronGeometry(0.055 + rng() * 0.03, 0);
-    fl.scale(1, 0.55, 1);
-    fl.translate(fx, fy, fz);
-    const ni = fl.toNonIndexed();
-    fl.dispose();
-    ni.computeVertexNormals();
-    const col = new T.Color(blossomCols[b % blossomCols.length]);
-    const cols = new Float32Array(ni.attributes.position.count * 3);
-    for (let i = 0; i < ni.attributes.position.count; i++) cols.set([col.r, col.g, col.b], i * 3);
-    ni.setAttribute('color', new T.BufferAttribute(cols, 3));
-    ni.deleteAttribute('uv');
-    parts.push(ni);
-  }
+  const merged = mergeGeometries(pieces, false);
+  pieces.forEach((p) => p.dispose());
 
-  parts.forEach((p) => {
-    if (!p.attributes.uv) {
-      p.setAttribute('uv', new T.BufferAttribute(new Float32Array(p.attributes.position.count * 2), 2));
-    }
-  });
-  const merged = mergeGeometries(parts, false);
-  parts.forEach((p) => p.dispose());
+  // Sphericalized outward normal transfer for soft anime cel-shaded foliage clouds
+  const pos = merged.attributes.position;
+  const norm = merged.attributes.normal;
+  const v = new T.Vector3();
+  const n = new T.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v.set(pos.getX(i), pos.getY(i) + 0.18, pos.getZ(i));
+    if (v.lengthSq() > 1e-5) v.normalize();
+    else v.set(0, 1, 0);
+    n.fromBufferAttribute(norm, i).lerp(v, 0.86).normalize();
+    norm.setXYZ(i, n.x, n.y, n.z);
+  }
   return merged;
 }
 
 /**
- * Distant hazy snow-capped blue Korean mountain ridge (matching the iconic
- * pale-blue snow-dusted peaks behind the cherry blossoms in the reference photo).
+ * Full 360° 3-Tier Atmospheric Korean Mountain & Misty Valley Panorama:
+ * Surrounds the entire garden & Moonlight Swan Lake with layered misty pine foothills,
+ * blue-teal alpine ridges, and distant snow-capped peaks (eliminates empty flat horizon).
  */
 function buildDistantMountainRidge(scene) {
-  const segs = 128;
-  const rows = 14;
-  const span = 210;
-  const positions = [];
-  const colors = [];
-  const indices = [];
+  const group = new T.Group();
+  const cx = 14.0;
+  const cz = -2.0;
 
-  const cBase = new T.Color('#7caad6');     // clear alpine sky-blue base blending cleanly into horizon
-  const cSlope = new T.Color('#4a6d9c');    // crisp Albion highland cobalt-blue slope
-  const cShadow = new T.Color('#35517a');   // deep stylized mountain ridge crease
-  const cSnow = new T.Color('#eef5fc');     // crisp sunlit snow cap
-  const tmp = new T.Color();
+  function makeMountainRing({ radius, segs, rows, baseH, peakAmp, seed, cMist, cSlope, cShadow, cSnow, snowStart }) {
+    const positions = [];
+    const colors = [];
+    const indices = [];
+    const tmp = new T.Color();
 
-  for (let r = 0; r <= rows; r++) {
-    const v = r / rows; // 0 = base, 1 = ridge crest
-    for (let i = 0; i <= segs; i++) {
-      const u = i / segs;
-      const x = -span * 0.5 + u * span;
-      // Graceful snow-capped distant Korean ridge shifted gently center-right (exact reference photo scale!)
-      const peak1 = Math.exp(-Math.pow((x - 14) / 22, 2)) * 18.2;
-      const peak2 = Math.exp(-Math.pow((x - 38) / 18, 2)) * 12.0;
-      const peak3 = Math.exp(-Math.pow((x + 26) / 28, 2)) * 10.5;
-      const ridgeNoise =
-        Math.sin(x * 0.095 + 0.4) * 2.1 +
-        Math.cos(x * 0.22 - 0.9) * 1.15 +
-        Math.sin(x * 0.45 + 1.1) * 0.45;
-      const crestH = Math.max(3.8, 4.8 + peak1 + peak2 + peak3 + ridgeNoise);
+    for (let r = 0; r <= rows; r++) {
+      const v = r / rows;
+      for (let i = 0; i <= segs; i++) {
+        const u = i / segs;
+        const ang = u * Math.PI * 2;
+        const cosA = Math.cos(ang);
+        const sinA = Math.sin(ang);
 
-      const y = -2.0 + v * (crestH + 2.0);
-      const z = -98 - (1 - v) * 10 + Math.sin(x * 0.14) * 2.0 * v;
-      positions.push(x, y, z);
+        const northBias = Math.max(0, -sinA);
+        const heroPeak =
+          Math.pow(northBias, 2.2) * peakAmp * 0.65 * (0.6 + 0.4 * Math.cos(ang * 3.0 + seed)) +
+          Math.pow(Math.max(0, Math.sin(ang * 2.0 + seed * 1.3)), 2.0) * peakAmp * 0.42;
+        const crags =
+          Math.sin(ang * 5.0 + seed) * (peakAmp * 0.24) +
+          Math.cos(ang * 9.0 - seed * 1.7) * (peakAmp * 0.15) +
+          Math.sin(ang * 17.0 + seed * 2.4) * (peakAmp * 0.08);
+        const crestH = Math.max(baseH * 0.65, baseH + heroPeak + crags);
 
-      // Snow line on higher peaks & ridges
-      const snowLine = 0.64 + Math.sin(x * 0.26) * 0.08 + Math.cos(x * 0.58) * 0.05;
-      const snowMix = T.MathUtils.smoothstep(v, snowLine, snowLine + 0.22) * T.MathUtils.smoothstep(crestH, 10.5, 18.5);
-      const ridgeShade = Math.sin(x * 0.16 + v * 2.0) * 0.5 + 0.5;
-      tmp.lerpColors(cBase, ridgeShade > 0.5 ? cSlope : cShadow, T.MathUtils.smoothstep(v, 0.12, 0.72));
-      tmp.lerp(cSnow, snowMix * 0.90);
-      colors.push(tmp.r, tmp.g, tmp.b);
+        const rad = radius + (1 - v) * 9.0 + Math.sin(ang * 7.0 + seed) * 2.2 * v;
+        const x = cx + cosA * rad;
+        const z = cz + sinA * rad;
+        const y = -2.8 + v * (crestH + 2.8);
+        positions.push(x, y, z);
+
+        const ridgeFacet = Math.sin(ang * 13.0 + v * 3.2 + seed) * 0.5 + 0.5;
+        tmp.lerpColors(cMist, ridgeFacet > 0.48 ? cSlope : cShadow, T.MathUtils.smoothstep(v, 0.10, 0.72));
+        if (cSnow) {
+          const snowLine = snowStart + Math.sin(ang * 11.0 + seed) * 0.07;
+          const snowMix =
+            T.MathUtils.smoothstep(v, snowLine, snowLine + 0.20) *
+            T.MathUtils.smoothstep(crestH, baseH + peakAmp * 0.42, baseH + peakAmp * 0.85);
+          tmp.lerp(cSnow, snowMix * 0.92);
+        }
+        colors.push(tmp.r, tmp.g, tmp.b);
+      }
     }
+
+    const stride = segs + 1;
+    for (let r = 0; r < rows; r++) {
+      for (let i = 0; i < segs; i++) {
+        const a = r * stride + i;
+        const b = (r + 1) * stride + i;
+        const c = (r + 1) * stride + i + 1;
+        const d = r * stride + i + 1;
+        indices.push(a, b, d, b, c, d);
+      }
+    }
+
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+
+    const mat = new T.MeshBasicMaterial({
+      vertexColors: true,
+      side: T.DoubleSide,
+      fog: false
+    });
+    return new T.Mesh(geo, mat);
   }
 
-  const stride = segs + 1;
-  for (let r = 0; r < rows; r++) {
-    for (let i = 0; i < segs; i++) {
-      const a = r * stride + i;
-      const b = (r + 1) * stride + i;
-      const c = (r + 1) * stride + i + 1;
-      const d = r * stride + i + 1;
-      indices.push(a, d, b, b, d, c);
-    }
-  }
+  // Tier 1: Outer towering snow-capped alpine peaks (r = 104)
+  group.add(
+    makeMountainRing({
+      radius: 104,
+      segs: 120,
+      rows: 10,
+      baseH: 10.5,
+      peakAmp: 19.5,
+      seed: 1.1,
+      cMist: new T.Color('#9ec4e6'),
+      cSlope: new T.Color('#5a84b8'),
+      cShadow: new T.Color('#3e6292'),
+      cSnow: new T.Color('#f4f9ff'),
+      snowStart: 0.64
+    })
+  );
 
-  const geo = new T.BufferGeometry();
-  geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
+  // Tier 2: Mid craggy blue-teal valley ridges (r = 88)
+  group.add(
+    makeMountainRing({
+      radius: 88,
+      segs: 108,
+      rows: 8,
+      baseH: 6.2,
+      peakAmp: 10.2,
+      seed: 3.7,
+      cMist: new T.Color('#8ab8d8'),
+      cSlope: new T.Color('#477a8c'),
+      cShadow: new T.Color('#315d72'),
+      cSnow: null,
+      snowStart: 1.0
+    })
+  );
 
-  const mat = new T.MeshBasicMaterial({
-    vertexColors: true,
-    fog: false
-  });
-  const ridge = new T.Mesh(geo, mat);
-  scene.add(ridge);
-  return ridge;
+  // Tier 3: Inner misty pine-clad rolling foothills framing the garden (r = 66)
+  group.add(
+    makeMountainRing({
+      radius: 66,
+      segs: 96,
+      rows: 6,
+      baseH: 3.4,
+      peakAmp: 4.8,
+      seed: 6.4,
+      cMist: new T.Color('#7ca892'),
+      cSlope: new T.Color('#437c5a'),
+      cShadow: new T.Color('#2d5d46'),
+      cSnow: null,
+      snowStart: 1.0
+    })
+  );
+
+  scene.add(group);
+  return group;
 }
 
 export function buildTerrainAndFoliage(scene, lib) {
@@ -706,7 +716,7 @@ export function buildTerrainAndFoliage(scene, lib) {
   const boulderGeo = createMossyBoulderGeometry(rng);
   const boulderMat = materials.boulderMat || materials.stoneMat;
   const boulderInst = new T.InstancedMesh(boulderGeo, boulderMat, Math.max(1, boulderData.length));
-  boulderInst.castShadow = false;
+  boulderInst.castShadow = true;
   boulderInst.receiveShadow = true;
   boulderData.forEach((b, i) => {
     dummy.position.set(b.x, b.y, b.z);
@@ -812,9 +822,9 @@ export function buildTerrainAndFoliage(scene, lib) {
   }
 
   const shrubGeo = createShrubCushionGeometry(rng);
-  const shrubMat = materials.shrubMat || materials.foliage3DMat;
+  const shrubMat = materials.shrubCardMat || materials.shrubMat || materials.foliage3DMat;
   const shrubInst = new T.InstancedMesh(shrubGeo, shrubMat, Math.max(1, shrubData.length));
-  shrubInst.castShadow = false;
+  shrubInst.castShadow = true;
   shrubInst.receiveShadow = true;
   shrubData.forEach((s, i) => {
     dummy.position.set(s.x, s.y, s.z);

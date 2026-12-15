@@ -337,8 +337,24 @@ export function createMaterialLibrary(renderer) {
     coolShadowLift: 0.14
   });
 
+  const shrubLeafCardMat = new T.MeshStandardMaterial({
+    map: proc.shrubLeafCardTex,
+    alphaTest: 0.44,
+    side: T.DoubleSide,
+    roughness: 0.84,
+    metalness: 0.0,
+    emissive: new T.Color('#23542e'),
+    emissiveIntensity: 0.14
+  });
+  applyStylizedShader(shrubLeafCardMat, {
+    wind: { heightStart: 0.10, amp: 0.036, speed: 1.45 },
+    rimStrength: 0.24,
+    rimColor: [0.90, 1.0, 0.78],
+    coolShadowLift: 0.14
+  });
+
   const grassCardMat = evergreenMat;
-  const shrubCardMat = evergreenMat;
+  const shrubCardMat = shrubLeafCardMat;
 
   const foliage3DMat = new T.MeshStandardMaterial({
     vertexColors: true,
@@ -988,6 +1004,8 @@ export function createMaterialLibrary(renderer) {
       welcomeSignTex,
       glowTex,
       blossomTex,
+      shrubLeafCardTex: proc.shrubLeafCardTex,
+      grassTuftCardTex: proc.grassTuftCardTex,
       cherryPetalTex,
       lotusPetalTex,
       gossamerWingTex,
