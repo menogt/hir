@@ -1085,9 +1085,409 @@ function buildFlagstoneMaps(aniso) {
   };
 }
 
+/**
+ * 15. Joseon Palace Bakseok (박석) Courtyard Granite Flagstones (1024×1024)
+ */
+function buildBakseokMaps(aniso) {
+  const rng = makeRng(1515);
+  const S = 1024;
+  const [cCol, ctxC] = makeCanvas(S);
+  const [cBmp, ctxB] = makeCanvas(S);
+
+  // Cool dusty granite mortar bed
+  ctxC.fillStyle = '#6c7078';
+  ctxC.fillRect(0, 0, S, S);
+  ctxB.fillStyle = '#363636';
+  ctxB.fillRect(0, 0, S, S);
+
+  const rows = 8;
+  const rh = S / rows;
+  for (let r = 0; r < rows; r++) {
+    const cols = r % 2 === 0 ? 6 : 5;
+    const cw = S / cols;
+    const off = r % 2 === 0 ? 0 : cw * 0.42;
+    for (let c = -1; c <= cols; c++) {
+      const bx = c * cw + off + 6;
+      const by = r * rh + 6;
+      const bw = cw - 12;
+      const bh = rh - 12;
+      const tone = Math.floor((rng() - 0.5) * 24);
+      const warm = rng() > 0.5 ? 6 : -4;
+      const g = ctxC.createLinearGradient(bx, by, bx + bw * 0.3, by + bh);
+      g.addColorStop(0.0, `rgb(${182 + tone + warm},${178 + tone},${170 + tone - warm})`);
+      g.addColorStop(0.6, `rgb(${164 + tone + warm},${162 + tone},${156 + tone - warm})`);
+      g.addColorStop(1.0, `rgb(${140 + tone},${140 + tone},${138 + tone})`);
+      ctxC.fillStyle = g;
+      ctxC.beginPath();
+      ctxC.roundRect(bx, by, bw, bh, 6);
+      ctxC.fill();
+
+      // Rough matte chisel dabs
+      for (let d = 0; d < 6; d++) {
+        ctxC.fillStyle = rng() > 0.5 ? 'rgba(245,240,232,0.14)' : 'rgba(84,88,96,0.14)';
+        ctxC.beginPath();
+        ctxC.ellipse(bx + rng() * bw, by + rng() * bh, 12 + rng() * 20, 6 + rng() * 12, rng() * Math.PI, 0, Math.PI * 2);
+        ctxC.fill();
+      }
+      ctxC.strokeStyle = 'rgba(240,236,228,0.28)';
+      ctxC.lineWidth = 2.5;
+      ctxC.beginPath();
+      ctxC.moveTo(bx + 8, by + 3);
+      ctxC.lineTo(bx + bw - 8, by + 3);
+      ctxC.stroke();
+
+      const bv = 165 + Math.floor(rng() * 55);
+      ctxB.fillStyle = `rgb(${bv},${bv},${bv})`;
+      ctxB.beginPath();
+      ctxB.roundRect(bx + 2, by + 2, bw - 4, bh - 4, 5);
+      ctxB.fill();
+    }
+  }
+
+  return {
+    bakseokColor: toTex(cCol, { srgb: true, repeat: [9, 9], aniso }),
+    bakseokBump: toTex(cBmp, { srgb: false, repeat: [9, 9], aniso })
+  };
+}
+
+/**
+ * 16. Authentic Korean Royal Dancheong (단청) Painted Beam & Eave Texture (1024×512)
+ * Jade-sage meoricho fields, vermilion & indigo borders, gold-ochre rings, and stylized lotus medallions!
+ */
+function buildDancheongTexture(aniso) {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 512;
+  const ctx = c.getContext('2d');
+
+  // Rich jade-celadon royal dancheong base (meoricho)
+  ctx.fillStyle = '#387664';
+  ctx.fillRect(0, 0, 1024, 512);
+
+  // Horizontal decorative stripes (vermilion, gold-ochre, royal indigo, pearl-white)
+  const bands = [
+    [0, 56, '#9c3228'],
+    [56, 18, '#e8c468'],
+    [74, 24, '#233b5c'],
+    [98, 12, '#f2ead8'],
+    [402, 12, '#f2ead8'],
+    [414, 24, '#233b5c'],
+    [438, 18, '#e8c468'],
+    [456, 56, '#9c3228']
+  ];
+  bands.forEach(([y, h, col]) => {
+    ctx.fillStyle = col;
+    ctx.fillRect(0, y, 1024, h);
+  });
+
+  // Repeating stylized dancheong lotus & cloud-scroll medallions along the beam
+  const count = 4;
+  const step = 1024 / count;
+  for (let i = 0; i < count; i++) {
+    const cx = (i + 0.5) * step;
+    const cy = 256;
+
+    // Outer royal indigo & vermilion concentric halo
+    ctx.fillStyle = '#244064';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 104, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#f2ead8';
+    ctx.lineWidth = 6;
+    ctx.stroke();
+
+    // 8 painted lotus petals
+    for (let p = 0; p < 8; p++) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate((p / 8) * Math.PI * 2);
+      ctx.fillStyle = p % 2 === 0 ? '#c84638' : '#e48d56';
+      ctx.beginPath();
+      ctx.ellipse(0, -56, 22, 38, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#f7e6b5';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Golden-jade lotus heart
+    ctx.fillStyle = '#4ea078';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 34, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#f0c664';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 16, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Connecting end-cap chevron brackets (meoricho)
+    ctx.fillStyle = '#c84638';
+    ctx.fillRect(i * step + 6, 134, 24, 244);
+    ctx.fillStyle = '#e8c468';
+    ctx.fillRect(i * step + 30, 148, 10, 216);
+  }
+
+  return toTex(c, { srgb: true, repeat: [2, 1], aniso });
+}
+
+/**
+ * 17. Joseon Palace Kkotdam (꽃담 — Royal Flower Wall) Terracotta & Granite Patterned Texture (1024×512)
+ */
+function buildKkotdamMaps(aniso) {
+  const cCol = document.createElement('canvas');
+  cCol.width = 1024;
+  cCol.height = 512;
+  const ctxC = cCol.getContext('2d');
+
+  const cBmp = document.createElement('canvas');
+  cBmp.width = 1024;
+  cBmp.height = 512;
+  const ctxB = cBmp.getContext('2d');
+
+  // Lower cut-granite foundation plinth (bottom 26%)
+  ctxC.fillStyle = '#8b8f96';
+  ctxC.fillRect(0, 380, 1024, 132);
+  ctxB.fillStyle = '#b0b0b0';
+  ctxB.fillRect(0, 380, 1024, 132);
+  ctxC.strokeStyle = '#535862';
+  ctxC.lineWidth = 5;
+  for (let x = 0; x < 1024; x += 128) {
+    ctxC.strokeRect(x + 2, 384, 124, 124);
+  }
+
+  // Warm orange-terracotta Joseon palace brick panel (middle 60%)
+  ctxC.fillStyle = '#c47c5a';
+  ctxC.fillRect(0, 72, 1024, 308);
+  ctxB.fillStyle = '#909090';
+  ctxB.fillRect(0, 72, 1024, 308);
+
+  // Subtle grey-clay brick courses
+  ctxC.strokeStyle = 'rgba(72, 56, 48, 0.32)';
+  ctxC.lineWidth = 2;
+  for (let y = 72; y < 380; y += 22) {
+    ctxC.beginPath();
+    ctxC.moveTo(0, y);
+    ctxC.lineTo(1024, y);
+    ctxC.stroke();
+  }
+
+  // Upper dark charcoal brick frieze
+  ctxC.fillStyle = '#474c54';
+  ctxC.fillRect(0, 0, 1024, 72);
+  ctxB.fillStyle = '#c8c8c8';
+  ctxB.fillRect(0, 0, 1024, 72);
+  ctxC.strokeStyle = '#d4c6b0';
+  ctxC.lineWidth = 4;
+  ctxC.strokeRect(0, 58, 1024, 10);
+
+  // 3 Framed Jagyeongjeon-style inlaid floral medallions (plum blossom, bamboo, geometric lattice)
+  for (let p = 0; p < 3; p++) {
+    const px = 42 + p * 332;
+    const py = 104;
+    const pw = 276;
+    const ph = 244;
+
+    // Cream lime border + dark grey tile frame
+    ctxC.fillStyle = '#e7dcc8';
+    ctxC.fillRect(px, py, pw, ph);
+    ctxC.strokeStyle = '#4f545c';
+    ctxC.lineWidth = 10;
+    ctxC.strokeRect(px + 6, py + 6, pw - 12, ph - 12);
+
+    ctxB.strokeStyle = '#ececec';
+    ctxB.lineWidth = 12;
+    ctxB.strokeRect(px + 6, py + 6, pw - 12, ph - 12);
+
+    // Inner terracotta field with stylized gold-cream plum blossom & bamboo motif
+    ctxC.fillStyle = '#b6684a';
+    ctxC.fillRect(px + 20, py + 20, pw - 40, ph - 40);
+
+    const mcx = px + pw * 0.5;
+    const mcy = py + ph * 0.5;
+    // Geometric octagonal medallion
+    ctxC.strokeStyle = '#efe2ca';
+    ctxC.lineWidth = 5;
+    ctxC.beginPath();
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
+      const rx = mcx + Math.cos(a) * 86;
+      const ry = mcy + Math.sin(a) * 74;
+      if (k === 0) ctxC.moveTo(rx, ry);
+      else ctxC.lineTo(rx, ry);
+    }
+    ctxC.closePath();
+    ctxC.stroke();
+
+    // Stylized 5-petal auspicious plum blossom in center
+    for (let k = 0; k < 5; k++) {
+      const a = (k / 5) * Math.PI * 2 - Math.PI / 2;
+      ctxC.fillStyle = '#f6e7d4';
+      ctxC.beginPath();
+      ctxC.arc(mcx + Math.cos(a) * 28, mcy + Math.sin(a) * 28, 17, 0, Math.PI * 2);
+      ctxC.fill();
+    }
+    ctxC.fillStyle = '#e4b85e';
+    ctxC.beginPath();
+    ctxC.arc(mcx, mcy, 12, 0, Math.PI * 2);
+    ctxC.fill();
+  }
+
+  return {
+    kkotdamColor: toTex(cCol, { srgb: true, repeat: [2, 1], aniso }),
+    kkotdamBump: toTex(cBmp, { srgb: false, repeat: [2, 1], aniso })
+  };
+}
+
+/**
+ * 18. Warm Ivory Korean Palace Lime Plaster & Stone Wainscot (512×512)
+ */
+function buildPalacePlasterTexture(aniso) {
+  const rng = makeRng(1818);
+  const [c, ctx] = makeCanvas(512);
+  ctx.fillStyle = '#ece5d8';
+  ctx.fillRect(0, 0, 512, 360);
+  // Subtle hand-troweled plaster texture
+  for (let i = 0; i < 120; i++) {
+    ctx.fillStyle = rng() > 0.5 ? 'rgba(255,252,246,0.22)' : 'rgba(186,174,158,0.16)';
+    ctx.beginPath();
+    ctx.ellipse(rng() * 512, rng() * 355, 22 + rng() * 38, 12 + rng() * 24, rng() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Cut granite lower wainscot
+  ctx.fillStyle = '#8b8f96';
+  ctx.fillRect(0, 360, 512, 152);
+  ctx.strokeStyle = '#5a606a';
+  ctx.lineWidth = 4;
+  for (let x = 0; x < 512; x += 128) ctx.strokeRect(x + 2, 364, 124, 144);
+  return toTex(c, { srgb: true, repeat: [2, 1], aniso });
+}
+
+/**
+ * 19. Iconic Korean Royal Screen — Irworobongdo (일월오봉도 · Sun, Moon & Five Peaks, 1024×512)
+ * Placed behind the Royal Dais inside Jeongjeon Throne Hall!
+ */
+function buildIrworobongdoTexture(aniso) {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 512;
+  const ctx = c.getContext('2d');
+
+  // Deep royal indigo-midnight silk ground
+  const bg = ctx.createLinearGradient(0, 0, 0, 512);
+  bg.addColorStop(0.0, '#162848');
+  bg.addColorStop(0.58, '#1e3960');
+  bg.addColorStop(1.0, '#132440');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 1024, 512);
+
+  // Crimson Sun (right) & Luminous Ivory Full Moon (left)
+  ctx.fillStyle = '#f8f2e2';
+  ctx.beginPath();
+  ctx.arc(245, 118, 44, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#d93d32';
+  ctx.beginPath();
+  ctx.arc(779, 118, 44, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Five Iconic Stylized Cobalt & Malachite Peaks (Obong)
+  const peaks = [
+    [135, 360, 165, 220, '#2a6c7a', '#48a484'],
+    [325, 360, 185, 280, '#235c7c', '#3c8e82'],
+    [512, 360, 225, 330, '#1d4d7c', '#469e7c'],
+    [699, 360, 185, 280, '#235c7c', '#3c8e82'],
+    [889, 360, 165, 220, '#2a6c7a', '#48a484']
+  ];
+  peaks.forEach(([px, baseY, halfW, h, cDark, cLight]) => {
+    const pg = ctx.createLinearGradient(px, baseY - h, px, baseY);
+    pg.addColorStop(0.0, cLight);
+    pg.addColorStop(0.6, cDark);
+    pg.addColorStop(1.0, '#16344c');
+    ctx.fillStyle = pg;
+    ctx.beginPath();
+    ctx.moveTo(px - halfW, baseY);
+    ctx.quadraticCurveTo(px - halfW * 0.35, baseY - h * 0.92, px, baseY - h);
+    ctx.quadraticCurveTo(px + halfW * 0.35, baseY - h * 0.92, px + halfW, baseY);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(242, 214, 140, 0.45)';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  });
+
+  // Cascading silver-white twin waterfalls
+  ctx.strokeStyle = 'rgba(240, 248, 255, 0.85)';
+  ctx.lineWidth = 8;
+  for (const wx of [396, 628]) {
+    ctx.beginPath();
+    ctx.moveTo(wx, 235);
+    ctx.quadraticCurveTo(wx + 8, 305, wx, 372);
+    ctx.stroke();
+  }
+
+  // Stylized rolling turquoise & pearl-white royal sea waves along lower band
+  ctx.fillStyle = '#1b4a68';
+  ctx.fillRect(0, 362, 1024, 150);
+  for (let row = 0; row < 3; row++) {
+    const wy = 385 + row * 42;
+    ctx.strokeStyle = row === 0 ? '#eef7ff' : '#8fd0e4';
+    ctx.lineWidth = 4;
+    for (let x = -20; x < 1060; x += 68) {
+      ctx.beginPath();
+      ctx.arc(x + (row % 2) * 34, wy, 34, Math.PI * 1.05, Math.PI * 1.95);
+      ctx.stroke();
+    }
+  }
+
+  // Stylized red-bark Korean pine trees framing left and right foreground
+  for (const side of [-1, 1]) {
+    const tx = side < 0 ? 110 : 914;
+    ctx.strokeStyle = '#a83c2c';
+    ctx.lineWidth = 14;
+    ctx.beginPath();
+    ctx.moveTo(tx, 468);
+    ctx.quadraticCurveTo(tx - side * 24, 345, tx - side * 10, 240);
+    ctx.stroke();
+    ctx.fillStyle = '#2d8458';
+    for (const [ox, oy, rx, ry] of [
+      [-side * 12, 232, 64, 24],
+      [-side * 36, 272, 54, 20],
+      [side * 16, 266, 48, 18]
+    ]) {
+      ctx.beginPath();
+      ctx.ellipse(tx + ox, oy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#88d688';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    }
+  }
+
+  // Gold-silk folding-screen panel dividers (8 panels)
+  ctx.strokeStyle = '#d4aa52';
+  ctx.lineWidth = 5;
+  ctx.strokeRect(4, 4, 1016, 504);
+  ctx.lineWidth = 2.5;
+  for (let i = 1; i < 8; i++) {
+    ctx.beginPath();
+    ctx.moveTo((i / 8) * 1024, 0);
+    ctx.lineTo((i / 8) * 1024, 512);
+    ctx.stroke();
+  }
+
+  return toTex(c, { srgb: true, clamp: true, aniso });
+}
+
 export function createProceduralPBRTextures(aniso = 4) {
   const granite = buildGraniteMaps(aniso);
   const flagstone = buildFlagstoneMaps(aniso);
+  const bakseok = buildBakseokMaps(aniso);
+  const kkotdam = buildKkotdamMaps(aniso);
+  const dancheongColor = buildDancheongTexture(aniso);
+  const palacePlasterColor = buildPalacePlasterTexture(aniso);
+  const irworobongdoTex = buildIrworobongdoTexture(aniso);
   const gravel = buildGravelMaps(aniso);
   const timber = buildTimberMaps(aniso);
   const giwa = buildGiwaMaps(aniso);
@@ -1104,6 +1504,11 @@ export function createProceduralPBRTextures(aniso = 4) {
   return {
     ...granite,
     ...flagstone,
+    ...bakseok,
+    ...kkotdam,
+    dancheongColor,
+    palacePlasterColor,
+    irworobongdoTex,
     ...gravel,
     ...timber,
     ...giwa,

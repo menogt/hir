@@ -10,6 +10,7 @@ import {
   resetPlacedObstacles,
   WATER_LEVEL,
   HERO_SITES,
+  PALACE_LAYOUT,
   SWAN_LAKE,
   MOON_CAMPFIRE,
   XMAS_TREE,
@@ -19,6 +20,9 @@ import {
   getWalkableHeight,
   getCozySeats,
   isInsideTeaHouse,
+  isInsideThroneHall,
+  isInPalaceCourtyard,
+  isInHaenggakCorridor,
   isOnSwanPier,
   worldToBuildingLocal,
   buildingLocalToWorld,
@@ -40,6 +44,7 @@ import {
 import { getTerrainHeight, buildTerrainAndFoliage } from './src/art/terrain.js';
 import { buildSakuraTrees } from './src/art/trees.js';
 import { buildGardenPavilion, placeGardenLanterns } from './src/art/architecture.js';
+import { buildKoreanPalace } from './src/art/palace.js';
 import { buildReflectivePond } from './src/art/pond.js';
 import { buildGardenAtmosphere } from './src/art/atmosphere.js';
 import { createSnowfallSystem } from './src/art/snowfall.js';
@@ -108,15 +113,15 @@ const scene = new T.Scene();
 scene.background = new T.Color('#68a4dc');
 scene.fog = new T.FogExp2('#88b8e2', 0.0019);
 
-const camera = new T.PerspectiveCamera(mobile ? 58 : 48, innerWidth / innerHeight, 0.1, 280);
+const camera = new T.PerspectiveCamera(mobile ? 58 : 48, innerWidth / innerHeight, 0.1, 360);
 camera.layers.enable(1);
 
 const lib = createMaterialLibrary(renderer);
 const { textures } = lib;
 
-// Rich hand-painted Albion stylized sky dome & procedural PMREM environment reflections
+// Rich hand-painted stylized sky dome & procedural PMREM environment reflections
 const skyMat = new T.MeshBasicMaterial({ map: textures.skyTex, side: T.BackSide, fog: false });
-const skyDome = new T.Mesh(new T.SphereGeometry(168, 36, 20), skyMat);
+const skyDome = new T.Mesh(new T.SphereGeometry(215, 36, 20), skyMat);
 skyDome.rotation.y = Math.PI * 0.5;
 scene.add(skyDome);
 
@@ -187,10 +192,22 @@ const sun = new T.DirectionalLight('#ffdfa8', 2.95);
 sun.position.set(24, 34, 18);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 4, far: 108 });
+Object.assign(sun.shadow.camera, { left: -36, right: 36, top: 36, bottom: -36, near: 4, far: 120 });
 sun.shadow.bias = -0.00035;
 sun.shadow.normalBias = 0.022;
 scene.add(sun);
+scene.add(sun.target);
+let lastShadowAnchorX = 0;
+let lastShadowAnchorZ = 60;
+function updateSunShadowCenter(cx, cz, force = false) {
+  if (!force && Math.hypot(cx - lastShadowAnchorX, cz - lastShadowAnchorZ) < 6.0) return;
+  lastShadowAnchorX = Math.round(cx * 2) * 0.5;
+  lastShadowAnchorZ = Math.round(cz * 2) * 0.5;
+  sun.target.position.set(lastShadowAnchorX, 0, lastShadowAnchorZ);
+  sun.position.set(lastShadowAnchorX + 24, 34, lastShadowAnchorZ + 18);
+  sun.target.updateMatrixWorld();
+  renderer.shadowMap.needsUpdate = true;
+}
 
 const coolFill = new T.DirectionalLight('#6b88ff', 0.36);
 coolFill.position.set(-24, 18, -22);
@@ -214,6 +231,8 @@ const terrainRes = buildTerrainAndFoliage(scene, lib, landmarkCoords);
 const { colliders } = buildSakuraTrees(scene, lib);
 const pavilion = buildGardenPavilion(scene, lib);
 colliders.push(...pavilion.colliders);
+const palace = buildKoreanPalace(scene, lib);
+colliders.push(...palace.colliders);
 const lanterns = placeGardenLanterns(scene, lib);
 const pond = buildReflectivePond(scene, lib, sun.position);
 const atmosphere = buildGardenAtmosphere(scene, lib);
@@ -225,6 +244,7 @@ const landmarkGroups = [];
 const landmarkFairyLights = [];
 const virtualLights = [
   ...pavilion.lights,
+  ...palace.lights,
   ...lanterns.primaryLights,
   ...lanterns.secondaryLights
 ].filter(Boolean);
@@ -264,6 +284,7 @@ const dynamicSkipList = [
   animatedProps.firstTextPhone?.halo,
   animatedProps.duskLantern?.core,
   animatedProps.secretEnvelope?.group,
+  ...(palace.dynamicMeshes || []),
   ...(animatedProps.movieNight?.motes?.map((m) => m.mesh) || [])
 ].filter(Boolean);
 
@@ -274,6 +295,7 @@ globalBatchStaticScene(
     pavilion.bridge,
     pavilion.teaHouse.group,
     pavilion.jeongja.group,
+    palace.group,
     lanterns.group,
     shrineGroup,
     ...landmarkGroups
@@ -1318,6 +1340,33 @@ function goToSwanPier() {
 }
 
 $('mapSwanPierBtn')?.addEventListener('click', goToSwanPier);
+
+function quickTravelTo(x, z, targetYaw, toastMsg) {
+  stopTour();
+  seatedSpot = null;
+  if (game?.isInSwanBoat?.()) game.boardOrLeaveSwanBoat();
+  if (game?.isInHotBalloon?.()) game.boardOrLeaveHotBalloon();
+  player.position.set(x, getWalkableHeight(x, z), z);
+  player.rotation.y = targetYaw + Math.PI;
+  yaw = targetYaw;
+  updateSunShadowCenter(x, z, true);
+  closeMessage();
+  $('map').hidden = true;
+  $('journal').hidden = true;
+  $('mapButton').setAttribute('aria-expanded', 'false');
+  $('journalButton').setAttribute('aria-expanded', 'false');
+  keys.clear();
+  if (toastMsg) showStatusToast(toastMsg, 3600);
+}
+$('mapPalaceGateBtn')?.addEventListener('click', () =>
+  quickTravelTo(HERO_SITES.palaceGate.x, HERO_SITES.palaceGate.z, 0.0, '🏛️ Arrived at Gungmun — the Grand Royal Palace Gate')
+);
+$('mapThroneHallBtn')?.addEventListener('click', () =>
+  quickTravelTo(0.0, PALACE_LAYOUT.throneHall.z + 2.4, 0.0, '👑 Arrived inside Jeongjeon — the Grand Royal Throne Hall')
+);
+$('mapSecretGardenBtn')?.addEventListener('click', () =>
+  quickTravelTo(HERO_SITES.gardenEntrance.x, HERO_SITES.gardenEntrance.z, HERO_SITES.gardenEntrance.yaw, '🌸 Arrived at Huwon — the Royal Secret Garden')
+);
 
 function goToBalloonPad() {
   stopTour();
@@ -2775,11 +2824,48 @@ function drawMinimap(t, nextRingIdx) {
   minimapCtx.arc(toMapX(SWAN_LAKE.islandX), toMapY(SWAN_LAKE.islandZ), SWAN_LAKE.islandR * scale, 0, Math.PI * 2);
   minimapCtx.fill();
 
-  // Winding pale-gravel pathways + Pier spur + Balloon Meadow spur
+  // Joseon Royal Palace Courtyard, Haenggak Corridors, Jeongjeon Hall & Main Gate on Minimap
+  const pc = PALACE_LAYOUT.courtyard;
+  minimapCtx.fillStyle = 'rgba(210, 198, 176, 0.24)';
+  minimapCtx.fillRect(
+    toMapX(pc.minX),
+    toMapY(pc.minZ),
+    (pc.maxX - pc.minX) * scale,
+    (pc.maxZ - pc.minZ) * scale
+  );
+  // Haenggak corridor perimeter lines (vermilion)
+  minimapCtx.strokeStyle = 'rgba(218, 96, 80, 0.72)';
+  minimapCtx.lineWidth = 3.2;
+  minimapCtx.strokeRect(
+    toMapX(pc.minX),
+    toMapY(pc.minZ),
+    (pc.maxX - pc.minX) * scale,
+    (pc.maxZ - pc.minZ) * scale
+  );
+  // Jeongjeon Throne Hall + Woldae terrace rectangle
+  const wdM = PALACE_LAYOUT.woldae;
+  minimapCtx.fillStyle = 'rgba(224, 108, 86, 0.72)';
+  minimapCtx.fillRect(
+    toMapX(wdM.x - wdM.upperHalfX),
+    toMapY(wdM.z - wdM.upperHalfZ),
+    wdM.upperHalfX * 2 * scale,
+    wdM.upperHalfZ * 2 * scale
+  );
+  // Gungmun Main Palace Gate marker
+  const mgM = PALACE_LAYOUT.mainGate;
+  minimapCtx.fillStyle = 'rgba(242, 198, 112, 0.85)';
+  minimapCtx.fillRect(
+    toMapX(mgM.x - mgM.halfX),
+    toMapY(mgM.z - mgM.halfZ),
+    mgM.halfX * 2 * scale,
+    mgM.halfZ * 2 * scale
+  );
+
+  // Winding pale-gravel pathways + Pier spur + Balloon Meadow spur + Palace Axis
   minimapCtx.strokeStyle = 'rgba(235, 224, 200, 0.5)';
   minimapCtx.lineWidth = 2.6;
   minimapCtx.lineCap = 'round';
-  for (const curve of [PATH_CURVES.left, PATH_CURVES.right, PATH_CURVES.bridge, PATH_CURVES.pierSpur, PATH_CURVES.balloonSpur].filter(Boolean)) {
+  for (const curve of [PATH_CURVES.left, PATH_CURVES.right, PATH_CURVES.bridge, PATH_CURVES.pierSpur, PATH_CURVES.balloonSpur, PATH_CURVES.palaceAxis].filter(Boolean)) {
     const pts = curve.getPoints(32);
     minimapCtx.beginPath();
     pts.forEach((p, idx) => {
@@ -3155,6 +3241,10 @@ function frame(now) {
   else if (HERO_SITES.balloonPad && Math.hypot(player.position.x - HERO_SITES.balloonPad.x, player.position.z - HERO_SITES.balloonPad.z) <= 3.6) $('place').textContent = 'BALLOON MEADOW';
   else if (isOnSwanPier(player.position.x, player.position.z)) $('place').textContent = 'MOONLIGHT PIER';
   else if (Math.hypot(player.position.x - SWAN_LAKE.islandX, player.position.z - SWAN_LAKE.islandZ) < SWAN_LAKE.islandR) $('place').textContent = 'MOON ISLAND';
+  else if (isInsideThroneHall(player.position.x, player.position.z)) $('place').textContent = 'JEONGJEON THRONE HALL';
+  else if (isInHaenggakCorridor(player.position.x, player.position.z)) $('place').textContent = 'HAENGGAK ROYAL CORRIDOR';
+  else if (Math.abs(player.position.z - PALACE_LAYOUT.mainGate.z) < 5.0 && Math.abs(player.position.x) < 10.0) $('place').textContent = 'GUNGMUN MAIN PALACE GATE';
+  else if (isInPalaceCourtyard(player.position.x, player.position.z)) $('place').textContent = 'JOJEONG ROYAL COURTYARD';
   else if (isInsideTeaHouse(player.position.x, player.position.z)) $('place').textContent = 'TEA HOUSE INTERIOR';
   else if (Math.hypot(player.position.x - HERO_SITES.jeongja.x, player.position.z - HERO_SITES.jeongja.z) < 2.2) $('place').textContent = 'JEONGJA PAVILION';
   if (inAir) {
@@ -3242,11 +3332,14 @@ function frame(now) {
   } else {
     const inBoat = game?.isInSwanBoat?.();
     const inBalloon = game?.isInHotBalloon?.();
-    const inIndoor = !inBoat && !inBalloon && isInsideTeaHouse(player.position.x, player.position.z);
+    const inTea = !inBoat && !inBalloon && isInsideTeaHouse(player.position.x, player.position.z);
+    const inThrone = !inBoat && !inBalloon && isInsideThroneHall(player.position.x, player.position.z);
+    const inIndoor = inTea || inThrone;
     indoorCamBlend = T.MathUtils.lerp(indoorCamBlend, inIndoor ? 1 : 0, reduced ? 1 : 1 - Math.exp(-dt * 4.8));
-    let camDist = T.MathUtils.lerp(4.6 * camZoom, 2.35, indoorCamBlend);
-    let lookY = T.MathUtils.lerp(1.42, 0.96, indoorCamBlend);
-    let lookFwd = T.MathUtils.lerp(3.8, 1.45, indoorCamBlend);
+    let camDist = T.MathUtils.lerp(4.6 * camZoom, inThrone ? 3.45 : 2.35, indoorCamBlend);
+    let lookY = T.MathUtils.lerp(1.42, inThrone ? 1.32 : 0.96, indoorCamBlend);
+    let lookFwd = T.MathUtils.lerp(3.8, inThrone ? 2.4 : 1.45, indoorCamBlend);
+    updateSunShadowCenter(player.position.x, player.position.z);
     if (inBoat) {
       camDist = 5.9 * camZoom;
       lookY = 1.25;
@@ -3269,7 +3362,7 @@ function frame(now) {
       const floorCamY = Math.max(getWalkableHeight(camTarget.x, camTarget.z), WATER_LEVEL) + 0.35;
       if (camTarget.y < floorCamY) camTarget.y = floorCamY;
     }
-    if (indoorCamBlend > 0.05) {
+    if (indoorCamBlend > 0.05 && inTea) {
       const thSite = HERO_SITES.teaHouse;
       const thFloor = getTerrainHeight(thSite.x, thSite.z) + 0.785;
       const localCam = worldToBuildingLocal(camTarget.x, camTarget.z, thSite);
@@ -3279,9 +3372,15 @@ function frame(now) {
       camTarget.x = T.MathUtils.lerp(camTarget.x, clampedWorld.x, indoorCamBlend);
       camTarget.z = T.MathUtils.lerp(camTarget.z, clampedWorld.z, indoorCamBlend);
       camTarget.y = T.MathUtils.clamp(camTarget.y, thFloor + 0.92, thFloor + 2.48);
+    } else if (indoorCamBlend > 0.05 && inThrone) {
+      const th = PALACE_LAYOUT.throneHall;
+      const hFloor = 0.06 + th.floorY;
+      camTarget.x = T.MathUtils.clamp(camTarget.x, th.x - th.halfX + 0.85, th.x + th.halfX - 0.85);
+      camTarget.z = T.MathUtils.clamp(camTarget.z, th.z - th.halfZ + 0.85, th.z + th.halfZ - 0.85);
+      camTarget.y = T.MathUtils.clamp(camTarget.y, hFloor + 1.05, hFloor + 3.65);
     }
     camera.position.lerp(camTarget, reduced ? 1 : 1 - Math.exp(-dt * 5.2));
-    if (indoorCamBlend > 0.5) {
+    if (indoorCamBlend > 0.5 && inTea) {
       const thSite = HERO_SITES.teaHouse;
       const thFloor = getTerrainHeight(thSite.x, thSite.z) + 0.785;
       const lc = worldToBuildingLocal(camera.position.x, camera.position.z, thSite);
@@ -3291,6 +3390,12 @@ function frame(now) {
       camera.position.x = cw.x;
       camera.position.z = cw.z;
       camera.position.y = T.MathUtils.clamp(camera.position.y, thFloor + 0.92, thFloor + 2.48);
+    } else if (indoorCamBlend > 0.5 && inThrone) {
+      const th = PALACE_LAYOUT.throneHall;
+      const hFloor = 0.06 + th.floorY;
+      camera.position.x = T.MathUtils.clamp(camera.position.x, th.x - th.halfX + 0.85, th.x + th.halfX - 0.85);
+      camera.position.z = T.MathUtils.clamp(camera.position.z, th.z - th.halfZ + 0.85, th.z + th.halfZ - 0.85);
+      camera.position.y = T.MathUtils.clamp(camera.position.y, hFloor + 1.05, hFloor + 3.65);
     }
     const lookVertOff = -Math.sin(effPitch) * (lookFwd * 0.65);
     const fwBonus = game?.secretFireworks?.isActive && !inIndoor ? (inBalloon ? 3.0 : 3.4) : 0;
@@ -3429,7 +3534,7 @@ function frame(now) {
       pl.color.copy(vl.colorObj);
       pl.intensity = vl.intensity * curMoodLightScale;
       pl.distance = vl.distance;
-      pl.decay = vl.decay;
+      pl.decay = vl.decay ?? 1.8;
     } else {
       pl.intensity = 0;
     }
@@ -3790,6 +3895,7 @@ window.setGardenView = (pos, lookAt) => {
     return;
   }
   overrideCameraView = { pos, look: lookAt };
+  if (lookAt) updateSunShadowCenter(lookAt[0], lookAt[2], true);
 };
 
 window.setTopDownDebug = (enabled) => applyTopDownDebug(enabled);
@@ -3803,9 +3909,12 @@ window.setQualityPreset = (level) => {
   }
 };
 window.teleportPlayer = (x, z, targetYaw = 0, targetPitch = null) => {
+  overrideCameraView = null;
   player.position.set(x, getWalkableHeight(x, z), z);
+  player.rotation.y = targetYaw + Math.PI;
   yaw = targetYaw;
-  if (typeof targetPitch === 'number') pitch = clampPitch(targetPitch, isInsideTeaHouse(x, z));
+  updateSunShadowCenter(x, z, true);
+  if (typeof targetPitch === 'number') pitch = clampPitch(targetPitch, isInsideTeaHouse(x, z) || isInsideThroneHall(x, z));
 };
 window.setCameraAngles = (newYaw, newPitch) => {
   yaw = newYaw;

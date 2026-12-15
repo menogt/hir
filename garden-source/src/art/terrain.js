@@ -267,7 +267,7 @@ function createShrubCushionGeometry(rng) {
 function buildDistantMountainRidge(scene) {
   const group = new T.Group();
   const cx = 14.0;
-  const cz = -2.0;
+  const cz = 18.0;
 
   function makeMountainRing({ radius, segs, rows, baseH, peakAmp, seed, cMist, cSlope, cShadow, cSnow, snowStart }) {
     const positions = [];
@@ -337,14 +337,14 @@ function buildDistantMountainRidge(scene) {
     return new T.Mesh(geo, mat);
   }
 
-  // Tier 1: Outer towering snow-capped alpine peaks (r = 104)
+  // Tier 1: Outer towering snow-capped alpine peaks (r = 136)
   group.add(
     makeMountainRing({
-      radius: 104,
+      radius: 136,
       segs: 120,
       rows: 10,
-      baseH: 10.5,
-      peakAmp: 19.5,
+      baseH: 11.5,
+      peakAmp: 21.0,
       seed: 1.1,
       cMist: new T.Color('#9ec4e6'),
       cSlope: new T.Color('#5a84b8'),
@@ -354,14 +354,14 @@ function buildDistantMountainRidge(scene) {
     })
   );
 
-  // Tier 2: Mid craggy blue-teal valley ridges (r = 88)
+  // Tier 2: Mid craggy blue-teal valley ridges (r = 108)
   group.add(
     makeMountainRing({
-      radius: 88,
+      radius: 108,
       segs: 108,
       rows: 8,
-      baseH: 6.2,
-      peakAmp: 10.2,
+      baseH: 6.8,
+      peakAmp: 11.0,
       seed: 3.7,
       cMist: new T.Color('#8ab8d8'),
       cSlope: new T.Color('#477a8c'),
@@ -371,14 +371,14 @@ function buildDistantMountainRidge(scene) {
     })
   );
 
-  // Tier 3: Inner misty pine-clad rolling foothills framing the garden (r = 66)
+  // Tier 3: Inner misty pine-clad rolling foothills framing palace & garden (r = 84)
   group.add(
     makeMountainRing({
-      radius: 66,
+      radius: 84,
       segs: 96,
       rows: 6,
-      baseH: 3.4,
-      peakAmp: 4.8,
+      baseH: 3.6,
+      peakAmp: 5.2,
       seed: 6.4,
       cMist: new T.Color('#7ca892'),
       cSlope: new T.Color('#437c5a'),
@@ -397,8 +397,8 @@ export function buildTerrainAndFoliage(scene, lib) {
   const { materials } = lib;
   const dummy = new T.Object3D();
 
-  // 1. Sculpted mossy Korean spring terrain mesh (single draw call covering main garden + Moonlight Swan Lake)
-  const gGeo = new T.PlaneGeometry(132, 102, 168, 136);
+  // 1. Sculpted mossy Korean terrain mesh (single draw call covering Royal Palace + Secret Garden + Swan Lake)
+  const gGeo = new T.PlaneGeometry(148, 162, 176, 184);
   gGeo.rotateX(-Math.PI / 2);
   const pos = gGeo.attributes.position;
   const col = new Float32Array(pos.count * 3);
@@ -411,7 +411,7 @@ export function buildTerrainAndFoliage(scene, lib) {
 
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i) + 14.0;
-    const z = pos.getZ(i) - 2.0;
+    const z = pos.getZ(i) + 22.0;
     pos.setX(i, x);
     pos.setZ(i, z);
     const y = getGroundHeight(x, z);
@@ -486,9 +486,13 @@ export function buildTerrainAndFoliage(scene, lib) {
   const northRibbon = buildPathRibbonGeometry(PATH_CURVES.northSpur, 14, 1.15, 0.036);
   const pierRibbon = buildPathRibbonGeometry(PATH_CURVES.pierSpur, 22, 1.16, 0.036);
   const balloonRibbon = buildPathRibbonGeometry(PATH_CURVES.balloonSpur, 18, 1.12, 0.036);
+  const palaceAxisRibbon = buildPathRibbonGeometry(PATH_CURVES.palaceAxis, 24, 1.38, 0.036);
 
-  const gravelGeo = mergeGeometries([leftRibbon, rightRibbon, westApproach, eastApproach, northRibbon, pierRibbon, balloonRibbon], false);
-  [leftRibbon, rightRibbon, westApproach, eastApproach, northRibbon, pierRibbon, balloonRibbon].forEach((g) => g.dispose());
+  const gravelGeo = mergeGeometries(
+    [leftRibbon, rightRibbon, westApproach, eastApproach, northRibbon, pierRibbon, balloonRibbon, palaceAxisRibbon],
+    false
+  );
+  [leftRibbon, rightRibbon, westApproach, eastApproach, northRibbon, pierRibbon, balloonRibbon, palaceAxisRibbon].forEach((g) => g.dispose());
   const gravelMat = materials.gravelMat || materials.stoneMat;
   const gravelMesh = new T.Mesh(gravelGeo, gravelMat);
   gravelMesh.receiveShadow = true;

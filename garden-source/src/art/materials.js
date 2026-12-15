@@ -418,6 +418,81 @@ export function createMaterialLibrary(renderer) {
     metalness: 0.02
   });
 
+  // Joseon Royal Palace Stylized Materials (all cel-shaded to match the garden!)
+  const bakseokMat = new T.MeshStandardMaterial({
+    map: proc.bakseokColor,
+    bumpMap: proc.bakseokBump,
+    bumpScale: 0.032,
+    roughness: 0.92,
+    metalness: 0.02
+  });
+  applyStylizedShader(bakseokMat, { rimStrength: 0.08, coolShadowLift: 0.10 });
+
+  const vermilionPillarMat = new T.MeshStandardMaterial({
+    color: '#b83c30',
+    map: proc.timberColor,
+    bumpMap: proc.timberBump,
+    bumpScale: 0.028,
+    roughness: 0.72,
+    metalness: 0.04
+  });
+  applyStylizedShader(vermilionPillarMat, { rimStrength: 0.20, coolShadowLift: 0.14 });
+
+  const dancheongBeamMat = new T.MeshStandardMaterial({
+    map: proc.dancheongColor,
+    roughness: 0.74,
+    metalness: 0.04
+  });
+  applyStylizedShader(dancheongBeamMat, { rimStrength: 0.18, coolShadowLift: 0.14 });
+
+  const kkotdamMat = new T.MeshStandardMaterial({
+    map: proc.kkotdamColor,
+    bumpMap: proc.kkotdamBump,
+    bumpScale: 0.045,
+    roughness: 0.88,
+    metalness: 0.02
+  });
+  applyStylizedShader(kkotdamMat, {
+    snow: { strength: 0.16, minY: 0.78, noiseScale: 1.2 },
+    rimStrength: 0.16,
+    coolShadowLift: 0.14
+  });
+
+  const palacePlasterMat = new T.MeshStandardMaterial({
+    map: proc.palacePlasterColor,
+    roughness: 0.90,
+    metalness: 0.0
+  });
+  applyStylizedShader(palacePlasterMat, { rimStrength: 0.14, coolShadowLift: 0.12 });
+
+  // Soft warm Hanji lattice for large palace walls & gatehouse (avoids twilight bloom blow-out!)
+  const palaceHanjiMat = new T.MeshStandardMaterial({
+    map: proc.hanjiColor,
+    bumpMap: proc.hanjiBump,
+    bumpScale: 0.024,
+    emissiveMap: proc.hanjiEmissive,
+    emissive: new T.Color('#ffd394'),
+    emissiveIntensity: 0.22,
+    roughness: 0.84,
+    metalness: 0.0
+  });
+
+  const irworobongdoMat = new T.MeshStandardMaterial({
+    map: proc.irworobongdoTex,
+    emissiveMap: proc.irworobongdoTex,
+    emissive: new T.Color('#ffdca8'),
+    emissiveIntensity: 0.22,
+    roughness: 0.65,
+    metalness: 0.08
+  });
+
+  const palaceBronzeMat = new T.MeshStandardMaterial({
+    color: '#4c5e56',
+    roughness: 0.42,
+    metalness: 0.72
+  });
+  applyStylizedShader(palaceBronzeMat, { rimStrength: 0.24, coolShadowLift: 0.12 });
+
   const ropeMat = new T.MeshStandardMaterial({
     color: '#a68f6c',
     roughness: 0.94,
@@ -1055,6 +1130,14 @@ export function createMaterialLibrary(renderer) {
       foliage3DMat,
       dancheongSageMat,
       dancheongVermilionMat,
+      bakseokMat,
+      vermilionPillarMat,
+      dancheongBeamMat,
+      kkotdamMat,
+      palacePlasterMat,
+      palaceHanjiMat,
+      irworobongdoMat,
+      palaceBronzeMat,
       ropeMat,
       bakedPropsMat,
       cherryPetalMat,
@@ -1164,7 +1247,14 @@ export function globalBatchStaticScene(scene, roots, lib, skipObjects = []) {
     materials.woodDarkMat,
     materials.roofTileMat,
     materials.hanjiMat,
-    materials.shojiMat
+    materials.shojiMat,
+    materials.bakseokMat,
+    materials.vermilionPillarMat,
+    materials.dancheongBeamMat,
+    materials.kkotdamMat,
+    materials.palacePlasterMat,
+    materials.palaceHanjiMat,
+    materials.palaceBronzeMat
   ]);
 
   const texturedBuckets = new Map();

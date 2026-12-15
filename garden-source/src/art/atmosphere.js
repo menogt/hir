@@ -10,6 +10,7 @@ import {
   pathCorridorSignedDistance,
   getGroundHeight,
   isInsideTeaHouse,
+  isInPalaceCourtyard,
   isOnBridge,
   isOnSwanPier,
   buildingLocalToWorld
@@ -158,7 +159,8 @@ function attachWindSway(mat, cacheKey, amp = 0.22, tipWaveBoost = false) {
 }
 
 function isGrassAllowed(x, z) {
-  // Keep water banks, ALL walking tracks, stepping stones, bridges, piers, and plazas 100% clean & manicured!
+  // Keep water banks, Royal Palace Courtyard, ALL walking tracks, stepping stones, bridges, piers, and plazas 100% clean!
+  if (isInPalaceCourtyard(x, z) || z > 23.2) return false;
   if (waterSignedDistance(x, z) < 0.75) return false;
   if (pathCorridorSignedDistance(x, z) < 1.95) return false;
   if (isOnBridge(x, z, 2.4, 2.4) || isOnSwanPier(x, z, 2.2, 2.2)) return false;
@@ -325,7 +327,9 @@ export function buildGardenAtmosphere(scene, lib) {
     [HERO_SITES.jeongja.x - 1.5, HERO_SITES.jeongja.z + 1.4],
     [HERO_SITES.blossomGrove.x, HERO_SITES.blossomGrove.z + 1.5],
     [SWAN_LAKE.pierX1 + 1.2, SWAN_LAKE.pierZ],
-    [SWAN_LAKE.islandX, SWAN_LAKE.islandZ]
+    [SWAN_LAKE.islandX, SWAN_LAKE.islandZ],
+    [0.0, 52.0],
+    [0.0, 38.0]
   ];
   beamAnchors.forEach(([bx, bz]) => {
     const m = new T.Mesh(beamGeo, beamMat);

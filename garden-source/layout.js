@@ -19,7 +19,66 @@ export const WORLD_BOUNDS = {
   minX: -28.5,
   maxX: 57.5,
   minZ: -28.0,
-  maxZ: 24.5
+  maxZ: 74.0
+};
+
+/**
+ * Traditional Joseon Dynasty Royal Palace Layout (Gyeongbokgung Oejon + Changdeokgung Huwon axis).
+ * Positioned cleanly south of the Secret Garden (z in [25.5, 72.5]) for zero overlap with existing landmarks.
+ */
+export const PALACE_LAYOUT = {
+  courtyard: {
+    minX: -22.2,
+    maxX: 22.2,
+    minZ: 26.2,
+    maxZ: 66.5,
+    eodoHalfW: 2.35
+  },
+  mainGate: {
+    x: 0.0,
+    z: 68.2,
+    halfX: 6.8,
+    halfZ: 2.6,
+    archHalfW: 1.55,
+    sideArchX: 4.1,
+    sideArchHalfW: 1.05
+  },
+  woldae: {
+    x: 0.0,
+    z: 38.0,
+    lowerHalfX: 11.2,
+    lowerHalfZ: 7.4,
+    upperHalfX: 8.8,
+    upperHalfZ: 5.4,
+    lowerY: 0.68,
+    upperY: 1.36,
+    stairHalfW: 3.1
+  },
+  throneHall: {
+    x: 0.0,
+    z: 37.8,
+    halfX: 6.8,
+    halfZ: 4.1,
+    floorY: 1.48,
+    doorHalfW: 1.85
+  },
+  huwonGate: {
+    x: 0.0,
+    z: 26.2,
+    halfX: 3.2,
+    openingHalfX: 1.95
+  },
+  haenggak: {
+    westX: -22.2,
+    eastX: 22.2,
+    zStart: 26.8,
+    zEnd: 66.2,
+    southZ: 66.5,
+    southGapHalfX: 6.8,
+    corridorHalfW: 1.65,
+    deckY: 0.34,
+    bayLen: 3.94
+  }
 };
 
 export const SWAN_LAKE = {
@@ -79,7 +138,10 @@ export const BRIDGE_CONFIG = {
 };
 
 export const HERO_SITES = {
-  spawn: { x: -5.2, z: 16.6, yaw: -0.24 },
+  spawn: { x: 0.0, z: 61.8, yaw: 0.0 },
+  gardenEntrance: { x: -5.2, z: 16.6, yaw: -0.24 },
+  palaceGate: { x: 0.0, z: 62.0, yaw: 0.0 },
+  throneHall: { x: 0.0, z: 37.8, rotY: 0.0, footprintRadius: 9.5 },
   teaHouse: { x: -10.3, z: -8.4, rotY: 0.28, footprintRadius: 4.5 },
   jeongja: { x: 8.2, z: -6.3, rotY: -0.26, footprintRadius: 3.8 },
   bridgeWest: { x: -4.8, z: 0.0, footprintRadius: 3.0 },
@@ -128,6 +190,9 @@ export const KEEP_OUT_ZONES = [
   { id: 'balloon-pad', x: HERO_SITES.balloonPad.x, z: HERO_SITES.balloonPad.z, footprintRadius: HERO_SITES.balloonPad.footprintRadius, kind: 'balloon', label: 'Balloon Meadow' },
   { id: 'bridge-west', x: HERO_SITES.bridgeWest.x, z: HERO_SITES.bridgeWest.z, footprintRadius: HERO_SITES.bridgeWest.footprintRadius, kind: 'bridge', label: 'Bridge West' },
   { id: 'bridge-east', x: HERO_SITES.bridgeEast.x, z: HERO_SITES.bridgeEast.z, footprintRadius: HERO_SITES.bridgeEast.footprintRadius, kind: 'bridge', label: 'Bridge East' },
+  { id: 'palace-throne-hall', x: PALACE_LAYOUT.woldae.x, z: PALACE_LAYOUT.woldae.z, footprintRadius: 9.5, kind: 'palace', label: 'Jeongjeon Throne Hall' },
+  { id: 'palace-courtyard', x: 0.0, z: 54.0, footprintRadius: 6.0, kind: 'palace', label: 'Jojeong Royal Courtyard' },
+  { id: 'palace-main-gate', x: PALACE_LAYOUT.mainGate.x, z: PALACE_LAYOUT.mainGate.z, footprintRadius: 6.4, kind: 'palace', label: 'Gungmun Main Gate' },
   ...Object.entries(STATION_LAYOUT).map(([id, cfg]) => ({ id, ...cfg }))
 ];
 
@@ -187,13 +252,21 @@ const BALLOON_SPUR_CONTROL_PTS = [
   new T.Vector3(-17.0, 0, 15.6)
 ];
 
+const PALACE_AXIS_CONTROL_PTS = [
+  new T.Vector3(-5.2, 0, 16.4),
+  new T.Vector3(-2.6, 0, 21.0),
+  new T.Vector3(0.0, 0, 25.4),
+  new T.Vector3(0.0, 0, 29.0)
+];
+
 export const PATH_CURVES = {
   left: new T.CatmullRomCurve3(LEFT_PATH_CONTROL_PTS, false, 'catmullrom', 0.45),
   right: new T.CatmullRomCurve3(RIGHT_PATH_CONTROL_PTS, false, 'catmullrom', 0.45),
   bridge: new T.CatmullRomCurve3(BRIDGE_PATH_CONTROL_PTS, false, 'catmullrom', 0.25),
   northSpur: new T.CatmullRomCurve3(NORTH_SPUR_CONTROL_PTS, false, 'catmullrom', 0.25),
   pierSpur: new T.CatmullRomCurve3(PIER_SPUR_CONTROL_PTS, false, 'catmullrom', 0.25),
-  balloonSpur: new T.CatmullRomCurve3(BALLOON_SPUR_CONTROL_PTS, false, 'catmullrom', 0.25)
+  balloonSpur: new T.CatmullRomCurve3(BALLOON_SPUR_CONTROL_PTS, false, 'catmullrom', 0.25),
+  palaceAxis: new T.CatmullRomCurve3(PALACE_AXIS_CONTROL_PTS, false, 'catmullrom', 0.35)
 };
 
 // Pre-sampled dense polyline segments for fast exact point-to-path distance queries
@@ -218,7 +291,8 @@ export const PATH_SAMPLES = {
   bridge: sampleCurveSegments(PATH_CURVES.bridge, 32, 1.05),
   northSpur: sampleCurveSegments(PATH_CURVES.northSpur, 12, 1.15),
   pierSpur: sampleCurveSegments(PATH_CURVES.pierSpur, 18, 1.15),
-  balloonSpur: sampleCurveSegments(PATH_CURVES.balloonSpur, 16, 1.12)
+  balloonSpur: sampleCurveSegments(PATH_CURVES.balloonSpur, 16, 1.12),
+  palaceAxis: sampleCurveSegments(PATH_CURVES.palaceAxis, 24, 1.45)
 };
 
 const ALL_PATH_SEGMENTS = [
@@ -227,7 +301,8 @@ const ALL_PATH_SEGMENTS = [
   ...PATH_SAMPLES.bridge.segs,
   ...PATH_SAMPLES.northSpur.segs,
   ...PATH_SAMPLES.pierSpur.segs,
-  ...PATH_SAMPLES.balloonSpur.segs
+  ...PATH_SAMPLES.balloonSpur.segs,
+  ...PATH_SAMPLES.palaceAxis.segs
 ];
 
 function pointToSegmentDistSq(px, pz, ax, az, bx, bz) {
@@ -392,20 +467,27 @@ export function getGroundHeight(x, z) {
   const waterShoreFlat = T.MathUtils.smoothstep(dWater, 0.95, 3.6);
   flatMask *= waterShoreFlat;
 
+  // Level the entire Joseon Royal Palace plateau (z in [23.5, 73.0], x in [-26.5, 26.5]) cleanly at y = 0.06
+  const inPalaceX = Math.max(0, Math.abs(x) - 25.0);
+  const inPalaceZ = z < 24.0 ? 24.0 - z : z > 72.5 ? z - 72.5 : 0;
+  const palaceDist = Math.hypot(inPalaceX, inPalaceZ);
+  const palaceMask = T.MathUtils.smoothstep(palaceDist, 0.0, 4.5);
+  flatMask *= palaceMask;
+
   // Soft natural garden undulations in outer lawn / tree hills
   const gentle =
     Math.sin(x * 0.14 + 0.5) * Math.cos(z * 0.12 - 0.3) * 0.42 +
     Math.sin((x + z) * 0.08) * 0.24;
 
-  // Distant soft perimeter berms outside the walking loop and eastern Moonlight Swan Lake
-  const edgeXLeft = Math.max(0, -24.5 - x);
+  // Distant soft perimeter berms outside the walking loop, Swan Lake, and Royal Palace complex
+  const edgeXLeft = Math.max(0, -25.5 - x);
   const edgeXRight = Math.max(0, x - 54.0);
   const edgeX = edgeXLeft + edgeXRight;
   const edgeNorth = Math.max(0, -23.5 - z);
-  const edgeSouth = Math.max(0, z - 18.5);
+  const edgeSouth = Math.max(0, z - 72.0);
   const perimeterRise = Math.min(
     2.4,
-    edgeX * edgeX * 0.012 + edgeNorth * edgeNorth * 0.014 + edgeSouth * edgeSouth * 0.01
+    (edgeX * edgeX * 0.012 + edgeNorth * edgeNorth * 0.014 + edgeSouth * edgeSouth * 0.01) * palaceMask
   );
 
   return Math.max(0.04, 0.06 + gentle * flatMask + perimeterRise);
@@ -434,6 +516,24 @@ export function buildingLocalToWorld(lx, lz, site) {
 export function isInsideTeaHouse(x, z) {
   const { lx, lz } = worldToBuildingLocal(x, z, HERO_SITES.teaHouse);
   return lx >= -2.95 && lx <= 2.45 && Math.abs(lz) <= 2.25;
+}
+
+export function isInsideThroneHall(x, z) {
+  const th = PALACE_LAYOUT.throneHall;
+  return Math.abs(x - th.x) <= th.halfX - 0.35 && Math.abs(z - th.z) <= th.halfZ - 0.35;
+}
+
+export function isInPalaceCourtyard(x, z) {
+  const c = PALACE_LAYOUT.courtyard;
+  return x >= c.minX - 2.0 && x <= c.maxX + 2.0 && z >= c.minZ - 1.5 && z <= PALACE_LAYOUT.mainGate.z + 4.5;
+}
+
+export function isInHaenggakCorridor(x, z) {
+  const hg = PALACE_LAYOUT.haenggak;
+  const onWest = Math.abs(x - hg.westX) <= hg.corridorHalfW && z >= hg.zStart && z <= hg.zEnd;
+  const onEast = Math.abs(x - hg.eastX) <= hg.corridorHalfW && z >= hg.zStart && z <= hg.zEnd;
+  const onSouth = Math.abs(z - hg.southZ) <= hg.corridorHalfW && Math.abs(x) >= hg.southGapHalfX && Math.abs(x) <= hg.eastX;
+  return onWest || onEast || onSouth;
 }
 
 export function getCozySeats() {
@@ -498,6 +598,26 @@ export function getCozySeats() {
       faceZ: jjSFace.z,
       label: 'Sit in the Jeongja Pavilion',
       place: 'JEONGJA PAVILION'
+    },
+    {
+      id: 'throne-left',
+      x: PALACE_LAYOUT.throneHall.x - 0.85,
+      z: PALACE_LAYOUT.throneHall.z - 0.85,
+      yOffset: 0.36,
+      faceX: PALACE_LAYOUT.throneHall.x - 0.85,
+      faceZ: PALACE_LAYOUT.throneHall.z + 4.5,
+      label: 'Sit on the Royal Dais',
+      place: 'JEONGJEON THRONE HALL'
+    },
+    {
+      id: 'throne-right',
+      x: PALACE_LAYOUT.throneHall.x + 0.85,
+      z: PALACE_LAYOUT.throneHall.z - 0.85,
+      yOffset: 0.36,
+      faceX: PALACE_LAYOUT.throneHall.x + 0.85,
+      faceZ: PALACE_LAYOUT.throneHall.z + 4.5,
+      label: 'Sit on the Royal Dais',
+      place: 'JEONGJEON THRONE HALL'
     }
   ];
 }
@@ -554,6 +674,60 @@ export function getBuildingDeckHeight(x, z, groundY) {
   } else if (bpDist <= 3.95 && x > bp.x + 2.3) {
     const tb = 1 - T.MathUtils.smoothstep(bpDist, 3.15, 3.95);
     h = Math.max(h, T.MathUtils.lerp(groundY, bpFloor, tb));
+  }
+
+  // Joseon Palace Two-Tier Granite Woldae Terrace, South & North Staircases, and Jeongjeon Throne Hall Floor
+  const wd = PALACE_LAYOUT.woldae;
+  const hall = PALACE_LAYOUT.throneHall;
+  const pBase = 0.06;
+  const lowerTop = pBase + wd.lowerY;
+  const upperTop = pBase + wd.upperY;
+  const hallTop = pBase + hall.floorY;
+  const dxW = Math.abs(x - wd.x);
+  const dzW = z - wd.z;
+  const absDzW = Math.abs(dzW);
+
+  if (Math.abs(x - hall.x) <= hall.halfX && Math.abs(z - hall.z) <= hall.halfZ) {
+    h = Math.max(h, hallTop);
+  } else if (dxW <= wd.upperHalfX && absDzW <= wd.upperHalfZ) {
+    h = Math.max(h, upperTop);
+  } else if (dxW <= wd.lowerHalfX && absDzW <= wd.lowerHalfZ) {
+    // Upper stair ramp between lower terrace and upper terrace (on both South +Z and North -Z center stairs)
+    if (dxW <= wd.stairHalfW && absDzW > wd.upperHalfZ && absDzW <= wd.lowerHalfZ) {
+      const tu = 1 - T.MathUtils.smoothstep(absDzW, wd.upperHalfZ, wd.lowerHalfZ);
+      h = Math.max(h, T.MathUtils.lerp(lowerTop, upperTop, tu));
+    } else {
+      h = Math.max(h, lowerTop);
+    }
+  } else if (dxW <= wd.stairHalfW && absDzW > wd.lowerHalfZ && absDzW <= wd.lowerHalfZ + 2.2) {
+    // Lower stair ramp from courtyard Bakseok floor up onto the lower Woldae terrace
+    const tl = 1 - T.MathUtils.smoothstep(absDzW, wd.lowerHalfZ, wd.lowerHalfZ + 2.2);
+    h = Math.max(h, T.MathUtils.lerp(groundY, lowerTop, tl));
+  }
+
+  // Walkable Haenggak Royal Corridor raised wooden galleries (West, East, and South flanking wings)
+  const hg = PALACE_LAYOUT.haenggak;
+  const hgFloor = pBase + hg.deckY;
+  const inWestHg = Math.abs(x - hg.westX) <= hg.corridorHalfW && z >= hg.zStart && z <= hg.zEnd;
+  const inEastHg = Math.abs(x - hg.eastX) <= hg.corridorHalfW && z >= hg.zStart && z <= hg.zEnd;
+  const inSouthHg = Math.abs(z - hg.southZ) <= hg.corridorHalfW && Math.abs(x) >= hg.southGapHalfX && Math.abs(x) <= hg.eastX + hg.corridorHalfW;
+  if (inWestHg || inEastHg || inSouthHg) {
+    h = Math.max(h, hgFloor);
+  } else {
+    // Gentle courtyard-side step onto Haenggak galleries
+    const stepWest = x > hg.westX + hg.corridorHalfW && x <= hg.westX + hg.corridorHalfW + 0.85 && z >= hg.zStart && z <= hg.zEnd;
+    const stepEast = x < hg.eastX - hg.corridorHalfW && x >= hg.eastX - hg.corridorHalfW - 0.85 && z >= hg.zStart && z <= hg.zEnd;
+    const stepSouth = z < hg.southZ - hg.corridorHalfW && z >= hg.southZ - hg.corridorHalfW - 0.85 && Math.abs(x) >= hg.southGapHalfX && Math.abs(x) <= hg.eastX;
+    if (stepWest) {
+      const tw = 1 - T.MathUtils.smoothstep(x, hg.westX + hg.corridorHalfW, hg.westX + hg.corridorHalfW + 0.85);
+      h = Math.max(h, T.MathUtils.lerp(groundY, hgFloor, tw));
+    } else if (stepEast) {
+      const te = T.MathUtils.smoothstep(x, hg.eastX - hg.corridorHalfW - 0.85, hg.eastX - hg.corridorHalfW);
+      h = Math.max(h, T.MathUtils.lerp(groundY, hgFloor, te));
+    } else if (stepSouth) {
+      const ts = T.MathUtils.smoothstep(z, hg.southZ - hg.corridorHalfW - 0.85, hg.southZ - hg.corridorHalfW);
+      h = Math.max(h, T.MathUtils.lerp(groundY, hgFloor, ts));
+    }
   }
 
   return h;
@@ -747,6 +921,11 @@ export function canPlace(x, z, radius = 0.6, options = {}) {
   for (let i = 0; i < FOREGROUND_STEPPING_STONES.length; i++) {
     const st = FOREGROUND_STEPPING_STONES[i];
     if (Math.hypot(x - st.x, z - st.z) < radius + 0.72) return false;
+  }
+
+  // 5b. Keep dynamic garden props (trees, boulders, shrubs) completely out of the Royal Palace Courtyard & Gate
+  if (isInPalaceCourtyard(x, z)) {
+    return false;
   }
 
   // 6. Explicit keep-out zones check (tea house, jeongja, bridge landings, 4 discoveries, 10 memory pockets)
