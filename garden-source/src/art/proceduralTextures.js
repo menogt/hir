@@ -414,51 +414,48 @@ function buildHanjiMaps(aniso) {
 }
 
 /**
- * 6. Stylized Hand-Painted Inazuma Cherry Bark (1024×1024 dark plum-chestnut bark + crisp lenticels + moss flecks)
+ * 6. Stylized Hand-Painted Cherry Bark (restored from pre-today 8b540c8)
  */
 function buildCherryBarkMaps(aniso) {
   const rng = makeRng(606);
-  const S = 1024;
-  const [cCol, ctxC] = makeCanvas(S);
-  const [cBmp, ctxB] = makeCanvas(S);
-  const [cRgh, ctxR] = makeCanvas(S);
+  const [cCol, ctxC] = makeCanvas(512);
+  const [cBmp, ctxB] = makeCanvas(512);
+  const [cRgh, ctxR] = makeCanvas(512);
 
-  ctxC.fillStyle = '#482d2d';
-  ctxC.fillRect(0, 0, S, S);
+  ctxC.fillStyle = '#6b4a3c';
+  ctxC.fillRect(0, 0, 512, 512);
   ctxB.fillStyle = '#808080';
-  ctxB.fillRect(0, 0, S, S);
+  ctxB.fillRect(0, 0, 512, 512);
   ctxR.fillStyle = '#d4d4d4';
-  ctxR.fillRect(0, 0, S, S);
+  ctxR.fillRect(0, 0, 512, 512);
 
-  // Sculpted painterly bark plates & deep plum-umber furrows
-  for (let i = 0; i < 90; i++) {
-    const x = rng() * S;
-    const w = 16 + rng() * 34;
-    const dark = rng() > 0.45;
-    ctxC.strokeStyle = dark ? 'rgba(24,13,18,0.52)' : 'rgba(104,70,66,0.38)';
+  for (let i = 0; i < 44; i++) {
+    const x = rng() * 512;
+    const w = 10 + rng() * 22;
+    const dark = rng() > 0.48;
+    ctxC.strokeStyle = dark ? 'rgba(34,23,23,0.42)' : 'rgba(118,92,80,0.34)';
     ctxC.lineWidth = w;
     ctxC.beginPath();
     ctxC.moveTo(x, 0);
-    ctxC.bezierCurveTo(x + (rng() - 0.5) * 52, S * 0.33, x + (rng() - 0.5) * 52, S * 0.66, x, S);
+    ctxC.bezierCurveTo(x + (rng() - 0.5) * 28, 170, x + (rng() - 0.5) * 28, 340, x, 512);
     ctxC.stroke();
 
-    ctxB.strokeStyle = dark ? 'rgba(38,38,38,0.55)' : 'rgba(205,205,205,0.50)';
+    ctxB.strokeStyle = dark ? 'rgba(48,48,48,0.45)' : 'rgba(192,192,192,0.45)';
     ctxB.lineWidth = w * 0.85;
     ctxB.beginPath();
     ctxB.moveTo(x, 0);
-    ctxB.bezierCurveTo(x + (rng() - 0.5) * 44, S * 0.33, x + (rng() - 0.5) * 44, S * 0.66, x, S);
+    ctxB.bezierCurveTo(x + (rng() - 0.5) * 24, 170, x + (rng() - 0.5) * 24, 340, x, 512);
     ctxB.stroke();
   }
 
-  // Signature horizontal cherry-bark lenticels (warm rose-tan) & subtle moss flecks
-  for (let i = 0; i < 320; i++) {
-    const x = rng() * S;
-    const y = rng() * S;
-    const len = 32 + rng() * 76;
-    const h = 5 + rng() * 7;
-    ctxC.fillStyle = rng() > 0.22 ? 'rgba(154,116,104,0.46)' : 'rgba(84,126,74,0.38)';
+  for (let i = 0; i < 160; i++) {
+    const x = rng() * 512;
+    const y = rng() * 512;
+    const len = 18 + rng() * 44;
+    const h = 3 + rng() * 4.5;
+    ctxC.fillStyle = rng() > 0.25 ? 'rgba(142,114,98,0.42)' : 'rgba(92,118,78,0.32)';
     ctxC.beginPath();
-    ctxC.roundRect(x, y, len, h, 3);
+    ctxC.roundRect(x, y, len, h, 2);
     ctxC.fill();
   }
 
@@ -470,71 +467,58 @@ function buildCherryBarkMaps(aniso) {
 }
 
 /**
- * 7. Hand-Painted 1024×1024 Genshin-Style Meadow Ground (rich painterly brushwork, moss & sunlight dapple)
+ * 7. Hand-Painted Albion Stylized Meadow Grass (restored from pre-today 8b540c8)
  */
 function buildMossyGrassMaps(aniso) {
   const rng = makeRng(707);
-  const S = 1024;
-  const [cCol, ctxC] = makeCanvas(S);
-  const [cBmp, ctxB] = makeCanvas(S);
-  const [cRgh, ctxR] = makeCanvas(S);
+  const [cCol, ctxC] = makeCanvas(512);
+  const [cBmp, ctxB] = makeCanvas(512);
+  const [cRgh, ctxR] = makeCanvas(512);
 
-  ctxC.fillStyle = '#86b864';
-  ctxC.fillRect(0, 0, S, S);
+  ctxC.fillStyle = '#9cc078';
+  ctxC.fillRect(0, 0, 512, 512);
   ctxB.fillStyle = '#808080';
-  ctxB.fillRect(0, 0, S, S);
+  ctxB.fillRect(0, 0, 512, 512);
   ctxR.fillStyle = '#e6e6e6';
-  ctxR.fillRect(0, 0, S, S);
+  ctxR.fillRect(0, 0, 512, 512);
 
-  // Broad painterly meadow patches (warm sunlit chartreuse vs cool emerald-teal shade)
-  for (let i = 0; i < 240; i++) {
-    const x = rng() * S;
-    const y = rng() * S;
-    const rx = 42 + rng() * 98;
-    const ry = 28 + rng() * 68;
+  for (let i = 0; i < 140; i++) {
+    const x = rng() * 512;
+    const y = rng() * 512;
+    const rx = 24 + rng() * 54;
+    const ry = 18 + rng() * 38;
     const pick = rng();
     ctxC.fillStyle =
       pick < 0.34
-        ? 'rgba(48, 114, 82, 0.28)'    // cool forest-emerald shade
-        : pick < 0.72
-          ? 'rgba(188, 222, 96, 0.30)' // warm sunlit golden-lime meadow
-          : 'rgba(98, 152, 82, 0.24)';
-    for (const ox of [-S, 0, S]) {
-      for (const oy of [-S, 0, S]) {
-        if (x + ox + rx < 0 || x + ox - rx > S || y + oy + ry < 0 || y + oy - ry > S) continue;
-        ctxC.beginPath();
-        ctxC.ellipse(x + ox, y + oy, rx, ry, rng() * Math.PI, 0, Math.PI * 2);
-        ctxC.fill();
-      }
-    }
+        ? 'rgba(62, 120, 92, 0.26)'
+        : pick < 0.70
+          ? 'rgba(196, 214, 104, 0.28)'
+          : 'rgba(110, 144, 96, 0.22)';
+    ctxC.beginPath();
+    ctxC.ellipse(x, y, rx, ry, rng() * Math.PI, 0, Math.PI * 2);
+    ctxC.fill();
   }
 
-  // Crisp painterly grass stroke tufts & clover accents
-  for (let i = 0; i < 1400; i++) {
-    const x = rng() * S;
-    const y = rng() * S;
-    const blades = 3 + (i % 2);
-    const pick = rng();
-    ctxC.strokeStyle =
-      pick > 0.55
-        ? 'rgba(186, 224, 112, 0.48)'
-        : pick > 0.22
-          ? 'rgba(72, 128, 68, 0.42)'
-          : 'rgba(46, 94, 62, 0.38)';
-    ctxC.lineWidth = 3.2;
+  for (let i = 0; i < 520; i++) {
+    const x = rng() * 512;
+    const y = rng() * 512;
+    const blades = 3;
+    const light = rng() > 0.45;
+    ctxC.strokeStyle = light ? 'rgba(168, 194, 130, 0.42)' : 'rgba(66, 96, 68, 0.38)';
+    ctxC.lineWidth = 2.6;
     ctxC.lineCap = 'round';
     for (let b = 0; b < blades; b++) {
-      const ox = (b - 1) * 5.5;
-      const h = 11 + rng() * 14;
-      const lean = (b - 1) * 5 + (rng() - 0.5) * 4;
+      const ox = (b - 1) * 4;
+      const h = 8 + rng() * 10;
+      const lean = (b - 1) * 4 + (rng() - 0.5) * 3;
       ctxC.beginPath();
       ctxC.moveTo(x + ox, y);
       ctxC.quadraticCurveTo(x + ox + lean * 0.5, y - h * 0.6, x + ox + lean, y - h);
       ctxC.stroke();
     }
-    const bv = pick > 0.5 ? 176 : 92;
+    const bv = light ? 172 : 96;
     ctxB.fillStyle = `rgba(${bv},${bv},${bv},0.35)`;
-    ctxB.fillRect(x - 5, y - 8, 10, 8);
+    ctxB.fillRect(x - 4, y - 6, 8, 6);
   }
 
   return {
@@ -545,20 +529,18 @@ function buildMossyGrassMaps(aniso) {
 }
 
 /**
- * 8. Bleed-Safe 1024×1024 Genshin Impact Inazuma Sakura Blossom Cluster Alpha Card
- * High-contrast 4-tier anime painterliness: deep magenta-plum shaded undersides -> vibrant rose -> sunlit ivory-blush petals!
+ * 8. Bleed-Safe Hand-Painted Sakura Blossom Cluster Alpha Card (restored from pre-today 8b540c8)
  */
 function buildSakuraAlphaCard(aniso) {
   const rng = makeRng(808);
-  const S = 1024;
-  const [rgbCanvas, rgbCtx] = makeCanvas(S);
-  const [maskCanvas, maskCtx] = makeCanvas(S);
+  const [rgbCanvas, rgbCtx] = makeCanvas(512);
+  const [maskCanvas, maskCtx] = makeCanvas(512);
 
-  rgbCtx.fillStyle = '#ea8eb6';
-  rgbCtx.fillRect(0, 0, S, S);
-  maskCtx.clearRect(0, 0, S, S);
+  rgbCtx.fillStyle = '#F2C0D0';
+  rgbCtx.fillRect(0, 0, 512, 512);
+  maskCtx.clearRect(0, 0, 512, 512);
 
-  function drawFivePetalBlossom(cx, cy, r, rot, baseColor, rimColor, drawStamen = true) {
+  function drawFivePetalBlossom(cx, cy, r, rot, baseColor, rimColor) {
     for (const [ctx, isMask] of [[rgbCtx, false], [maskCtx, true]]) {
       ctx.save();
       ctx.translate(cx, cy);
@@ -569,31 +551,31 @@ function buildSakuraAlphaCard(aniso) {
         if (isMask) {
           ctx.fillStyle = '#ffffff';
         } else {
-          const g = ctx.createRadialGradient(0, r * 0.20, r * 0.08, 0, r * 0.58, r * 0.96);
+          const g = ctx.createRadialGradient(0, r * 0.22, r * 0.1, 0, r * 0.55, r * 0.9);
           g.addColorStop(0, baseColor);
           g.addColorStop(1, rimColor);
           ctx.fillStyle = g;
         }
         ctx.beginPath();
         ctx.moveTo(0, 0);
-        ctx.bezierCurveTo(-r * 0.54, r * 0.28, -r * 0.46, r * 0.94, -r * 0.08, r * 1.0);
+        ctx.bezierCurveTo(-r * 0.52, r * 0.28, -r * 0.45, r * 0.92, -r * 0.08, r * 0.98);
         ctx.lineTo(0, r * 0.84);
-        ctx.lineTo(r * 0.08, r * 1.0);
-        ctx.bezierCurveTo(r * 0.46, r * 0.94, r * 0.54, r * 0.28, 0, 0);
+        ctx.lineTo(r * 0.08, r * 0.98);
+        ctx.bezierCurveTo(r * 0.45, r * 0.92, r * 0.52, r * 0.28, 0, 0);
         ctx.closePath();
         ctx.fill();
         ctx.restore();
       }
-      if (!isMask && drawStamen) {
-        ctx.fillStyle = '#9c3664';
+      if (!isMask) {
+        ctx.fillStyle = '#c46c92';
         ctx.beginPath();
         ctx.arc(0, 0, r * 0.17, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#ffe9a8';
+        ctx.fillStyle = '#fde6ab';
         for (let s = 0; s < 5; s++) {
           const sa = (s / 5) * Math.PI * 2;
           ctx.beginPath();
-          ctx.arc(Math.cos(sa) * r * 0.22, Math.sin(sa) * r * 0.22, Math.max(2.2, r * 0.06), 0, Math.PI * 2);
+          ctx.arc(Math.cos(sa) * r * 0.2, Math.sin(sa) * r * 0.2, Math.max(1.4, r * 0.055), 0, Math.PI * 2);
           ctx.fill();
         }
       }
@@ -601,49 +583,32 @@ function buildSakuraAlphaCard(aniso) {
     }
   }
 
-  // Subtle dark-plum interior twigs peeking through the blossom cluster
-  for (let t = 0; t < 6; t++) {
-    const a = (t / 6) * Math.PI * 2 + 0.3;
-    for (const [ctx, isMask] of [[rgbCtx, false], [maskCtx, true]]) {
-      ctx.strokeStyle = isMask ? '#ffffff' : '#4a2534';
-      ctx.lineWidth = 10;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(S * 0.5, S * 0.56);
-      ctx.quadraticCurveTo(S * 0.5 + Math.cos(a) * 160, S * 0.52 + Math.sin(a) * 120, S * 0.5 + Math.cos(a) * 290, S * 0.5 + Math.sin(a) * 200);
-      ctx.stroke();
-    }
+  for (let i = 0; i < 40; i++) {
+    const a = rng() * Math.PI * 2;
+    const rad = Math.pow(rng(), 0.65) * 182;
+    const cx = 256 + Math.cos(a) * rad;
+    const cy = 276 + Math.sin(a) * rad * 0.86;
+    drawFivePetalBlossom(cx, cy, 28 + rng() * 18, rng() * Math.PI * 2, '#C780A2', '#E29EB9');
+  }
+  for (let i = 0; i < 52; i++) {
+    const a = rng() * Math.PI * 2;
+    const rad = Math.pow(rng(), 0.72) * 172;
+    const cx = 256 + Math.cos(a) * rad;
+    const cy = 248 + Math.sin(a) * rad * 0.88;
+    drawFivePetalBlossom(cx, cy, 24 + rng() * 16, rng() * Math.PI * 2, '#ECA4C0', '#F7D2DF');
+  }
+  for (let i = 0; i < 38; i++) {
+    const a = rng() * Math.PI * 2;
+    const rad = Math.pow(rng(), 0.76) * 142;
+    const cx = 256 + Math.cos(a) * rad;
+    const cy = 212 + Math.sin(a) * rad * 0.78;
+    drawFivePetalBlossom(cx, cy, 19 + rng() * 14, rng() * Math.PI * 2, '#F9DCE5', '#FFF7FA');
   }
 
-  // Layer 1 (rich deep magenta-violet shaded underside — creates true Genshin anime depth!)
-  for (let i = 0; i < 65; i++) {
-    const a = rng() * Math.PI * 2;
-    const rad = Math.pow(rng(), 0.65) * 380;
-    const cx = S * 0.5 + Math.cos(a) * rad;
-    const cy = S * 0.58 + Math.sin(a) * rad * 0.72;
-    drawFivePetalBlossom(cx, cy, 46 + rng() * 34, rng() * Math.PI * 2, '#963b6d', '#c45b92', false);
-  }
-  // Layer 2 (vibrant Inazuma sakura rose body)
-  for (let i = 0; i < 82; i++) {
-    const a = rng() * Math.PI * 2;
-    const rad = Math.pow(rng(), 0.70) * 365;
-    const cx = S * 0.5 + Math.cos(a) * rad;
-    const cy = S * 0.48 + Math.sin(a) * rad * 0.72;
-    drawFivePetalBlossom(cx, cy, 40 + rng() * 28, rng() * Math.PI * 2, '#e274a6', '#f8b4d0', true);
-  }
-  // Layer 3 (luminous sunlit cream-blush upper crown petals!)
-  for (let i = 0; i < 62; i++) {
-    const a = rng() * Math.PI * 2;
-    const rad = Math.pow(rng(), 0.75) * 315;
-    const cx = S * 0.5 + Math.cos(a) * rad;
-    const cy = S * 0.38 + Math.sin(a) * rad * 0.62;
-    drawFivePetalBlossom(cx, cy, 32 + rng() * 24, rng() * Math.PI * 2, '#f9cde0', '#fff8fb', true);
-  }
-
-  const [outCanvas, outCtx] = makeCanvas(S);
-  const rgbData = rgbCtx.getImageData(0, 0, S, S);
-  const maskData = maskCtx.getImageData(0, 0, S, S);
-  const outImg = outCtx.createImageData(S, S);
+  const [outCanvas, outCtx] = makeCanvas(512);
+  const rgbData = rgbCtx.getImageData(0, 0, 512, 512);
+  const maskData = maskCtx.getImageData(0, 0, 512, 512);
+  const outImg = outCtx.createImageData(512, 512);
   for (let i = 0; i < rgbData.data.length; i += 4) {
     outImg.data[i] = rgbData.data[i];
     outImg.data[i + 1] = rgbData.data[i + 1];
@@ -656,34 +621,32 @@ function buildSakuraAlphaCard(aniso) {
 }
 
 /**
- * 9. Bleed-Safe 1024×1024 Genshin-Style Layered Pine Needle Fan Alpha Card
- * Rich jade-emerald sunlit upper needles -> deep spruce-teal underside (never flat black!)
+ * 9. Bleed-Safe Stylized Painterly Evergreen Pine Bough Alpha Card (restored from pre-today 8b540c8)
  */
 function buildEvergreenAlphaCard(aniso) {
   const rng = makeRng(909);
-  const S = 1024;
-  const [rgbCanvas, rgbCtx] = makeCanvas(S);
-  const [maskCanvas, maskCtx] = makeCanvas(S);
+  const [rgbCanvas, rgbCtx] = makeCanvas(512);
+  const [maskCanvas, maskCtx] = makeCanvas(512);
 
-  rgbCtx.fillStyle = '#2d7052';
-  rgbCtx.fillRect(0, 0, S, S);
-  maskCtx.clearRect(0, 0, S, S);
+  rgbCtx.fillStyle = '#245a48';
+  rgbCtx.fillRect(0, 0, 512, 512);
+  maskCtx.clearRect(0, 0, 512, 512);
 
-  for (let i = 0; i < 240; i++) {
+  for (let i = 0; i < 160; i++) {
     const a = rng() * Math.PI * 2;
-    const rad = Math.pow(rng(), 0.64) * 360;
-    const cx = S * 0.5 + Math.cos(a) * rad;
-    const cy = S * 0.5 + Math.sin(a) * rad * 0.82;
-    const tuftR = 46 + rng() * 48;
-    const topBias = 1 - cy / S;
-    const col = topBias > 0.62 ? '#72c06e' : topBias > 0.36 ? '#3d8f5c' : '#1e5848';
+    const rad = Math.pow(rng(), 0.65) * 172;
+    const cx = 256 + Math.cos(a) * rad;
+    const cy = 256 + Math.sin(a) * rad;
+    const tuftR = 24 + rng() * 26;
+    const topBias = 1 - cy / 512;
+    const col = topBias > 0.6 ? '#5ea85c' : topBias > 0.35 ? '#357a52' : '#1d4a40';
 
-    for (let n = 0; n < 7; n++) {
-      const na = (n / 7) * Math.PI * 2 + rng() * 0.4;
+    for (let n = 0; n < 6; n++) {
+      const na = (n / 6) * Math.PI * 2 + rng() * 0.4;
       const nx = cx + Math.cos(na) * tuftR;
       const ny = cy + Math.sin(na) * tuftR;
       rgbCtx.strokeStyle = col;
-      rgbCtx.lineWidth = 14 + rng() * 9;
+      rgbCtx.lineWidth = 8.5 + rng() * 5.0;
       rgbCtx.lineCap = 'round';
       rgbCtx.beginPath();
       rgbCtx.moveTo(cx, cy);
@@ -691,7 +654,7 @@ function buildEvergreenAlphaCard(aniso) {
       rgbCtx.stroke();
 
       maskCtx.strokeStyle = '#ffffff';
-      maskCtx.lineWidth = 17;
+      maskCtx.lineWidth = 10.0;
       maskCtx.lineCap = 'round';
       maskCtx.beginPath();
       maskCtx.moveTo(cx, cy);
@@ -700,10 +663,10 @@ function buildEvergreenAlphaCard(aniso) {
     }
   }
 
-  const [outCanvas, outCtx] = makeCanvas(S);
-  const rgbData = rgbCtx.getImageData(0, 0, S, S);
-  const maskData = maskCtx.getImageData(0, 0, S, S);
-  const outImg = outCtx.createImageData(S, S);
+  const [outCanvas, outCtx] = makeCanvas(512);
+  const rgbData = rgbCtx.getImageData(0, 0, 512, 512);
+  const maskData = maskCtx.getImageData(0, 0, 512, 512);
+  const outImg = outCtx.createImageData(512, 512);
   for (let i = 0; i < rgbData.data.length; i += 4) {
     outImg.data[i] = rgbData.data[i];
     outImg.data[i + 1] = rgbData.data[i + 1];

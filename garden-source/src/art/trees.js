@@ -1,18 +1,9 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PALETTE, createRng } from './materials.js';
-import { getGroundHeight, waterSignedDistance, registerPlacement } from '../../layout.js';
+import { getGroundHeight, registerPlacement } from '../../layout.js';
 
-function createTaperedSplineTube(
-  points,
-  tubularSegs,
-  radialSegs,
-  rStart,
-  rEnd,
-  gnarl = 0.03,
-  collarOrigin = null,
-  rootFlare = 0
-) {
+function createTaperedSplineTube(points, tubularSegs, radialSegs, rStart, rEnd, gnarl = 0.03, collarOrigin = null) {
   const curve = new T.CatmullRomCurve3(points);
   const frames = curve.computeFrenetFrames(tubularSegs, false);
   const positions = [];
@@ -28,20 +19,13 @@ function createTaperedSplineTube(
     const p = curve.getPointAt(t);
     const N = frames.normals[i];
     const B = frames.binormals[i];
-    const baseR = T.MathUtils.lerp(rStart, rEnd, Math.pow(t, 0.84));
+    const baseR = T.MathUtils.lerp(rStart, rEnd, Math.pow(t, 0.85));
 
     for (let j = 0; j <= radialSegs; j++) {
       const u = j / radialSegs;
       const theta = u * Math.PI * 2;
       const flute = 1 + Math.sin(theta * 5 + t * 4.0) * gnarl * (1 - t * 0.6);
-      // Continuous organic root flare integrated directly into the trunk mesh (zero root seam intersections!)
-      let flare = 1.0;
-      if (rootFlare > 0 && t < 0.28) {
-        const uFlare = 1 - t / 0.28;
-        const lobe = 0.64 + 0.44 * Math.sin(theta * 5.0 + 0.65) + 0.16 * Math.cos(theta * 3.0 - 0.9);
-        flare = 1.0 + Math.pow(uFlare, 2.05) * rootFlare * Math.max(0.28, lobe);
-      }
-      const r = baseR * flute * flare;
+      const r = baseR * flute;
       const cos = Math.cos(theta);
       const sin = Math.sin(theta);
 
@@ -110,32 +94,27 @@ function createTaperedSplineTube(
 }
 
 /**
- * Broad, flat-bottomed, softly domed Genshin Inazuma Sakura horizontal blossom pad
- * (wider than it is tall, 8 cupped crossed alpha-cards with sphericalized upward-biased normals).
+ * Crossed cupped alpha-card sakura blossom cluster geometry with sphericalized normals
+ * (eliminates flat card seam artifacts and catches soft overcast spring light naturally).
  */
 function createBlossomClusterGeometry() {
   const pieces = [];
   const angles = [
-    // Broad horizontal umbrella crown layers
-    [0.14, 0, 0.08, 0, 0.10, 0, 1.85, 1.05],
-    [-0.16, Math.PI / 3, -0.10, 0.22, 0.04, -0.14, 1.75, 1.02],
-    [0.18, -Math.PI / 3, 0.12, -0.22, 0.05, 0.16, 1.75, 1.02],
-    [0.24, Math.PI * 0.66, -0.12, 0.12, -0.06, 0.22, 1.68, 0.96],
-    [-0.22, -Math.PI * 0.68, 0.12, -0.14, -0.04, -0.20, 1.68, 0.96],
-    // Softly arched top cap planes catching overhead sunlight
-    [Math.PI * 0.44, 0.2, 0.08, 0, 0.26, 0, 1.65, 1.48],
-    [Math.PI * 0.38, 1.8, -0.10, 0.18, 0.20, -0.12, 1.50, 1.32],
-    // Gentle lower blossom fringe
-    [0.32, 0.85, -0.14, -0.10, -0.14, 0.10, 1.58, 0.90]
+    [0, 0, 0, 0, 0, 0],
+    [0.24, Math.PI / 3, 0.16, 0.16, 0.08, -0.10],
+    [-0.22, -Math.PI / 3, -0.14, -0.16, 0.06, 0.12],
+    [0.38, Math.PI * 0.68, -0.18, 0.08, -0.08, 0.16],
+    [-0.36, -Math.PI * 0.72, 0.18, -0.10, 0.10, -0.16],
+    [Math.PI * 0.42, 0.25, 0.12, 0, 0.22, 0]
   ];
-  for (const [rx, ry, rz, tx, ty, tz, pw, ph] of angles) {
-    const p = new T.PlaneGeometry(pw, ph, 2, 2);
+  for (const [rx, ry, rz, tx, ty, tz] of angles) {
+    const p = new T.PlaneGeometry(1.42, 1.32, 2, 2);
     const pos = p.attributes.position;
     for (let i = 0; i < pos.count; i++) {
-      const px = pos.getX(i) / (pw * 0.5);
-      const py = pos.getY(i) / (ph * 0.5);
+      const px = pos.getX(i) / 0.71;
+      const py = pos.getY(i) / 0.66;
       const r2 = Math.min(1, (px * px + py * py) * 0.65);
-      pos.setZ(i, 0.20 * (1 - r2));
+      pos.setZ(i, 0.18 * (1 - r2));
     }
     p.computeVertexNormals();
     p.rotateX(rx);
@@ -148,123 +127,103 @@ function createBlossomClusterGeometry() {
   const merged = mergeGeometries(pieces, false);
   pieces.forEach((p) => p.dispose());
 
-  // Sphericalized normal transfer biased slightly upward for luminous Genshin anime cloud shading
+  // Sphericalized normal pass for airy painterly sakura clouds
   const pos = merged.attributes.position;
   const norm = merged.attributes.normal;
   const v = new T.Vector3();
   const n = new T.Vector3();
   for (let i = 0; i < pos.count; i++) {
-    v.set(pos.getX(i), pos.getY(i) + 0.34, pos.getZ(i));
+    v.set(pos.getX(i), pos.getY(i) + 0.16, pos.getZ(i));
     if (v.lengthSq() > 1e-5) v.normalize();
     else v.set(0, 1, 0);
-    n.fromBufferAttribute(norm, i).lerp(v, 0.88).normalize();
+    n.fromBufferAttribute(norm, i).lerp(v, 0.84).normalize();
     norm.setXYZ(i, n.x, n.y, n.z);
   }
   return merged;
 }
 
 /**
- * Tiered horizontal Genshin / Korean Pine needle fan pad (wide airy bough umbrella with sphericalized normals).
+ * Multi-tiered dark evergreen cypress/pine crown cluster geometry (alpha-card crossed planes).
  */
 function createEvergreenClusterGeometry() {
   const pieces = [];
-  const planes = [
-    [Math.PI * 0.38, 0.0, 0.0, 0, 0.08, 0, 1.95, 1.65],
-    [Math.PI * 0.32, Math.PI * 0.5, 0.08, 0, 0.04, 0, 1.85, 1.55],
-    [0.26, 0.2, 0.12, 0.14, -0.06, -0.10, 1.75, 1.05],
-    [-0.24, Math.PI * 0.62, -0.10, -0.14, -0.05, 0.12, 1.75, 1.05],
-    [0.22, -Math.PI * 0.58, 0.08, 0.08, -0.08, 0.14, 1.68, 1.02]
-  ];
-  for (const [rx, ry, rz, tx, ty, tz, pw, ph] of planes) {
-    const p = new T.PlaneGeometry(pw, ph, 2, 2);
-    const pos = p.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const px = pos.getX(i) / (pw * 0.5);
-      const py = pos.getY(i) / (ph * 0.5);
-      const r2 = Math.min(1, (px * px + py * py) * 0.6);
-      pos.setZ(i, 0.16 * (1 - r2));
-    }
-    p.computeVertexNormals();
-    p.rotateX(rx);
-    p.rotateY(ry);
-    p.rotateZ(rz);
-    p.translate(tx, ty, tz);
+  for (let i = 0; i < 4; i++) {
+    const p = new T.PlaneGeometry(1.55, 1.45, 2, 2);
+    p.rotateY((i / 4) * Math.PI);
+    p.rotateX((i % 2 === 0 ? 1 : -1) * 0.18);
     pieces.push(p);
   }
   const merged = mergeGeometries(pieces, false);
   pieces.forEach((p) => p.dispose());
-  const pos = merged.attributes.position;
-  const norm = merged.attributes.normal;
-  const v = new T.Vector3();
-  const n = new T.Vector3();
-  for (let i = 0; i < pos.count; i++) {
-    v.set(pos.getX(i), pos.getY(i) + 0.36, pos.getZ(i));
-    if (v.lengthSq() > 1e-5) v.normalize();
-    else v.set(0, 1, 0);
-    n.fromBufferAttribute(norm, i).lerp(v, 0.85).normalize();
-    norm.setXYZ(i, n.x, n.y, n.z);
-  }
+  merged.computeVertexNormals();
   return merged;
 }
 
 /**
- * Painterly Genshin/Ghibli sakura canopy puff: smooth multi-lobe cloud volume
- * with sphericalized outward normals so crowns shade like soft anime clouds (zero faceted triangles).
+ * Leafy blossom clump: a solid core plus outward-tilted petal shingles, all flat-shaded.
+ * Vertex colours carry only light/shadow value; each instance supplies its pink tint.
  */
 function createBlossomClumpGeometry(rng) {
   const parts = [];
-  const lobes = [{ x: 0, y: 0.06, z: 0, r: 0.64 }];
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2 + rng() * 0.45;
-    lobes.push({
-      x: Math.cos(a) * 0.44,
-      y: -0.06 + rng() * 0.24,
-      z: Math.sin(a) * 0.44,
-      r: 0.38 + rng() * 0.13
-    });
+  const lobes = [{ x: 0, y: 0, z: 0, r: 0.62 }];
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 + rng() * 0.5;
+    lobes.push({ x: Math.cos(a) * 0.42, y: -0.08 + rng() * 0.22, z: Math.sin(a) * 0.42, r: 0.36 + rng() * 0.12 });
   }
   const v = new T.Vector3();
+  const c = new T.Vector3();
   const n = new T.Vector3();
-  const center = new T.Vector3(0, -0.18, 0);
-
+  const e1 = new T.Vector3();
+  const e2 = new T.Vector3();
+  const valueAt = (y, ny, jitter) => {
+    const t = T.MathUtils.clamp((y + 0.55) / 1.2 * 0.55 + (ny * 0.5 + 0.5) * 0.45 + jitter, 0, 1);
+    return 0.8 + t * 0.32;
+  };
   lobes.forEach((L, li) => {
-    const g = new T.IcosahedronGeometry(L.r, 2).toNonIndexed();
-    const pos = g.attributes.position;
-    const norm = new Float32Array(pos.count * 3);
-    const cols = new Float32Array(pos.count * 3);
-    const seed = li * 2.3;
-
-    for (let i = 0; i < pos.count; i++) {
-      v.fromBufferAttribute(pos, i);
-      const puff = 1 + Math.sin(v.x * 5.2 + seed) * Math.cos(v.z * 4.8 - seed) * 0.07;
-      v.multiplyScalar(puff);
-      v.y *= 0.80;
-      const wx = v.x + L.x;
-      const wy = v.y + L.y;
-      const wz = v.z + L.z;
-      pos.setXYZ(i, wx, wy, wz);
-
-      // Sphericalized outward normal transfer (Genshin / Ghibli painterly foliage shading)
-      n.set(wx - center.x, (wy - center.y) + 0.28, wz - center.z);
-      if (n.lengthSq() > 1e-5) n.normalize();
-      else n.set(0, 1, 0);
-      norm[i * 3] = n.x;
-      norm[i * 3 + 1] = n.y;
-      norm[i * 3 + 2] = n.z;
-
-      const t = T.MathUtils.clamp((wy + 0.55) / 1.25 * 0.58 + (n.y * 0.5 + 0.5) * 0.42, 0, 1);
-      const val = 0.80 + t * 0.30;
-      // Subtle warm blush variation on underside vs bright sunlit upper puff
-      cols[i * 3] = val * (0.98 + t * 0.04);
-      cols[i * 3 + 1] = val * (0.92 + t * 0.08);
-      cols[i * 3 + 2] = val * (0.95 + t * 0.05);
+    for (const shell of [false, true]) {
+      const g = new T.IcosahedronGeometry(L.r * (shell ? 1 : 0.84), 1).toNonIndexed();
+      const pos = g.attributes.position;
+      const seed = li * 2.3;
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i);
+        v.multiplyScalar(1 + Math.sin(v.x * 7 + seed) * Math.cos(v.z * 6 - seed) * 0.08);
+        v.y *= 0.82;
+        pos.setXYZ(i, v.x + L.x, v.y + L.y, v.z + L.z);
+      }
+      if (shell) {
+        for (let f = 0; f < pos.count; f += 3) {
+          v.fromBufferAttribute(pos, f);
+          e1.fromBufferAttribute(pos, f + 1).sub(v);
+          e2.fromBufferAttribute(pos, f + 2).sub(v);
+          n.crossVectors(e1, e2).normalize();
+          c.set(0, 0, 0);
+          for (let k = 0; k < 3; k++) c.add(v.fromBufferAttribute(pos, f + k));
+          c.multiplyScalar(1 / 3);
+          const grow = 1.3 + rng() * 0.25;
+          const lift = 0.025 + rng() * 0.04;
+          for (let k = 0; k < 3; k++) {
+            v.fromBufferAttribute(pos, f + k).sub(c).multiplyScalar(grow).add(c).addScaledVector(n, lift + (k === 0 ? 0.04 : 0));
+            pos.setXYZ(f + k, v.x, v.y, v.z);
+          }
+        }
+      }
+      g.computeVertexNormals();
+      const nrm = g.attributes.normal;
+      const cols = new Float32Array(pos.count * 3);
+      for (let f = 0; f < pos.count; f += 3) {
+        const jitter = shell ? (rng() - 0.5) * 0.2 : -0.2;
+        const cy = (pos.getY(f) + pos.getY(f + 1) + pos.getY(f + 2)) / 3;
+        let val = valueAt(cy, nrm.getY(f), jitter);
+        // occasional deeper-pink petal for painted variety
+        const deep = shell && rng() < 0.12;
+        for (let k = 0; k < 3; k++) {
+          cols.set(deep ? [val * 0.92, val * 0.7, val * 0.8] : [val, val, val], (f + k) * 3);
+        }
+      }
+      g.setAttribute('color', new T.BufferAttribute(cols, 3));
+      parts.push(g);
     }
-
-    g.setAttribute('normal', new T.BufferAttribute(norm, 3));
-    g.setAttribute('color', new T.BufferAttribute(cols, 3));
-    parts.push(g);
   });
-
   const merged = mergeGeometries(parts, false);
   parts.forEach((p) => p.dispose());
   return merged;
@@ -277,127 +236,107 @@ export function buildSakuraTrees(scene, lib) {
   const barkGeos = [];
   const blossomMatrices = [];
   const blossomColors = [];
+  const clumpMatrices = [];
+  const clumpColors = [];
   const evergreenMatrices = [];
   const evergreenColors = [];
   const colliders = [];
-  const placedTreeCenters = [];
 
   const dummy = new T.Object3D();
-  // Vibrant Genshin Inazuma Sakura palette (luminous sunlit top -> vibrant rose mid -> rich magenta-violet underside)
-  const cPale = new T.Color('#FFF2F7');
-  const cMid = new T.Color('#F5A2C6');
-  const cDeep = new T.Color('#C45C8E');
-  // Rich sunlit Korean / Genshin Pine palette (deep jade-spruce underside -> emerald -> sunlit sage top)
-  const cEverDark = new T.Color('#27624c');
-  const cEverMid = new T.Color('#47945c');
-  const cEverTip = new T.Color('#86c870');
+  const cPale = new T.Color('#FCE0E7');
+  const cMid = new T.Color('#F1B3C8');
+  const cDeep = new T.Color('#C97E9E');
+  const cEverDark = new T.Color('#1d4a36');
+  const cEverMid = new T.Color('#3a7a46');
+  const cEverTip = new T.Color('#74ad55');
   const tmpColor = new T.Color();
 
-  /**
-   * Strict tree placement ruleset:
-   * - Never plant a tree in or touching any pond/lake (minWaterDist >= 1.45m)
-   * - Never allow two trees to clip into each other (trunk-to-trunk >= 3.2m)
-   */
-  function passesTreeRules(x, z, minWaterDist = 1.65, minTreeSpacing = 3.2) {
-    if (waterSignedDistance(x, z) < minWaterDist) return false;
-    for (let i = 0; i < placedTreeCenters.length; i++) {
-      const t = placedTreeCenters[i];
-      if (Math.hypot(x - t.x, z - t.z) < minTreeSpacing) return false;
-    }
-    return true;
-  }
-
   function addSakuraTree(x, z, scale = 1.0, leanX = 0, leanZ = 0, options = {}) {
-    const minWater = options.minWaterDist ?? 1.65;
-    const minSpacing = options.minTreeSpacing ?? 3.2;
-    if (!passesTreeRules(x, z, minWater, minSpacing)) return false;
-
     const trunkRadius = 0.56 * scale;
     if (!registerPlacement(x, z, trunkRadius + 0.45, 'tree', options)) return false;
-    placedTreeCenters.push({ x, z });
 
-    const y = getGroundHeight(x, z) - 0.06;
-    const h = (3.55 + rng() * 1.05) * scale;
-    const rBase = 0.40 * scale;
-    const rFork = 0.21 * scale;
+    const y = getGroundHeight(x, z) - 0.05;
+    const h = (3.45 + rng() * 1.15) * scale;
+    const rBase = 0.38 * scale;
+    const rTop = 0.16 * scale;
 
-    // 1. Sculptural calligraphic S-curved Inazuma Sakura trunk with continuous organic root flare
-    const p0 = new T.Vector3(x, y - 0.16, z);
-    const p1 = new T.Vector3(x + leanX * 0.22 + (rng() - 0.5) * 0.35, y + h * 0.32, z + leanZ * 0.22 + (rng() - 0.5) * 0.35);
-    const p2 = new T.Vector3(x + leanX * 0.58 + (rng() - 0.5) * 0.38, y + h * 0.64, z + leanZ * 0.58 + (rng() - 0.5) * 0.38);
-    const p3 = new T.Vector3(x + leanX * 0.92, y + h * 0.96, z + leanZ * 0.92);
-    barkGeos.push(createTaperedSplineTube([p0, p1, p2, p3], 14, 12, rBase, rFork, 0.055, null, 0.82));
+    // 1. Chunky gnarled Albion stylized trunk with bold natural arch toward the pond
+    const p0 = new T.Vector3(x, y, z);
+    const p1 = new T.Vector3(x + leanX * 0.28 + (rng() - 0.5) * 0.22, y + h * 0.36, z + leanZ * 0.28 + (rng() - 0.5) * 0.22);
+    const p2 = new T.Vector3(x + leanX * 0.68 + (rng() - 0.5) * 0.3, y + h * 0.72, z + leanZ * 0.68 + (rng() - 0.5) * 0.3);
+    const p3 = new T.Vector3(x + leanX * 1.0, y + h, z + leanZ * 1.0);
+    barkGeos.push(createTaperedSplineTube([p0, p1, p2, p3], 10, 8, rBase, rTop, 0.07));
 
-    // 2. Sweeping horizontal primary boughs & arching secondary forks (visible underneath tiered blossom clouds!)
-    const branchCount = 4 + Math.floor(rng() * 2);
-    const canopyPads = [];
-    // High sunlit central crown tier
-    canopyPads.push({ pos: p3.clone().add(new T.Vector3(0, 0.55 * scale, 0)), sc: 1.38 * scale, tier: 1.0 });
-
-    for (let b = 0; b < branchCount; b++) {
-      const ang = (b / branchCount) * Math.PI * 2 + rng() * 0.48;
-      const bLen = (2.55 + rng() * 1.25) * scale;
-      const bRise = (0.85 + rng() * 0.95) * scale;
-      const startFrac = b % 2 === 0 ? 0.25 : 0.78;
-      const startPt = p2.clone().lerp(p3, startFrac);
-      // Graceful calligraphic arch: dips slightly outward then sweeps up at the tip
-      const midPt = startPt.clone().add(
-        new T.Vector3(
-          Math.cos(ang) * bLen * 0.54 + leanX * 0.18,
-          bRise * 0.46,
-          Math.sin(ang) * bLen * 0.54 + leanZ * 0.18
-        )
-      );
-      const endPt = startPt.clone().add(
-        new T.Vector3(
-          Math.cos(ang) * bLen + leanX * 0.32,
-          bRise,
-          Math.sin(ang) * bLen + leanZ * 0.32
-        )
-      );
-      barkGeos.push(createTaperedSplineTube([startPt, midPt, endPt], 8, 8, rFork * 0.82, rFork * 0.22, 0.035, startPt));
-
-      const tierH = T.MathUtils.clamp((endPt.y - (y + h * 0.65)) / (2.4 * scale), 0, 1);
-      canopyPads.push({ pos: endPt.clone().add(new T.Vector3(0, 0.22 * scale, 0)), sc: (1.18 + rng() * 0.28) * scale, tier: tierH });
-      canopyPads.push({ pos: midPt.clone().add(new T.Vector3(0, 0.48 * scale, 0)), sc: (1.02 + rng() * 0.24) * scale, tier: Math.min(1, tierH + 0.18) });
-
-      // Secondary spreading fork twig
-      const twigAng = ang + (b % 2 === 0 ? 0.62 : -0.62);
-      const twigEnd = midPt.clone().add(
-        new T.Vector3(Math.cos(twigAng) * bLen * 0.58, bRise * 0.48, Math.sin(twigAng) * bLen * 0.58)
-      );
-      barkGeos.push(createTaperedSplineTube([midPt, twigEnd], 5, 6, rFork * 0.42, rFork * 0.12, 0.02, midPt));
-      canopyPads.push({ pos: twigEnd.clone().add(new T.Vector3(0, 0.20 * scale, 0)), sc: (0.96 + rng() * 0.26) * scale, tier: Math.min(1, tierH + 0.10) });
-
-      // Delicate weeping sakura blossom tendril draping gently below outer bough tip (iconic Inazuma look)
-      if (b % 2 === 0) {
-        dummy.position.set(endPt.x, endPt.y - 0.52 * scale, endPt.z);
-        dummy.rotation.set(0, rng() * Math.PI * 2, 0);
-        dummy.scale.set(0.42 * scale, 0.92 * scale, 0.42 * scale);
-        dummy.updateMatrix();
-        blossomMatrices.push(dummy.matrix.clone());
-        blossomColors.push(cMid.clone().lerp(cDeep, 0.28));
-      }
+    // Bold flared Albion root buttresses gripping the earth
+    for (let r = 0; r < 4; r++) {
+      const ra = (r / 4) * Math.PI * 2 + rng() * 0.55;
+      const rootPts = [
+        new T.Vector3(x + Math.cos(ra) * rBase * 0.32, y + 0.50 * scale, z + Math.sin(ra) * rBase * 0.32),
+        new T.Vector3(x + Math.cos(ra) * rBase * 1.48, y + 0.12 * scale, z + Math.sin(ra) * rBase * 1.48),
+        new T.Vector3(x + Math.cos(ra) * rBase * 2.25, y - 0.08, z + Math.sin(ra) * rBase * 2.25)
+      ];
+      barkGeos.push(createTaperedSplineTube(rootPts, 4, 5, rBase * 0.48, rBase * 0.14, 0.03, p0));
     }
 
-    // 3. Tiered horizontal Inazuma Sakura umbrella clouds (broad & airy, revealing branches underneath!)
-    canopyPads.forEach((pad) => {
-      const layers = 2;
-      for (let k = 0; k < layers; k++) {
-        const px = pad.pos.x + (k === 0 ? 0 : (rng() - 0.5) * 0.95 * scale);
-        const py = pad.pos.y + (k === 0 ? 0 : 0.26 * scale);
-        const pz = pad.pos.z + (k === 0 ? 0 : (rng() - 0.5) * 0.95 * scale);
-        const sc = pad.sc * (k === 0 ? 1.0 : 0.82);
+    // 2. Primary spreading boughs & secondary twigs
+    const branchCount = 4 + Math.floor(rng() * 2);
+    const crownTips = [p3.clone()];
+    for (let b = 0; b < branchCount; b++) {
+      const ang = (b / branchCount) * Math.PI * 2 + rng() * 0.55;
+      const bLen = (2.15 + rng() * 1.35) * scale;
+      const bRise = (1.15 + rng() * 1.05) * scale;
+      const startPt = b % 2 === 0 ? p2.clone().lerp(p3, 0.45) : p3.clone();
+      const midPt = startPt.clone().add(
+        new T.Vector3(Math.cos(ang) * bLen * 0.52 + leanX * 0.2, bRise * 0.62, Math.sin(ang) * bLen * 0.52 + leanZ * 0.2)
+      );
+      const endPt = startPt.clone().add(
+        new T.Vector3(Math.cos(ang) * bLen + leanX * 0.35, bRise, Math.sin(ang) * bLen + leanZ * 0.35)
+      );
+      barkGeos.push(createTaperedSplineTube([startPt, midPt, endPt], 6, 6, rTop * 0.92, rTop * 0.24, 0.04, startPt));
+      crownTips.push(endPt, midPt.clone().add(new T.Vector3(0, 0.45 * scale, 0)));
+
+      // Sub-twig fork
+      const twigAng = ang + (b % 2 === 0 ? 0.55 : -0.55);
+      const twigEnd = midPt.clone().add(
+        new T.Vector3(Math.cos(twigAng) * bLen * 0.55, bRise * 0.52, Math.sin(twigAng) * bLen * 0.55)
+      );
+      barkGeos.push(createTaperedSplineTube([midPt, twigEnd], 4, 5, rTop * 0.48, rTop * 0.14, 0.02, midPt));
+      crownTips.push(twigEnd);
+    }
+
+    // 3. Lush airy sakura blossom-cluster alpha cards crowning each bough tip (first puff centered directly on tip!)
+    crownTips.forEach((tip, tIdx) => {
+      // Solid leafy clump at the heart of each crown cluster (cards wrap around it for the fluffy edge)
+      {
+        const csc = (0.78 + rng() * 0.26) * scale;
+        dummy.position.set(tip.x, tip.y + 0.22 * scale, tip.z);
+        dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+        dummy.scale.set(csc * 1.25, csc, csc * 1.25);
+        dummy.updateMatrix();
+        clumpMatrices.push(dummy.matrix.clone());
+        const hR = T.MathUtils.clamp((tip.y - (y + h * 0.8)) / (2.8 * scale), 0, 1);
+        clumpColors.push(new T.Color().lerpColors(cMid, cPale, 0.15 + hR * 0.6));
+      }
+      const puffs = tIdx === 0 ? 5 : 4;
+      for (let k = 0; k < puffs; k++) {
+        const spread = k === 0 ? 0.18 : 1.55;
+        const px = tip.x + (rng() - 0.5) * spread * scale;
+        const py = tip.y + (k === 0 ? 0.12 : (rng() - 0.28) * 1.0) * scale;
+        const pz = tip.z + (rng() - 0.5) * spread * scale;
+        const sc = (1.12 + rng() * 0.72) * scale;
         dummy.position.set(px, py, pz);
-        dummy.rotation.set((rng() - 0.5) * 0.16, rng() * Math.PI * 2, (rng() - 0.5) * 0.16);
-        // Wider horizontal umbrella proportion (1.32 wide × 0.72 tall) like real Inazuma sakura!
-        dummy.scale.set(sc * 1.32, sc * 0.72, sc * 1.32);
+        dummy.rotation.set((rng() - 0.5) * 0.42, rng() * Math.PI * 2, (rng() - 0.5) * 0.42);
+        dummy.scale.set(sc * 1.22, sc * 0.92, sc * 1.22);
         dummy.updateMatrix();
         blossomMatrices.push(dummy.matrix.clone());
 
-        const hRatio = T.MathUtils.clamp(pad.tier + k * 0.18, 0, 1);
-        if (hRatio > 0.52) tmpColor.lerpColors(cMid, cPale, (hRatio - 0.52) / 0.48);
-        else tmpColor.lerpColors(cDeep, cMid, hRatio / 0.52);
+        // Sun-lit pale pink crowns transitioning to richer sakura pink, with delicate snow-kissed upper tips
+        const hRatio = T.MathUtils.clamp((py - (y + h * 0.8)) / (2.8 * scale), 0, 1);
+        if (hRatio > 0.5) tmpColor.lerpColors(cMid, cPale, (hRatio - 0.5) / 0.5);
+        else tmpColor.lerpColors(cDeep, cMid, hRatio / 0.5);
+        if (hRatio > 0.74 && rng() < 0.34) {
+          tmpColor.lerp(new T.Color('#f7f9fc'), 0.48); // subtle snow-dusted cherry branch tips
+        }
         blossomColors.push(tmpColor.clone());
       }
     });
@@ -407,55 +346,58 @@ export function buildSakuraTrees(scene, lib) {
   }
 
   function addEvergreenTree(x, z, scale = 1.0, options = {}) {
-    const minWater = options.minWaterDist ?? 1.65;
-    const minSpacing = options.minTreeSpacing ?? 3.2;
-    if (!passesTreeRules(x, z, minWater, minSpacing)) return false;
-
     const rad = 0.72 * scale;
     if (!registerPlacement(x, z, rad + 0.35, 'evergreen', options)) return false;
-    placedTreeCenters.push({ x, z });
 
     const y = getGroundHeight(x, z) - 0.06;
-    const h = (6.6 + rng() * 1.8) * scale;
+    const h = (6.8 + rng() * 2.1) * scale;
     const rBase = 0.30 * scale;
     const trunkPts = [
-      new T.Vector3(x, y - 0.14, z),
-      new T.Vector3(x + (rng() - 0.5) * 0.24, y + h * 0.46, z + (rng() - 0.5) * 0.24),
-      new T.Vector3(x + (rng() - 0.5) * 0.20, y + h * 0.90, z + (rng() - 0.5) * 0.20)
+      new T.Vector3(x, y, z),
+      new T.Vector3(x + (rng() - 0.5) * 0.12, y + h * 0.48, z + (rng() - 0.5) * 0.12),
+      new T.Vector3(x + (rng() - 0.5) * 0.14, y + h * 0.90, z + (rng() - 0.5) * 0.14)
     ];
-    barkGeos.push(createTaperedSplineTube(trunkPts, 10, 9, rBase, rBase * 0.16, 0.035, null, 0.48));
+    barkGeos.push(createTaperedSplineTube(trunkPts, 6, 6, rBase, rBase * 0.16, 0.04));
 
-    // 6 distinct tiered horizontal Genshin/Korean Pine umbrella pads (revealing warm trunk between tiers!)
-    const tiers = 6;
+    // Cohesive, overlapping Albion stylized conifer bough skirts (zero disconnected floating top dots!)
+    const tiers = 8;
     for (let t = 0; t < tiers; t++) {
       const frac = t / (tiers - 1);
-      const ty = y + h * (0.28 + frac * 0.64);
-      const taper = Math.pow(1 - frac, 0.85);
-      const tierRad = (1.55 * taper + 0.22) * scale;
-      const pads = Math.max(2, Math.round(3 * taper + 2));
-      for (let c = 0; c < pads; c++) {
-        const a = (c / pads) * Math.PI * 2 + t * 1.25 + rng() * 0.3;
-        const rOff = tierRad * (0.28 + rng() * 0.34);
-        dummy.position.set(x + Math.cos(a) * rOff, ty + (rng() - 0.5) * 0.16, z + Math.sin(a) * rOff);
-        dummy.rotation.set((rng() - 0.5) * 0.14, rng() * Math.PI * 2, (rng() - 0.5) * 0.14);
-        const sc = (0.68 + taper * 0.92) * scale;
-        dummy.scale.set(sc * 1.28, sc * 0.68, sc * 1.28);
+      const ty = y + h * (0.18 + frac * 0.72);
+      const taper = Math.pow(1 - frac, 0.95);
+      const tierRad = (1.68 * taper + 0.14) * scale;
+      const cards = Math.max(3, Math.round(5 * taper + 2));
+      for (let c = 0; c < cards; c++) {
+        const a = (c / cards) * Math.PI * 2 + t * 1.15 + rng() * 0.32;
+        const rOff = tierRad * (0.20 + rng() * 0.32);
+        dummy.position.set(x + Math.cos(a) * rOff, ty + (rng() - 0.5) * 0.20, z + Math.sin(a) * rOff);
+        dummy.rotation.set((rng() - 0.5) * 0.18, rng() * Math.PI * 2, (rng() - 0.5) * 0.18);
+        const sc = (0.62 + taper * 1.18) * scale;
+        dummy.scale.set(sc * 1.24, sc * 0.94, sc * 1.24);
         dummy.updateMatrix();
         evergreenMatrices.push(dummy.matrix.clone());
 
-        if (frac < 0.52) tmpColor.lerpColors(cEverDark, cEverMid, frac / 0.52);
-        else tmpColor.lerpColors(cEverMid, cEverTip, (frac - 0.52) / 0.48);
+        if (frac < 0.55) tmpColor.lerpColors(cEverDark, cEverMid, frac / 0.55);
+        else tmpColor.lerpColors(cEverMid, cEverTip, (frac - 0.55) / 0.45);
+        if (frac > 0.65 && rng() < 0.25) {
+          tmpColor.lerp(new T.Color('#dce8f0'), 0.14); // subtle winter frost on upper pine boughs
+        }
         evergreenColors.push(tmpColor.clone());
       }
     }
 
-    // Cohesive sunlit apex pine crown
-    dummy.position.set(x, y + h * 0.95, z);
-    dummy.rotation.set(0, rng() * Math.PI, 0);
-    dummy.scale.set(0.76 * scale, 0.65 * scale, 0.76 * scale);
-    dummy.updateMatrix();
-    evergreenMatrices.push(dummy.matrix.clone());
-    evergreenColors.push(cEverTip.clone());
+    // Solid cohesive apex crown tuft seated directly atop the upper boughs
+    for (let k = 0; k < 2; k++) {
+      const ay = y + h * (0.91 + k * 0.065);
+      const sc = (0.86 - k * 0.26) * scale;
+      dummy.position.set(x, ay, z);
+      dummy.rotation.set(0, k * 1.2 + rng(), 0);
+      dummy.scale.set(sc * 0.96, sc * 1.12, sc * 0.96);
+      dummy.updateMatrix();
+      evergreenMatrices.push(dummy.matrix.clone());
+      tmpColor.copy(cEverTip).lerp(new T.Color('#dce8f0'), k === 1 ? 0.26 : 0.14);
+      evergreenColors.push(tmpColor.clone());
+    }
 
     colliders.push({ x, z, r: rBase * 1.4 });
     return true;
@@ -487,29 +429,30 @@ export function buildSakuraTrees(scene, lib) {
     [-18.8, -10.8, 1.18, 0.8, 0.2],
     [17.6, 1.6, 1.20, -0.8, 0.1],
     [-14.6, 16.4, 1.16, 1.1, -0.6],
-    // Moon Island single graceful bonsai sakura safely inland + Moonlight Swan Lake outer shore blossoms
-    [41.1, -5.2, 0.72, -0.7, 0.5, { ignoreKeepOutKinds: ['island'], allowBankEdge: true, minPondMargin: 1.1, minWaterDist: 1.3 }],
-    [28.5, 16.5, 1.18, -0.3, -0.5, { allowBankEdge: true, minPondMargin: 1.4 }],
-    [41.0, 17.2, 1.20, -0.3, -0.5, { allowBankEdge: true, minPondMargin: 1.4 }],
-    [52.0, 12.6, 1.22, -0.6, -0.4, { allowBankEdge: true, minPondMargin: 1.4 }],
-    [55.4, -5.5, 1.24, -0.7, 0.2, { allowBankEdge: true, minPondMargin: 1.4 }],
-    [45.5, -21.5, 1.18, -0.4, 0.6, { allowBankEdge: true, minPondMargin: 1.4 }],
-    [28.4, -20.8, 1.14, 0.2, 0.5, { allowBankEdge: true, minPondMargin: 1.4 }]
+    // Moon Island cherry blossom & Moonlight Swan Lake north/east/south framing blossoms
+    [41.6, -6.25, 0.88, 0.2, 0.1, { ignoreKeepOutKinds: ['island'], allowBankEdge: true, minPondMargin: 0.25 }],
+    [28.5, 16.0, 1.18, -0.3, -0.5, { allowBankEdge: true, minPondMargin: 0.55 }],
+    [41.0, 16.8, 1.20, -0.3, -0.5, { allowBankEdge: true, minPondMargin: 0.55 }],
+    [51.5, 12.2, 1.22, -0.6, -0.4, { allowBankEdge: true, minPondMargin: 0.55 }],
+    [55.2, -5.5, 1.24, -0.7, 0.2, { allowBankEdge: true, minPondMargin: 0.55 }],
+    [45.5, -21.2, 1.18, -0.4, 0.6, { allowBankEdge: true, minPondMargin: 0.55 }],
+    [28.4, -20.4, 1.14, 0.2, 0.5, { allowBankEdge: true, minPondMargin: 0.55 }]
   ];
   heroSakuras.forEach(([x, z, sc, lx, lz, options]) => addSakuraTree(x, z, sc, lx, lz, options));
 
-  // Korean pines framing the outer garden & distant lake shores (NEVER inside Moon Island or water!)
+  // Dark evergreen cypress & Korean pines tucked behind the tea house and outer sides (leaving mountain vista open!)
   const heroEvergreens = [
     [-11.8, -10.4, 1.12],
-    [-9.8, -13.6, 1.18],
+    [-9.8, -12.8, 1.18],
     [-16.4, -17.8, 1.22],
     [-19.8, 6.2, 1.24],
     [-20.2, -4.4, 1.20],
-    [55.2, 4.2, 1.26, { allowBankEdge: true, minPondMargin: 1.6 }],
-    [52.4, -16.8, 1.22, { allowBankEdge: true, minPondMargin: 1.6 }],
-    [36.5, -22.6, 1.22, { allowBankEdge: true, minPondMargin: 1.6 }],
-    [23.2, 15.8, 1.18, { allowBankEdge: true, minPondMargin: 1.6 }],
-    [10.8, -10.4, 1.04],
+    [41.45, -0.45, 0.90, { ignoreKeepOutKinds: ['island'], allowBankEdge: true, minPondMargin: 0.25 }],
+    [54.8, 3.8, 1.26, { allowBankEdge: true, minPondMargin: 0.55 }],
+    [51.8, -16.4, 1.22, { allowBankEdge: true, minPondMargin: 0.55 }],
+    [36.5, -22.2, 1.22, { allowBankEdge: true, minPondMargin: 0.55 }],
+    [23.2, 15.2, 1.18, { allowBankEdge: true, minPondMargin: 0.55 }],
+    [10.8, -10.2, 1.04],
     [15.2, -16.8, 1.22],
     [19.8, -9.2, 1.24],
     [19.6, 5.2, 1.18],
@@ -559,6 +502,18 @@ export function buildSakuraTrees(scene, lib) {
   });
   blossomInst.count = blossomMatrices.length;
   scene.add(blossomInst);
+
+  // 1 InstancedMesh for ALL solid sakura canopy clumps
+  if (materials.blossomClumpMat && clumpMatrices.length) {
+    const clumpInst = new T.InstancedMesh(createBlossomClumpGeometry(rng), materials.blossomClumpMat, clumpMatrices.length);
+    clumpInst.castShadow = true;
+    clumpInst.receiveShadow = true;
+    clumpMatrices.forEach((m, i) => {
+      clumpInst.setMatrixAt(i, m);
+      clumpInst.setColorAt(i, clumpColors[i]);
+    });
+    scene.add(clumpInst);
+  }
 
   // 1 InstancedMesh for ALL dark evergreen cypress/pine crowns
   const everGeo = createEvergreenClusterGeometry();

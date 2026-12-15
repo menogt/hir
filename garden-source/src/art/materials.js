@@ -166,12 +166,12 @@ export function createMaterialLibrary(renderer) {
   const barkMat = new T.MeshStandardMaterial({
     map: proc.barkColor,
     bumpMap: proc.barkBump,
-    bumpScale: 0.042,
+    bumpScale: 0.048,
     roughnessMap: proc.barkRough,
-    roughness: 0.88,
+    roughness: 0.90,
     metalness: 0.0,
     emissive: new T.Color('#3a2216'),
-    emissiveIntensity: 0.42
+    emissiveIntensity: 0.55
   });
   applyStylizedShader(barkMat, { rimStrength: 0.16, coolShadowLift: 0.14 });
 
@@ -189,16 +189,17 @@ export function createMaterialLibrary(renderer) {
     coolShadowLift: 0.14
   });
 
-  // Smooth sculpted mossy river-granite boulder material (NO flat-shaded low-poly triangles!)
+  // Original chiseled flat-shaded weathered granite boulder material (restored from pre-today 8b540c8)
   const boulderMat = new T.MeshStandardMaterial({
-    bumpMap: proc.flagstoneBump,
-    bumpScale: 0.032,
-    roughness: 0.88,
+    bumpMap: proc.grassBump,
+    bumpScale: 0.018,
+    roughness: 0.90,
     metalness: 0.02,
+    flatShading: true,
     vertexColors: true
   });
   applyStylizedShader(boulderMat, {
-    snow: { strength: 0.10, minY: 0.84, noiseScale: 1.25 },
+    snow: { strength: 0.14, minY: 0.80, noiseScale: 1.25 },
     rimStrength: 0.22,
     coolShadowLift: 0.16
   });
@@ -316,15 +317,15 @@ export function createMaterialLibrary(renderer) {
     roughness: 0.52
   });
 
-  // Bleed-safe painterly sakura blossom-cluster alpha card (alphaTest: 0.45 + GPU wind + warm-pink rim)
+  // Bleed-safe painterly sakura blossom-cluster alpha card (restored from pre-today 8b540c8)
   const sakuraCardMat = new T.MeshStandardMaterial({
     map: proc.sakuraCardTex,
     alphaTest: 0.45,
     side: T.DoubleSide,
-    roughness: 0.80,
+    roughness: 0.82,
     metalness: 0.0,
-    emissive: new T.Color('#b46b89'),
-    emissiveIntensity: 0.22
+    emissive: new T.Color('#9c5d78'),
+    emissiveIntensity: 0.16
   });
   applyStylizedShader(sakuraCardMat, {
     wind: { heightStart: 0.12, amp: 0.055, speed: 1.35 },
@@ -334,41 +335,23 @@ export function createMaterialLibrary(renderer) {
   });
   const blossomCardMat = sakuraCardMat;
 
-  // Stylized Genshin/Korean pine alpha card (rich jade-spruce shade + sunlit sage rim, never flat black!)
+  // Stylized dark evergreen pine alpha card (restored from pre-today 8b540c8)
   const evergreenMat = new T.MeshStandardMaterial({
     map: proc.evergreenCardTex,
-    alphaTest: 0.44,
+    alphaTest: 0.45,
     side: T.DoubleSide,
-    roughness: 0.84,
-    metalness: 0.0,
-    emissive: new T.Color('#1f5440'),
-    emissiveIntensity: 0.24
+    roughness: 0.88,
+    metalness: 0.0
   });
   applyStylizedShader(evergreenMat, {
     wind: { heightStart: 0.15, amp: 0.032, speed: 1.1 },
-    rimStrength: 0.22,
-    rimColor: [0.78, 0.96, 0.86],
-    coolShadowLift: 0.14
-  });
-
-  const shrubLeafCardMat = new T.MeshStandardMaterial({
-    map: proc.shrubLeafCardTex,
-    alphaTest: 0.44,
-    side: T.DoubleSide,
-    roughness: 0.84,
-    metalness: 0.0,
-    emissive: new T.Color('#23542e'),
-    emissiveIntensity: 0.14
-  });
-  applyStylizedShader(shrubLeafCardMat, {
-    wind: { heightStart: 0.10, amp: 0.036, speed: 1.45 },
-    rimStrength: 0.24,
-    rimColor: [0.90, 1.0, 0.78],
+    rimStrength: 0.10,
+    rimColor: [0.76, 0.88, 0.95],
     coolShadowLift: 0.14
   });
 
   const grassCardMat = evergreenMat;
-  const shrubCardMat = shrubLeafCardMat;
+  const shrubCardMat = evergreenMat;
 
   const foliage3DMat = new T.MeshStandardMaterial({
     vertexColors: true,
@@ -379,24 +362,25 @@ export function createMaterialLibrary(renderer) {
   const shrubMat = new T.MeshStandardMaterial({
     vertexColors: true,
     bumpMap: proc.grassBump,
-    bumpScale: 0.018,
-    roughness: 0.86,
-    metalness: 0.0
+    bumpScale: 0.028,
+    roughness: 0.88,
+    metalness: 0.0,
+    flatShading: true
   });
   applyStylizedShader(shrubMat, {
-    snow: { strength: 0.12, minY: 0.80, noiseScale: 1.45 },
-    rimStrength: 0.22,
-    rimColor: [0.88, 0.98, 0.82],
+    snow: { strength: 0.16, minY: 0.78, noiseScale: 1.45 },
+    rimStrength: 0.20,
+    rimColor: [0.85, 0.96, 0.84],
     coolShadowLift: 0.16
   });
 
-  // Smooth sphericalized-normal sakura canopy clouds (vertex gradient × per-instance pink tint)
+  // Solid faceted sakura canopy clumps (restored from pre-today 8b540c8)
   const blossomClumpMat = new T.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.82,
+    roughness: 0.84,
     metalness: 0.0,
-    emissive: new T.Color('#bd688d'),
-    emissiveIntensity: 0.25
+    emissive: new T.Color('#b0587e'),
+    emissiveIntensity: 0.2
   });
   applyStylizedShader(blossomClumpMat, {
     wind: { usePosY: true, amp: 0.03, speed: 1.35 },
