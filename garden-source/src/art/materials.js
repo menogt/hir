@@ -189,19 +189,31 @@ export function createMaterialLibrary(renderer) {
     coolShadowLift: 0.14
   });
 
-  // Crisp chiseled flat-shaded Albion rock material for faceted bank boulders (pure vertex-shaded facets, no brick lines!)
+  // Smooth sculpted mossy river-granite boulder material (NO flat-shaded low-poly triangles!)
   const boulderMat = new T.MeshStandardMaterial({
-    bumpMap: proc.grassBump,
-    bumpScale: 0.018,
-    roughness: 0.90,
+    bumpMap: proc.flagstoneBump,
+    bumpScale: 0.032,
+    roughness: 0.88,
     metalness: 0.02,
-    flatShading: true,
     vertexColors: true
   });
   applyStylizedShader(boulderMat, {
-    snow: { strength: 0.14, minY: 0.80, noiseScale: 1.25 },
+    snow: { strength: 0.10, minY: 0.84, noiseScale: 1.25 },
     rimStrength: 0.22,
     coolShadowLift: 0.16
+  });
+
+  // Hand-painted natural weathered granite flagstone for entrance stepping stones (zero brick grid!)
+  const flagstoneMat = new T.MeshStandardMaterial({
+    map: proc.flagstoneColor,
+    bumpMap: proc.flagstoneBump,
+    bumpScale: 0.036,
+    roughness: 0.88,
+    metalness: 0.02
+  });
+  applyStylizedShader(flagstoneMat, {
+    rimStrength: 0.16,
+    coolShadowLift: 0.12
   });
 
   const stoneDarkMat = new T.MeshStandardMaterial({
@@ -269,13 +281,13 @@ export function createMaterialLibrary(renderer) {
   applyStylizedShader(woodDarkMat, { rimStrength: 0.18, coolShadowLift: 0.15 });
 
   const roofTileMat = new T.MeshStandardMaterial({
-    color: '#98a0ad',
+    color: '#9ba8b8',
     map: proc.giwaColor,
     bumpMap: proc.giwaBump,
-    bumpScale: 0.065,
+    bumpScale: 0.092,
     roughnessMap: proc.giwaRough,
-    roughness: 0.72,
-    metalness: 0.08,
+    roughness: 0.68,
+    metalness: 0.10,
     side: T.DoubleSide
   });
   applyStylizedShader(roofTileMat, {
@@ -322,18 +334,20 @@ export function createMaterialLibrary(renderer) {
   });
   const blossomCardMat = sakuraCardMat;
 
-  // Stylized dark evergreen pine alpha card (Albion rich teal-pine shade + subtle sky rim)
+  // Stylized Genshin/Korean pine alpha card (rich jade-spruce shade + sunlit sage rim, never flat black!)
   const evergreenMat = new T.MeshStandardMaterial({
     map: proc.evergreenCardTex,
-    alphaTest: 0.45,
+    alphaTest: 0.44,
     side: T.DoubleSide,
-    roughness: 0.88,
-    metalness: 0.0
+    roughness: 0.84,
+    metalness: 0.0,
+    emissive: new T.Color('#1f5440'),
+    emissiveIntensity: 0.24
   });
   applyStylizedShader(evergreenMat, {
     wind: { heightStart: 0.15, amp: 0.032, speed: 1.1 },
-    rimStrength: 0.10,
-    rimColor: [0.76, 0.88, 0.95],
+    rimStrength: 0.22,
+    rimColor: [0.78, 0.96, 0.86],
     coolShadowLift: 0.14
   });
 
@@ -1021,6 +1035,7 @@ export function createMaterialLibrary(renderer) {
     materials: {
       barkMat,
       stoneMat,
+      flagstoneMat,
       boulderMat,
       stoneDarkMat,
       gravelMat,

@@ -126,101 +126,79 @@ function createSteppingStoneGeometry(rng) {
 }
 
 /**
- * Chiseled, faceted Albion Online style weathered granite boulder geometry
- * with crisp planar bevel cuts, flat face normals, and baked vertical AO/sunlit vertex colors.
+ * Smoothly sculpted Genshin-style weathered mossy river-granite boulder geometry
+ * (organic high-detail rock silhouette with smooth normals, soft bevel planes, and draped moss blankets).
  */
 function createMossyBoulderGeometry(rng) {
-  // Detail-2 icosphere (320 faces) carved by many random cleave planes → bold chiseled rock facets
-  const baseGeo = new T.IcosahedronGeometry(1, 1);
-  const pos = baseGeo.attributes.position;
+  const geo = new T.IcosahedronGeometry(1, 3);
+  const pos = geo.attributes.position;
   const v = new T.Vector3();
   const off1 = rng() * 10;
   const off2 = rng() * 10;
 
   const cleavePlanes = [];
-  for (let i = 0; i < 13; i++) {
+  for (let i = 0; i < 8; i++) {
     const theta = rng() * Math.PI * 2;
-    const ny = i < 3 ? 0.75 + rng() * 0.25 : -0.15 + rng() * 0.85;
+    const ny = i < 2 ? 0.72 + rng() * 0.25 : 0.0 + rng() * 0.75;
     const nr = Math.sqrt(Math.max(0, 1 - ny * ny));
     cleavePlanes.push({
       n: new T.Vector3(Math.cos(theta) * nr, ny, Math.sin(theta) * nr).normalize(),
-      d: 0.6 + rng() * 0.22
+      d: 0.72 + rng() * 0.18
     });
   }
 
   for (let i = 0; i < pos.count; i++) {
     v.fromBufferAttribute(pos, i);
-    const angular =
-      Math.sin(v.x * 2.1 + off1) * Math.cos(v.y * 1.9 + off2) * 0.12 +
-      Math.sin(v.z * 3.4 - off1) * 0.06;
-    v.multiplyScalar(1.0 + angular);
-    // Slightly taller-than-wide silhouette, flattened solidly into the bank
-    v.y *= 0.92;
+    const organic =
+      Math.sin(v.x * 2.4 + off1) * Math.cos(v.y * 2.1 + off2) * 0.11 +
+      Math.sin(v.z * 3.8 - off1) * 0.055;
+    v.multiplyScalar(1.0 + organic);
+    v.y *= 0.86;
     if (v.y < -0.22) v.y = -0.22 + (v.y + 0.22) * 0.2;
 
+    // Soft-clamped bevel planes (gentle stylized granite shoulders without harsh low-poly triangles)
     for (let p = 0; p < cleavePlanes.length; p++) {
       const cp = cleavePlanes[p];
       const proj = v.dot(cp.n);
-      if (proj > cp.d) v.addScaledVector(cp.n, -(proj - cp.d));
+      if (proj > cp.d) v.addScaledVector(cp.n, -(proj - cp.d) * 0.65);
     }
     pos.setXYZ(i, v.x, v.y, v.z);
   }
 
-  const geo = baseGeo.toNonIndexed();
-  baseGeo.dispose();
   geo.computeVertexNormals();
-
-  const gPos = geo.attributes.position;
   const gNorm = geo.attributes.normal;
-  const cols = new Float32Array(gPos.count * 3);
-  const cBaseAO = new T.Color('#4a4655');   // cool crevice shadow at the base
-  const cMidStone = new T.Color('#8f877b'); // warm hand-painted granite midtone
-  const cSunTop = new T.Color('#d8ccb4');   // warm sunlit ridge highlight
-  const cMossDeep = new T.Color('#46703a');
-  const cMossLit = new T.Color('#7ea24a');
+  const cols = new Float32Array(pos.count * 3);
+  const cBaseAO = new T.Color('#4a5062');   // cool slate-indigo base AO
+  const cMidStone = new T.Color('#8e9092'); // weathered river granite
+  const cSunTop = new T.Color('#d2cec4');   // sunlit granite shoulder
+  const cMossDeep = new T.Color('#3b743e');
+  const cMossLit = new T.Color('#84bf52');
   const tmp = new T.Color();
-  const faceTint = new T.Color();
 
-  for (let f = 0; f < gPos.count; f += 3) {
-    // Face-level values so every chiseled plane reads as one painted stroke
-    const cy = (gPos.getY(f) + gPos.getY(f + 1) + gPos.getY(f + 2)) / 3;
-    const cx = (gPos.getX(f) + gPos.getX(f + 1) + gPos.getX(f + 2)) / 3;
-    const cz = (gPos.getZ(f) + gPos.getZ(f + 1) + gPos.getZ(f + 2)) / 3;
-    const ny = gNorm.getY(f);
-    const hNorm = T.MathUtils.clamp((cy + 0.25) / 0.95, 0, 1);
+  for (let i = 0; i < pos.count; i++) {
+    const cx = pos.getX(i);
+    const cy = pos.getY(i);
+    const cz = pos.getZ(i);
+    const ny = gNorm.getY(i);
+    const hNorm = T.MathUtils.clamp((cy + 0.25) / 0.92, 0, 1);
     const upFacet = T.MathUtils.clamp(ny * 0.5 + 0.5, 0, 1);
     const shadeT = T.MathUtils.clamp(hNorm * 0.55 + upFacet * 0.45, 0, 1);
     if (shadeT < 0.5) tmp.lerpColors(cBaseAO, cMidStone, shadeT / 0.5);
     else tmp.lerpColors(cMidStone, cSunTop, (shadeT - 0.5) / 0.5);
 
-    // Painterly jitter per chiseled plane (all triangles on one cleave plane share a tone)
-    let planeId = -1;
-    for (let p = 0; p < cleavePlanes.length; p++) {
-      const cp = cleavePlanes[p];
-      let onPlane = true;
-      for (let k = 0; k < 3 && onPlane; k++) {
-        v.fromBufferAttribute(gPos, f + k);
-        if (Math.abs(v.dot(cp.n) - cp.d) > 0.02) onPlane = false;
-      }
-      if (onPlane) { planeId = p; break; }
-    }
-    const j = Math.sin((planeId >= 0 ? planeId * 17.3 + off1 : cx * 3.1 + cz * 2.7) * 12.9898) * 43758.5453;
-    const r = planeId >= 0 ? j - Math.floor(j) : 0.5;
-    faceTint.setRGB(0.88 + r * 0.22, 0.89 + r * 0.19, 0.9 + (1 - r) * 0.12);
-    tmp.multiply(faceTint);
+    const strata = 0.94 + Math.sin(cy * 10.5 + cx * 3.0 + off1) * 0.07;
+    tmp.multiplyScalar(strata);
 
-    // Moss caps: soft green blanket on upward-facing upper planes, ragged edge via noise
-    const mossNoise = Math.sin(cx * 7.1 + off1) * Math.cos(cz * 6.3 + off2) * 0.18;
-    const mossAmt = T.MathUtils.smoothstep(ny + mossNoise, 0.5, 0.82) * T.MathUtils.smoothstep(hNorm, 0.25, 0.6);
+    // Smoothly draped painterly moss blanket on upper surfaces
+    const mossNoise = Math.sin(cx * 5.2 + off1) * Math.cos(cz * 4.8 + off2) * 0.20;
+    const mossAmt = T.MathUtils.smoothstep(ny + mossNoise, 0.52, 0.84) * T.MathUtils.smoothstep(hNorm, 0.28, 0.62);
     if (mossAmt > 0.01) {
-      const moss = new T.Color().lerpColors(cMossDeep, cMossLit, T.MathUtils.clamp(ny * 1.1 - 0.1 + r * 0.2, 0, 1));
-      tmp.lerp(moss, mossAmt * 0.85);
+      const moss = new T.Color().lerpColors(cMossDeep, cMossLit, T.MathUtils.clamp(ny * 1.15 - 0.12, 0, 1));
+      tmp.lerp(moss, mossAmt * 0.88);
     }
-    for (let k = 0; k < 3; k++) {
-      cols[(f + k) * 3] = tmp.r;
-      cols[(f + k) * 3 + 1] = tmp.g;
-      cols[(f + k) * 3 + 2] = tmp.b;
-    }
+    cols[i * 3] = tmp.r;
+    cols[i * 3 + 1] = tmp.g;
+    cols[i * 3 + 2] = tmp.b;
   }
   geo.setAttribute('color', new T.BufferAttribute(cols, 3));
   return geo;
@@ -516,9 +494,9 @@ export function buildTerrainAndFoliage(scene, lib) {
   gravelMesh.receiveShadow = true;
   scene.add(gravelMesh);
 
-  // 3. Irregular flat foreground granite stepping stones (1 InstancedMesh)
+  // 3. Irregular flat foreground natural weathered flagstone stepping stones (1 InstancedMesh, zero brick grid!)
   const stepGeo = createSteppingStoneGeometry(rng);
-  const stepInst = new T.InstancedMesh(stepGeo, materials.stoneMat, FOREGROUND_STEPPING_STONES.length);
+  const stepInst = new T.InstancedMesh(stepGeo, materials.flagstoneMat || materials.stoneMat, FOREGROUND_STEPPING_STONES.length);
   stepInst.receiveShadow = true;
   stepInst.castShadow = false;
   FOREGROUND_STEPPING_STONES.forEach((st, i) => {

@@ -158,24 +158,24 @@ function attachWindSway(mat, cacheKey, amp = 0.22, tipWaveBoost = false) {
 }
 
 function isGrassAllowed(x, z) {
-  if (waterSignedDistance(x, z) < 0.42) return false;
-  if (pathCorridorSignedDistance(x, z) < 0.30) return false;
-  if (isOnBridge(x, z, 0.9, 0.9) || isOnSwanPier(x, z, 0.9, 0.9)) return false;
+  // Keep water banks, ALL walking tracks, stepping stones, bridges, piers, and plazas 100% clean & manicured!
+  if (waterSignedDistance(x, z) < 0.75) return false;
+  if (pathCorridorSignedDistance(x, z) < 1.95) return false;
+  if (isOnBridge(x, z, 2.4, 2.4) || isOnSwanPier(x, z, 2.2, 2.2)) return false;
   if (isInsideTeaHouse(x, z)) return false;
 
-  // Exclude Tea House veranda/steps, Jeongja deck, Balloon Pad deck, and Memory stone pockets
-  if (Math.hypot(x - HERO_SITES.teaHouse.x, z - HERO_SITES.teaHouse.z) < 5.05) return false;
-  if (Math.hypot(x - HERO_SITES.jeongja.x, z - HERO_SITES.jeongja.z) < 3.45) return false;
-  if (HERO_SITES.balloonPad && Math.hypot(x - HERO_SITES.balloonPad.x, z - HERO_SITES.balloonPad.z) < 4.05) return false;
+  if (Math.hypot(x - HERO_SITES.teaHouse.x, z - HERO_SITES.teaHouse.z) < 5.8) return false;
+  if (Math.hypot(x - HERO_SITES.jeongja.x, z - HERO_SITES.jeongja.z) < 4.2) return false;
+  if (HERO_SITES.balloonPad && Math.hypot(x - HERO_SITES.balloonPad.x, z - HERO_SITES.balloonPad.z) < 4.6) return false;
 
   for (let i = 0; i < FOREGROUND_STEPPING_STONES.length; i++) {
     const st = FOREGROUND_STEPPING_STONES[i];
-    if (Math.hypot(x - st.x, z - st.z) < 0.85) return false;
+    if (Math.hypot(x - st.x, z - st.z) < 2.25) return false;
   }
   for (let i = 0; i < KEEP_OUT_ZONES.length; i++) {
     const kz = KEEP_OUT_ZONES[i];
     if (kz.kind === 'memory' || kz.kind === 'discovery') {
-      if (Math.hypot(x - kz.x, z - kz.z) < 1.85) return false;
+      if (Math.hypot(x - kz.x, z - kz.z) < 2.45) return false;
     }
   }
   return true;
@@ -185,9 +185,9 @@ export function buildGardenAtmosphere(scene, lib) {
   const rng = createRng(912);
   const dummy = new T.Object3D();
 
-  // 1. Lush Genshin-style Wind-Swaying Alpha-Cutout Meadow Grass (1 InstancedMesh, organic meadow drifts)
+  // 1. Lush Genshin-style Wind-Swaying Alpha-Cutout Meadow Grass (natural outer meadow pockets, clear of walking tracks)
   const grassSpots = [];
-  const maxGrassTarget = 3600;
+  const maxGrassTarget = 2200;
   // Seed ~150 organic meadow drift centers so grass forms lush carpets instead of sparse dots
   const driftCenters = [];
   for (let d = 0; d < 240 && driftCenters.length < 150; d++) {
