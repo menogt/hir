@@ -5,6 +5,7 @@ import { createRng } from './materials.js';
 import {
   WATER_LEVEL,
   SWAN_LAKE,
+  PALACE_LAYOUT,
   pondSignedDistance,
   lakeSignedDistance,
   waterSignedDistance,
@@ -157,14 +158,37 @@ export function buildReflectivePond(scene, lib) {
         float lakeBlossom = smoothstep(12.0, 2.0, length(vWorldPos.xz - vec2(37.5, -2.5)));
         skyRefl = mix(skyRefl, uBlossomRefl, max(blossomBand * 0.24, lakeBlossom * 0.20));
 
-        // Stylized Genshin shallow turquoise tint & animated white-aqua shoreline foam near Moon Island and lake banks
+        // Stylized Genshin shallow turquoise tint & animated white-aqua shoreline foam across Swan Lake, Gyeonghoeru & Geumcheon!
         float dIsland = length(vWorldPos.xz - uIslandPos) - uIslandR;
         vec2 lakeRel = (vWorldPos.xz - uLakeCenter) / uLakeRadii;
         float dLakeRim = (1.0 - length(lakeRel)) * 13.5;
-        float inLake = step(14.0, vWorldPos.x);
-        float shoreDist = inLake > 0.5 ? min(max(dIsland, 0.0), max(dLakeRim, 0.0)) : 5.0;
-        float shallowMask = smoothstep(3.4, 0.0, shoreDist) * inLake;
+        float inLake = step(14.0, vWorldPos.x) * step(vWorldPos.z, 24.0);
+        float inGh = step(vWorldPos.x, -28.0) * step(30.0, vWorldPos.z) * step(vWorldPos.z, 76.0);
+        float inCanal = step(89.0, vWorldPos.z) * step(vWorldPos.z, 103.0);
+
+        float shoreDist = 5.0;
+        if (inLake > 0.5) {
+          shoreDist = min(max(dIsland, 0.0), max(dLakeRim, 0.0));
+        } else if (inGh > 0.5) {
+          // Gyeonghoeru outer granite quay walls & central 24-pillar island plinth
+          vec2 qOuter = vec2(15.8, 18.8) - abs(vWorldPos.xz - vec2(-47.5, 53.0));
+          float dQuay = max(min(qOuter.x, qOuter.y), 0.0);
+          vec2 qIsl = abs(vWorldPos.xz - vec2(-48.0, 53.0)) - vec2(8.0, 10.2);
+          float dPlinth = max(max(qIsl.x, qIsl.y), 0.0);
+          shoreDist = min(dQuay, dPlinth);
+        } else if (inCanal > 0.5) {
+          // Geumcheon stone canal banks at z = 96 +/- 3.3
+          shoreDist = max(3.3 - abs(vWorldPos.z - 96.0), 0.0);
+        }
+
+        float waterZone = max(inLake, max(inGh, inCanal));
+        float shallowMask = smoothstep(3.4, 0.0, shoreDist) * waterZone;
         vec3 waterBase = mix(uDeepWater, uShallowWater, shallowMask * 0.78);
+        // Subtle palace pavilion reflection tint on Gyeonghoeru lotus lake
+        if (inGh > 0.5) {
+          float pavRefl = smoothstep(14.0, 2.0, length(vWorldPos.xz - vec2(-48.0, 53.0)));
+          skyRefl = mix(skyRefl, vec3(0.42, 0.34, 0.38), pavRefl * 0.24);
+        }
 
         vec3 col = mix(waterBase, skyRefl, fresnel);
 
@@ -172,10 +196,10 @@ export function buildReflectivePond(scene, lib) {
         float caustic = smoothstep(0.62, 0.98, (sin(vWorldPos.x * 1.9 + uTime * 0.9 + w2) * 0.5 + 0.5) * (cos(vWorldPos.z * 2.1 - uTime * 0.75 + w1) * 0.5 + 0.5));
         col += vec3(0.08, 0.16, 0.17) * caustic * (0.45 + shallowMask * 0.85) * uMode;
 
-        // Animated crisp shoreline foam ring hugging Moon Island & outer Swan Lake bank
+        // Animated crisp shoreline foam ring hugging Moon Island, Gyeonghoeru quay/island & Geumcheon canal banks
         float foamWave = sin(shoreDist * 6.5 - uTime * 2.4 + w1 * 1.4) * 0.5 + 0.5;
-        float foamLine = smoothstep(0.95, 0.08, shoreDist) * smoothstep(0.45, 0.88, foamWave + (1.0 - clamp(shoreDist, 0.0, 1.0)) * 0.55) * inLake;
-        col = mix(col, uFoamColor, foamLine * 0.68 * uMode);
+        float foamLine = smoothstep(0.95, 0.08, shoreDist) * smoothstep(0.45, 0.88, foamWave + (1.0 - clamp(shoreDist, 0.0, 1.0)) * 0.55) * waterZone;
+        col = mix(col, uFoamColor, foamLine * 0.64 * uMode);
 
         // Crisp anime sun sparkle glint
         vec3 reflDir = reflect(-normalize(uLightDir), n);
@@ -198,6 +222,21 @@ export function buildReflectivePond(scene, lib) {
   lakeMesh.position.set(SWAN_LAKE.cx, WATER_LEVEL, SWAN_LAKE.cz);
   pondGroup.add(lakeMesh);
 
+  // Geumcheon Royal Canal (Zone 2) & Gyeonghoeru Square Lotus Lake (Zone 4A) sharing the stylized water shader
+  const gc = PALACE_LAYOUT.geumcheon;
+  const canalGeo = new T.PlaneGeometry(gc.maxX - gc.minX + 1.2, gc.halfW * 2 + 0.8);
+  const canalMesh = new T.Mesh(canalGeo, fallbackMat);
+  canalMesh.rotation.x = -Math.PI / 2;
+  canalMesh.position.set(0, WATER_LEVEL, gc.z);
+  pondGroup.add(canalMesh);
+
+  const gh = PALACE_LAYOUT.gyeonghoeru;
+  const ghLakeGeo = new T.PlaneGeometry(gh.pondHalfX * 2 + 1.0, gh.pondHalfZ * 2 + 1.0);
+  const ghLakeMesh = new T.Mesh(ghLakeGeo, fallbackMat);
+  ghLakeMesh.rotation.x = -Math.PI / 2;
+  ghLakeMesh.position.set(gh.pondCx, WATER_LEVEL, gh.pondCz);
+  pondGroup.add(ghLakeMesh);
+
   // 3. Quiet floating cherry-blossom petals & a few shoreline lily pads (2 InstancedMeshes)
   const dummy = new T.Object3D();
   const padGeo = new T.PlaneGeometry(0.46, 0.46);
@@ -218,6 +257,16 @@ export function buildReflectivePond(scene, lib) {
     const dl = lakeSignedDistance(lx, lz);
     if (dl < -0.55 && dl > -2.35 && Math.hypot(lx - SWAN_LAKE.pierX1, lz - SWAN_LAKE.pierZ) > 3.6) {
       padSpots.push([lx, lz, 0.86 + rng() * 0.5]);
+    }
+  }
+  // Floating Royal Lotus Pads adorning Gyeonghoeru Square Lotus Lake (outside the island plinth & bridges)
+  for (let i = 0; i < 42; i++) {
+    const gx = gh.pondCx + (rng() - 0.5) * (gh.pondHalfX * 2 - 2.2);
+    const gz = gh.pondCz + (rng() - 0.5) * (gh.pondHalfZ * 2 - 2.2);
+    const onIsland = Math.abs(gx - gh.hallCx) < gh.hallHalfX + 1.5 && Math.abs(gz - gh.hallCz) < gh.hallHalfZ + 1.5;
+    const onBridge = gx > gh.bridgeX0 - 0.8 && gx < gh.bridgeX1 + 0.8 && gh.bridgeZs.some((bz) => Math.abs(gz - bz) < gh.bridgeHalfW + 0.8);
+    if (!onIsland && !onBridge) {
+      padSpots.push([gx, gz, 0.92 + rng() * 0.58]);
     }
   }
   const padInst = new T.InstancedMesh(padGeo, materials.lilyPadMat, Math.max(1, padSpots.length));

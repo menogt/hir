@@ -440,8 +440,8 @@ export function buildTerrainAndFoliage(scene, lib) {
   const { materials } = lib;
   const dummy = new T.Object3D();
 
-  // 1. Sculpted mossy Korean spring terrain mesh (expanded south to support Royal Palace + Secret Garden + Swan Lake)
-  const gGeo = new T.PlaneGeometry(148, 162, 176, 184);
+  // 1. Sculpted mossy Korean spring terrain mesh (expanded to support the full 5-zone Joseon Palace + Secret Garden + Swan Lake)
+  const gGeo = new T.PlaneGeometry(208, 236, 200, 220);
   gGeo.rotateX(-Math.PI / 2);
   const pos = gGeo.attributes.position;
   const col = new Float32Array(pos.count * 3);
@@ -453,8 +453,8 @@ export function buildTerrainAndFoliage(scene, lib) {
   const tmp = new T.Color();
 
   for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i) + 14.0;
-    const z = pos.getZ(i) + 22.0;
+    const x = pos.getX(i) + 0.0;
+    const z = pos.getZ(i) + 56.0;
     pos.setX(i, x);
     pos.setZ(i, z);
     const y = getGroundHeight(x, z);

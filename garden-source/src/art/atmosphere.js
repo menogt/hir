@@ -75,8 +75,12 @@ export function buildGardenAtmosphere(scene) {
     [HERO_SITES.blossomGrove.x, HERO_SITES.blossomGrove.z + 1.5],
     [SWAN_LAKE.pierX1 + 1.2, SWAN_LAKE.pierZ],
     [SWAN_LAKE.islandX, SWAN_LAKE.islandZ],
-    [0.0, 52.0],
-    [0.0, 38.0]
+    [0.0, 128.0],
+    [0.0, 96.0],
+    [0.0, 58.0],
+    [0.0, 42.0],
+    [-47.5, 53.0],
+    [46.5, 54.5]
   ];
   beamAnchors.forEach(([bx, bz]) => {
     const m = new T.Mesh(beamGeo, beamMat);
@@ -103,12 +107,12 @@ export function buildGardenAtmosphere(scene) {
   scene.add(teaSpillMesh);
 
   // 3. GPU-Animated Ambient Golden Pollen / Twilight Fireflies (1 Points draw call, 0 CPU loop!)
-  const moteCount = 110;
+  const moteCount = 150;
   const motePos = new Float32Array(moteCount * 3);
   const moteSeed = new Float32Array(moteCount);
   for (let i = 0; i < moteCount; i++) {
-    const mx = -24 + rng() * 76;
-    const mz = -22 + rng() * 88;
+    const mx = -62 + rng() * 124;
+    const mz = -22 + rng() * 158;
     const my = Math.max(0.2, getGroundHeight(mx, mz)) + 0.55 + rng() * 3.4;
     motePos[i * 3] = mx;
     motePos[i * 3 + 1] = my;

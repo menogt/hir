@@ -16,68 +16,152 @@ export const PATH_CORRIDOR_WIDTH = 2.6;
 export const PATH_HALF_WIDTH = PATH_CORRIDOR_WIDTH * 0.5; // 1.30 units clear half-width
 
 export const WORLD_BOUNDS = {
-  minX: -28.5,
-  maxX: 57.5,
+  minX: -68.0,
+  maxX: 66.0,
   minZ: -28.0,
-  maxZ: 74.0
+  maxZ: 144.0
 };
 
 /**
- * Traditional Joseon Dynasty Royal Palace Layout (Gyeongbokgung Oejon + Changdeokgung Huwon axis).
- * Positioned cleanly south of the Secret Garden (z in [25.5, 72.5]) for zero overlap with existing landmarks.
+ * Full-Scale Historical Joseon Dynasty Royal Palace Complex (Gyeongbokgung + Changdeokgung Huwon).
+ * Spans z in [26.2, 140] & x in [-66, +66] — 100% south/flanking of the restored Huwon Secret Garden.
  */
 export const PALACE_LAYOUT = {
+  // Zone 1: Gwanghwamun Grand Fortress Gate, Gungseong Battlements, Corner Watchtowers & Haetae Plaza
+  fortress: {
+    wallZ: 126.0,
+    westX: -65.0,
+    eastX: 65.0,
+    gateHalfX: 11.0,
+    gateHalfZ: 3.6,
+    centerArchHalfW: 2.25,
+    sideArchX: 6.4,
+    sideArchHalfW: 1.45,
+    haetaeX: 4.9,
+    haetaeZ: 131.6
+  },
+  // Zone 2: Outer Forecourt, Heungnyemun Gate, Geumcheon Royal Canal & Yeongjegyo Carved Stone Bridge
+  heungnyemun: {
+    x: 0.0,
+    z: 112.0,
+    halfX: 7.4,
+    halfZ: 2.6
+  },
+  geumcheon: {
+    z: 96.0,
+    halfW: 3.3,
+    minX: -63.0,
+    maxX: 63.0,
+    bridgeHalfX: 3.85,
+    bridgeHalfZ: 4.5,
+    bridgeArchRise: 0.78
+  },
+  // Zone 3: Geunjeongmun Gate, Enlarged Jojeong Royal Courtyard & Monumental Geunjeongjeon Throne Hall
+  geunjeongmun: {
+    x: 0.0,
+    z: 78.0,
+    halfX: 7.2,
+    halfZ: 2.5
+  },
   courtyard: {
-    minX: -22.2,
-    maxX: 22.2,
+    minX: -28.0,
+    maxX: 28.0,
     minZ: 26.2,
-    maxZ: 66.5,
-    eodoHalfW: 2.35
+    maxZ: 78.0,
+    eodoHalfW: 2.85
   },
   mainGate: {
     x: 0.0,
-    z: 68.2,
-    halfX: 6.8,
-    halfZ: 2.6,
-    archHalfW: 1.55,
-    sideArchX: 4.1,
-    sideArchHalfW: 1.05
+    z: 126.0,
+    halfX: 11.0,
+    halfZ: 3.6,
+    archHalfW: 2.25,
+    sideArchX: 6.4,
+    sideArchHalfW: 1.45
   },
   woldae: {
     x: 0.0,
-    z: 38.0,
-    lowerHalfX: 11.2,
-    lowerHalfZ: 7.4,
-    upperHalfX: 8.8,
-    upperHalfZ: 5.4,
-    lowerY: 0.68,
-    upperY: 1.36,
-    stairHalfW: 3.1
+    z: 42.0,
+    lowerHalfX: 14.2,
+    lowerHalfZ: 9.0,
+    upperHalfX: 11.2,
+    upperHalfZ: 6.7,
+    lowerY: 0.72,
+    upperY: 1.44,
+    stairHalfW: 3.8
   },
   throneHall: {
     x: 0.0,
-    z: 37.8,
-    halfX: 6.8,
-    halfZ: 4.1,
-    floorY: 1.48,
-    doorHalfW: 1.85
+    z: 41.8,
+    halfX: 9.4,
+    halfZ: 5.4,
+    floorY: 1.56,
+    doorHalfW: 2.35
   },
   huwonGate: {
     x: 0.0,
     z: 26.2,
-    halfX: 3.2,
-    openingHalfX: 1.95
+    halfX: 3.5,
+    openingHalfX: 2.15,
+    eastGateX: 44.0,
+    westGateX: -36.0
   },
   haenggak: {
-    westX: -22.2,
-    eastX: 22.2,
+    westX: -28.0,
+    eastX: 28.0,
     zStart: 26.8,
-    zEnd: 66.2,
-    southZ: 66.5,
-    southGapHalfX: 6.8,
-    corridorHalfW: 1.65,
-    deckY: 0.34,
-    bayLen: 3.94
+    zEnd: 77.5,
+    outerZStart: 78.5,
+    outerZEnd: 111.5,
+    southZ: 78.0,
+    southGapHalfX: 7.2,
+    sideArchZ: 54.0,
+    sideArchHalfZ: 2.8,
+    corridorHalfW: 1.85,
+    deckY: 0.36,
+    bayLen: 4.2
+  },
+  // Zone 4A (West Wing): Gyeonghoeru 2-Story Floating Royal Water Banquet Pavilion
+  gyeonghoeru: {
+    pondCx: -47.5,
+    pondCz: 53.0,
+    pondHalfX: 15.8,
+    pondHalfZ: 18.8,
+    hallCx: -48.0,
+    hallCz: 53.0,
+    hallHalfX: 7.4,
+    hallHalfZ: 9.6,
+    floor1Y: 0.56,
+    floor2Y: 4.15,
+    bridgeZs: [47.2, 53.0, 58.8],
+    bridgeX0: -40.6,
+    bridgeX1: -31.0,
+    bridgeHalfW: 1.35,
+    stairX0: -46.2,
+    stairX1: -41.4,
+    stairZ: 60.2,
+    stairHalfZ: 1.05
+  },
+  // Zone 4B (East Wing): Donggung Crown Prince Residence & Amisan Terraced Flower Chimneys
+  donggung: {
+    minX: 30.0,
+    maxX: 63.0,
+    minZ: 26.2,
+    maxZ: 78.0,
+    hallX: 46.5,
+    hallZ: 54.5,
+    hallHalfX: 6.2,
+    hallHalfZ: 4.0,
+    hallFloorY: 0.72,
+    amisanX: 46.5,
+    amisanZ: 40.5,
+    amisanHalfX: 9.5,
+    amisanHalfZ: 4.2
+  },
+  // Interactive Royal Ceremonial Drum (Sinmungo) beside Heungnyemun / Forecourt
+  royalDrum: {
+    x: -7.2,
+    z: 108.5
   }
 };
 
@@ -138,10 +222,13 @@ export const BRIDGE_CONFIG = {
 };
 
 export const HERO_SITES = {
-  spawn: { x: 0.0, z: 61.8, yaw: 0.0 },
+  spawn: { x: 0.0, z: 138.2, yaw: 0.0 },
   gardenEntrance: { x: -5.2, z: 16.6, yaw: -0.24 },
-  palaceGate: { x: 0.0, z: 62.0, yaw: 0.0 },
-  throneHall: { x: 0.0, z: 37.8, rotY: 0.0, footprintRadius: 9.5 },
+  palaceGate: { x: 0.0, z: 138.2, yaw: 0.0 },
+  yeongjegyo: { x: 0.0, z: 103.5, yaw: 0.0 },
+  throneHall: { x: 0.0, z: 41.8, rotY: 0.0, footprintRadius: 11.5 },
+  gyeonghoeru: { x: -48.0, z: 53.0, yaw: 0.35 },
+  donggung: { x: 46.5, z: 59.8, yaw: 0.0 },
   teaHouse: { x: -10.3, z: -8.4, rotY: 0.28, footprintRadius: 4.5 },
   jeongja: { x: 8.2, z: -6.3, rotY: -0.26, footprintRadius: 3.8 },
   bridgeWest: { x: -4.8, z: 0.0, footprintRadius: 3.0 },
@@ -190,9 +277,14 @@ export const KEEP_OUT_ZONES = [
   { id: 'balloon-pad', x: HERO_SITES.balloonPad.x, z: HERO_SITES.balloonPad.z, footprintRadius: HERO_SITES.balloonPad.footprintRadius, kind: 'balloon', label: 'Balloon Meadow' },
   { id: 'bridge-west', x: HERO_SITES.bridgeWest.x, z: HERO_SITES.bridgeWest.z, footprintRadius: HERO_SITES.bridgeWest.footprintRadius, kind: 'bridge', label: 'Bridge West' },
   { id: 'bridge-east', x: HERO_SITES.bridgeEast.x, z: HERO_SITES.bridgeEast.z, footprintRadius: HERO_SITES.bridgeEast.footprintRadius, kind: 'bridge', label: 'Bridge East' },
-  { id: 'palace-throne-hall', x: PALACE_LAYOUT.woldae.x, z: PALACE_LAYOUT.woldae.z, footprintRadius: 9.5, kind: 'palace', label: 'Jeongjeon Throne Hall' },
-  { id: 'palace-courtyard', x: 0.0, z: 54.0, footprintRadius: 6.0, kind: 'palace', label: 'Jojeong Royal Courtyard' },
-  { id: 'palace-main-gate', x: PALACE_LAYOUT.mainGate.x, z: PALACE_LAYOUT.mainGate.z, footprintRadius: 6.4, kind: 'palace', label: 'Gungmun Main Gate' },
+  { id: 'palace-throne-hall', x: PALACE_LAYOUT.woldae.x, z: PALACE_LAYOUT.woldae.z, footprintRadius: 11.2, kind: 'palace', label: 'Geunjeongjeon Throne Hall' },
+  { id: 'palace-courtyard', x: 0.0, z: 62.0, footprintRadius: 7.5, kind: 'palace', label: 'Jojeong Royal Courtyard' },
+  { id: 'palace-geunjeongmun', x: 0.0, z: 78.0, footprintRadius: 6.5, kind: 'palace', label: 'Geunjeongmun Inner Gate' },
+  { id: 'palace-yeongjegyo', x: 0.0, z: 96.0, footprintRadius: 6.5, kind: 'palace', allowInWater: true, label: 'Yeongjegyo Canal Bridge' },
+  { id: 'palace-heungnyemun', x: 0.0, z: 112.0, footprintRadius: 6.5, kind: 'palace', label: 'Heungnyemun Second Gate' },
+  { id: 'palace-main-gate', x: PALACE_LAYOUT.fortress.gateHalfX * 0, z: PALACE_LAYOUT.fortress.wallZ, footprintRadius: 7.0, kind: 'palace', label: 'Gwanghwamun Fortress Gate' },
+  { id: 'palace-gyeonghoeru', x: PALACE_LAYOUT.gyeonghoeru.hallCx, z: PALACE_LAYOUT.gyeonghoeru.hallCz, footprintRadius: 12.0, kind: 'palace', allowInWater: true, label: 'Gyeonghoeru Water Pavilion' },
+  { id: 'palace-donggung', x: PALACE_LAYOUT.donggung.hallX, z: PALACE_LAYOUT.donggung.hallZ, footprintRadius: 9.0, kind: 'palace', label: 'Donggung Crown Prince Quarters' },
   ...Object.entries(STATION_LAYOUT).map(([id, cfg]) => ({ id, ...cfg }))
 ];
 
@@ -399,7 +491,51 @@ export function lakeSignedDistance(x, z) {
 }
 
 export function waterSignedDistance(x, z) {
-  return Math.min(pondSignedDistance(x, z), lakeSignedDistance(x, z));
+  let d = Math.min(pondSignedDistance(x, z), lakeSignedDistance(x, z));
+
+  // Geumcheon Royal Canal Stream (Zone 2, z = 96.0, running West <-> East)
+  const gc = PALACE_LAYOUT.geumcheon;
+  if (x >= gc.minX - 4 && x <= gc.maxX + 4 && Math.abs(z - gc.z) < gc.halfW + 6) {
+    const dx = Math.max(gc.minX - x, 0, x - gc.maxX);
+    const dz = Math.abs(z - gc.z) - gc.halfW;
+    const dCanal = dx > 0 ? Math.hypot(dx, Math.max(0, dz)) : dz;
+    if (dCanal < d) d = dCanal;
+  }
+
+  // Gyeonghoeru Square Royal Lotus Lake (Zone 4A West Wing)
+  const gh = PALACE_LAYOUT.gyeonghoeru;
+  const gDx = Math.abs(x - gh.pondCx) - gh.pondHalfX;
+  const gDz = Math.abs(z - gh.pondCz) - gh.pondHalfZ;
+  const dGh = Math.max(gDx, gDz) < 0 ? Math.max(gDx, gDz) : Math.hypot(Math.max(0, gDx), Math.max(0, gDz));
+  if (dGh < d) d = dGh;
+
+  return d;
+}
+
+export function isOnYeongjegyo(x, z, padX = 0.0, padZ = 0.0) {
+  const gc = PALACE_LAYOUT.geumcheon;
+  return Math.abs(x) <= gc.bridgeHalfX + padX && Math.abs(z - gc.z) <= gc.bridgeHalfZ + padZ;
+}
+
+export function getYeongjegyoHeight(z) {
+  const gc = PALACE_LAYOUT.geumcheon;
+  const u = T.MathUtils.clamp((z - (gc.z - gc.bridgeHalfZ)) / (gc.bridgeHalfZ * 2), 0, 1);
+  return 0.08 + Math.pow(Math.sin(u * Math.PI), 1.15) * gc.bridgeArchRise;
+}
+
+export function isOnGyeonghoeruWalkable(x, z) {
+  const gh = PALACE_LAYOUT.gyeonghoeru;
+  // Pavilion island deck (1st & 2nd floor footprint)
+  if (Math.abs(x - gh.hallCx) <= gh.hallHalfX + 0.4 && Math.abs(z - gh.hallCz) <= gh.hallHalfZ + 0.4) {
+    return true;
+  }
+  // 3 Stone Bridges connecting East shore (-31) to Pavilion (-40.6)
+  if (x >= gh.bridgeX0 - 0.5 && x <= gh.bridgeX1 + 0.5) {
+    for (let i = 0; i < gh.bridgeZs.length; i++) {
+      if (Math.abs(z - gh.bridgeZs[i]) <= gh.bridgeHalfW) return true;
+    }
+  }
+  return false;
 }
 
 export function isOnSwanPier(x, z, padX = 0.0, padZ = 0.0) {
@@ -467,11 +603,11 @@ export function getGroundHeight(x, z) {
   const waterShoreFlat = T.MathUtils.smoothstep(dWater, 0.95, 3.6);
   flatMask *= waterShoreFlat;
 
-  // Level the entire Joseon Royal Palace plateau (z in [23.5, 73.0], x in [-26.5, 26.5]) cleanly at y = 0.06
-  const inPalaceX = Math.max(0, Math.abs(x) - 25.0);
-  const inPalaceZ = z < 24.0 ? 24.0 - z : z > 72.5 ? z - 72.5 : 0;
+  // Level the entire 5-Zone Grand Joseon Royal Palace plateau (z in [24.0, 141.0], x in [-66.5, 65.5]) cleanly at y = 0.06
+  const inPalaceX = Math.max(0, Math.abs(x) - 65.5);
+  const inPalaceZ = z < 24.5 ? 24.5 - z : z > 140.5 ? z - 140.5 : 0;
   const palaceDist = Math.hypot(inPalaceX, inPalaceZ);
-  const palaceMask = T.MathUtils.smoothstep(palaceDist, 0.0, 4.5);
+  const palaceMask = T.MathUtils.smoothstep(palaceDist, 0.0, 5.0);
   flatMask *= palaceMask;
 
   // Soft natural garden undulations in outer lawn / tree hills
@@ -479,12 +615,12 @@ export function getGroundHeight(x, z) {
     Math.sin(x * 0.14 + 0.5) * Math.cos(z * 0.12 - 0.3) * 0.42 +
     Math.sin((x + z) * 0.08) * 0.24;
 
-  // Distant soft perimeter berms outside the walking loop, Swan Lake, and Royal Palace complex
-  const edgeXLeft = Math.max(0, -25.5 - x);
-  const edgeXRight = Math.max(0, x - 54.0);
+  // Distant soft perimeter berms outside the Secret Garden, Swan Lake, and Grand Royal Palace
+  const edgeXLeft = Math.max(0, -66.0 - x);
+  const edgeXRight = Math.max(0, x - 64.0);
   const edgeX = edgeXLeft + edgeXRight;
   const edgeNorth = Math.max(0, -23.5 - z);
-  const edgeSouth = Math.max(0, z - 72.0);
+  const edgeSouth = Math.max(0, z - 140.5);
   const perimeterRise = Math.min(
     2.4,
     (edgeX * edgeX * 0.012 + edgeNorth * edgeNorth * 0.014 + edgeSouth * edgeSouth * 0.01) * palaceMask
@@ -524,16 +660,30 @@ export function isInsideThroneHall(x, z) {
 }
 
 export function isInPalaceCourtyard(x, z) {
-  const c = PALACE_LAYOUT.courtyard;
-  return x >= c.minX - 2.0 && x <= c.maxX + 2.0 && z >= c.minZ - 1.5 && z <= PALACE_LAYOUT.mainGate.z + 4.5;
+  return x >= -66.5 && x <= 66.5 && z >= 25.0 && z <= 141.5;
 }
 
 export function isInHaenggakCorridor(x, z) {
   const hg = PALACE_LAYOUT.haenggak;
-  const onWest = Math.abs(x - hg.westX) <= hg.corridorHalfW && z >= hg.zStart && z <= hg.zEnd;
-  const onEast = Math.abs(x - hg.eastX) <= hg.corridorHalfW && z >= hg.zStart && z <= hg.zEnd;
+  const onWest = Math.abs(x - hg.westX) <= hg.corridorHalfW && z >= hg.zStart && z <= hg.outerZEnd;
+  const onEast = Math.abs(x - hg.eastX) <= hg.corridorHalfW && z >= hg.zStart && z <= hg.outerZEnd;
   const onSouth = Math.abs(z - hg.southZ) <= hg.corridorHalfW && Math.abs(x) >= hg.southGapHalfX && Math.abs(x) <= hg.eastX;
   return onWest || onEast || onSouth;
+}
+
+export function isInsideDonggungHall(x, z) {
+  const dg = PALACE_LAYOUT.donggung;
+  return Math.abs(x - dg.hallX) <= dg.hallHalfX - 0.3 && Math.abs(z - dg.hallZ) <= dg.hallHalfZ - 0.3;
+}
+
+export function isOnGyeonghoeruUpperDeck(x, z) {
+  const gh = PALACE_LAYOUT.gyeonghoeru;
+  // Upper floor deck spans the entire pavilion except the open stair well at the southeast bay
+  return (
+    Math.abs(x - gh.hallCx) <= gh.hallHalfX - 0.2 &&
+    Math.abs(z - gh.hallCz) <= gh.hallHalfZ - 0.2 &&
+    z < gh.stairZ - gh.stairHalfZ
+  );
 }
 
 export function getCozySeats() {
@@ -601,28 +751,68 @@ export function getCozySeats() {
     },
     {
       id: 'throne-left',
-      x: PALACE_LAYOUT.throneHall.x - 0.85,
-      z: PALACE_LAYOUT.throneHall.z - 0.85,
-      yOffset: 0.36,
-      faceX: PALACE_LAYOUT.throneHall.x - 0.85,
-      faceZ: PALACE_LAYOUT.throneHall.z + 4.5,
+      x: PALACE_LAYOUT.throneHall.x - 1.05,
+      z: PALACE_LAYOUT.throneHall.z - 1.1,
+      yOffset: 0.38,
+      faceX: PALACE_LAYOUT.throneHall.x - 1.05,
+      faceZ: PALACE_LAYOUT.throneHall.z + 5.5,
       label: 'Sit on the Royal Dais',
-      place: 'JEONGJEON THRONE HALL'
+      place: 'GEUNJEONGJEON THRONE HALL'
     },
     {
       id: 'throne-right',
-      x: PALACE_LAYOUT.throneHall.x + 0.85,
-      z: PALACE_LAYOUT.throneHall.z - 0.85,
-      yOffset: 0.36,
-      faceX: PALACE_LAYOUT.throneHall.x + 0.85,
-      faceZ: PALACE_LAYOUT.throneHall.z + 4.5,
+      x: PALACE_LAYOUT.throneHall.x + 1.05,
+      z: PALACE_LAYOUT.throneHall.z - 1.1,
+      yOffset: 0.38,
+      faceX: PALACE_LAYOUT.throneHall.x + 1.05,
+      faceZ: PALACE_LAYOUT.throneHall.z + 5.5,
       label: 'Sit on the Royal Dais',
-      place: 'JEONGJEON THRONE HALL'
+      place: 'GEUNJEONGJEON THRONE HALL'
+    },
+    {
+      id: 'gyeonghoeru-north',
+      x: PALACE_LAYOUT.gyeonghoeru.hallCx + 3.2,
+      z: PALACE_LAYOUT.gyeonghoeru.hallCz - 2.2,
+      yOffset: 0.14,
+      faceX: PALACE_LAYOUT.gyeonghoeru.hallCx + 12.0,
+      faceZ: PALACE_LAYOUT.gyeonghoeru.hallCz - 2.2,
+      label: 'Sit on Gyeonghoeru Upper Balcony',
+      place: 'GYEONGHOERU WATER PAVILION'
+    },
+    {
+      id: 'gyeonghoeru-south',
+      x: PALACE_LAYOUT.gyeonghoeru.hallCx + 3.2,
+      z: PALACE_LAYOUT.gyeonghoeru.hallCz + 1.4,
+      yOffset: 0.14,
+      faceX: PALACE_LAYOUT.gyeonghoeru.hallCx + 12.0,
+      faceZ: PALACE_LAYOUT.gyeonghoeru.hallCz + 1.4,
+      label: 'Sit on Gyeonghoeru Upper Balcony',
+      place: 'GYEONGHOERU WATER PAVILION'
+    },
+    {
+      id: 'donggung-west',
+      x: PALACE_LAYOUT.donggung.hallX - 1.15,
+      z: PALACE_LAYOUT.donggung.hallZ - 0.6,
+      yOffset: 0.14,
+      faceX: PALACE_LAYOUT.donggung.hallX - 1.15,
+      faceZ: PALACE_LAYOUT.donggung.hallZ + 4.0,
+      label: 'Sit in Crown Prince Study',
+      place: 'DONGGUNG ROYAL RESIDENCE'
+    },
+    {
+      id: 'donggung-east',
+      x: PALACE_LAYOUT.donggung.hallX + 1.15,
+      z: PALACE_LAYOUT.donggung.hallZ - 0.6,
+      yOffset: 0.14,
+      faceX: PALACE_LAYOUT.donggung.hallX + 1.15,
+      faceZ: PALACE_LAYOUT.donggung.hallZ + 4.0,
+      label: 'Sit in Crown Prince Study',
+      place: 'DONGGUNG ROYAL RESIDENCE'
     }
   ];
 }
 
-export function getBuildingDeckHeight(x, z, groundY) {
+export function getBuildingDeckHeight(x, z, groundY, currentY = null) {
   let h = groundY;
 
   // Expanded Tea House raised wooden veranda, interior room floor & front granite steps
@@ -705,18 +895,17 @@ export function getBuildingDeckHeight(x, z, groundY) {
     h = Math.max(h, T.MathUtils.lerp(groundY, lowerTop, tl));
   }
 
-  // Walkable Haenggak Royal Corridor raised wooden galleries (West, East, and South flanking wings)
+  // Walkable Haenggak Royal Corridor raised wooden galleries (Inner + Outer Forecourt wings)
   const hg = PALACE_LAYOUT.haenggak;
   const hgFloor = pBase + hg.deckY;
-  const inWestHg = Math.abs(x - hg.westX) <= hg.corridorHalfW && z >= hg.zStart && z <= hg.zEnd;
-  const inEastHg = Math.abs(x - hg.eastX) <= hg.corridorHalfW && z >= hg.zStart && z <= hg.zEnd;
+  const inWestHg = Math.abs(x - hg.westX) <= hg.corridorHalfW && z >= hg.zStart && z <= hg.outerZEnd;
+  const inEastHg = Math.abs(x - hg.eastX) <= hg.corridorHalfW && z >= hg.zStart && z <= hg.outerZEnd;
   const inSouthHg = Math.abs(z - hg.southZ) <= hg.corridorHalfW && Math.abs(x) >= hg.southGapHalfX && Math.abs(x) <= hg.eastX + hg.corridorHalfW;
   if (inWestHg || inEastHg || inSouthHg) {
     h = Math.max(h, hgFloor);
   } else {
-    // Gentle courtyard-side step onto Haenggak galleries
-    const stepWest = x > hg.westX + hg.corridorHalfW && x <= hg.westX + hg.corridorHalfW + 0.85 && z >= hg.zStart && z <= hg.zEnd;
-    const stepEast = x < hg.eastX - hg.corridorHalfW && x >= hg.eastX - hg.corridorHalfW - 0.85 && z >= hg.zStart && z <= hg.zEnd;
+    const stepWest = x > hg.westX + hg.corridorHalfW && x <= hg.westX + hg.corridorHalfW + 0.85 && z >= hg.zStart && z <= hg.outerZEnd;
+    const stepEast = x < hg.eastX - hg.corridorHalfW && x >= hg.eastX - hg.corridorHalfW - 0.85 && z >= hg.zStart && z <= hg.outerZEnd;
     const stepSouth = z < hg.southZ - hg.corridorHalfW && z >= hg.southZ - hg.corridorHalfW - 0.85 && Math.abs(x) >= hg.southGapHalfX && Math.abs(x) <= hg.eastX;
     if (stepWest) {
       const tw = 1 - T.MathUtils.smoothstep(x, hg.westX + hg.corridorHalfW, hg.westX + hg.corridorHalfW + 0.85);
@@ -730,6 +919,50 @@ export function getBuildingDeckHeight(x, z, groundY) {
     }
   }
 
+  // Yeongjegyo Grand 3-Lane Carved Stone Arch Bridge over Geumcheon Royal Canal (Zone 2)
+  if (isOnYeongjegyo(x, z, 0.15, 0.35)) {
+    h = Math.max(h, getYeongjegyoHeight(z));
+  }
+
+  // Gyeonghoeru Floating Water Banquet Pavilion (Zone 4A West Wing: 3 bridges + 2nd-floor balcony + grand staircase!)
+  const gh = PALACE_LAYOUT.gyeonghoeru;
+  if (x >= gh.bridgeX0 - 0.5 && x <= gh.bridgeX1 + 0.5) {
+    for (let i = 0; i < gh.bridgeZs.length; i++) {
+      if (Math.abs(z - gh.bridgeZs[i]) <= gh.bridgeHalfW + 0.1) {
+        const tb = T.MathUtils.clamp((gh.bridgeX1 - x) / (gh.bridgeX1 - gh.bridgeX0), 0, 1);
+        h = Math.max(h, pBase + 0.12 + Math.sin(tb * Math.PI) * 0.22 + tb * (gh.floor1Y - 0.12));
+      }
+    }
+  }
+  if (Math.abs(x - gh.hallCx) <= gh.hallHalfX + 0.4 && Math.abs(z - gh.hallCz) <= gh.hallHalfZ + 0.4) {
+    const f1 = pBase + gh.floor1Y;
+    const f2 = pBase + gh.floor2Y;
+    // South-bay grand timber staircase rising cleanly from 1st-floor colonnade (x=-41.4) up to 2nd-floor balcony (x=-46.2)
+    if (Math.abs(z - gh.stairZ) <= gh.stairHalfZ + 0.15 && x >= gh.stairX0 - 0.3 && x <= gh.stairX1 + 0.5) {
+      const ts = T.MathUtils.clamp((gh.stairX1 - x) / (gh.stairX1 - gh.stairX0), 0, 1);
+      h = Math.max(h, T.MathUtils.lerp(f1, f2, ts));
+    } else if (
+      (currentY === null || currentY >= f1 + 1.4) &&
+      (z < gh.stairZ - gh.stairHalfZ + 0.25 || x <= gh.stairX0 + 0.3)
+    ) {
+      // Elevated 2nd-floor open-air banquet balcony deck overlooking lotus lake & palace!
+      h = Math.max(h, f2);
+    } else {
+      // 1st-floor monumental 24-pillar granite colonnade hall!
+      h = Math.max(h, f1);
+    }
+  }
+
+  // Donggung Crown Prince Residence (Zone 4B East Wing: raised Daecheongmaru wooden hall & front steps)
+  const dg = PALACE_LAYOUT.donggung;
+  const dgFloor = pBase + dg.hallFloorY;
+  if (Math.abs(x - dg.hallX) <= dg.hallHalfX && Math.abs(z - dg.hallZ) <= dg.hallHalfZ) {
+    h = Math.max(h, dgFloor);
+  } else if (Math.abs(x - dg.hallX) <= 2.2 && z > dg.hallZ + dg.hallHalfZ && z <= dg.hallZ + dg.hallHalfZ + 1.4) {
+    const td = 1 - T.MathUtils.smoothstep(z, dg.hallZ + dg.hallHalfZ, dg.hallZ + dg.hallHalfZ + 1.4);
+    h = Math.max(h, T.MathUtils.lerp(groundY, dgFloor, td));
+  }
+
   return h;
 }
 
@@ -737,7 +970,7 @@ export function getBuildingDeckHeight(x, z, groundY) {
  * Walkable elevation used by player, shy spirit, and camera ground-follow.
  * Seamlessly transitions onto the arched stone bridge, Tea House floor, and Jeongja deck.
  */
-export function getWalkableHeight(x, z) {
+export function getWalkableHeight(x, z, currentY = null) {
   const groundY = getGroundHeight(x, z);
   let h = groundY;
   if (isOnBridge(x, z, 0.35, 0.12)) {
@@ -750,7 +983,7 @@ export function getWalkableHeight(x, z) {
       h = Math.max(h, bridgeY);
     }
   }
-  return Math.max(h, getBuildingDeckHeight(x, z, groundY));
+  return Math.max(h, getBuildingDeckHeight(x, z, groundY, currentY));
 }
 
 /**
@@ -782,7 +1015,16 @@ export function isPlayerBlocked(x, z, colliders = []) {
     return false;
   }
 
-  // Block stepping into pond or Moonlight Swan Lake water off the bridge/pier
+  // On Yeongjegyo Royal Canal Bridge or Gyeonghoeru Bridges/Pavilion: allow crossing safely over water
+  if (isOnYeongjegyo(x, z, -0.22, 0.15) || isOnGyeonghoeruWalkable(x, z)) {
+    for (let i = 0; i < colliders.length; i++) {
+      const c = colliders[i];
+      if (Math.hypot(x - c.x, z - c.z) < c.r + 0.28) return true;
+    }
+    return false;
+  }
+
+  // Block stepping into pond, Moonlight Swan Lake, Geumcheon Canal, or Gyeonghoeru Lotus Lake off bridges/decks
   if (waterSignedDistance(x, z) < 0.35) {
     return true;
   }
@@ -970,7 +1212,7 @@ export function validateLayout() {
   // Check pairwise keep-out zone separation
   for (let i = 0; i < KEEP_OUT_ZONES.length; i++) {
     const a = KEEP_OUT_ZONES[i];
-    if (waterSignedDistance(a.x, a.z) < 0) {
+    if (!a.allowInWater && waterSignedDistance(a.x, a.z) < 0) {
       issues.push(`Zone ${a.id} center (${a.x}, ${a.z}) is inside water`);
     }
     for (let j = i + 1; j < KEEP_OUT_ZONES.length; j++) {

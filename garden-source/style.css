@@ -2163,11 +2163,12 @@ header.rpg-hud {
 }
 
 .rpg-crest {
-  background: transparent !important;
+  background: linear-gradient(90deg, rgba(16, 20, 30, 0.52), rgba(16, 20, 30, 0.24) 76%, rgba(16, 20, 30, 0)) !important;
   border: none !important;
+  border-radius: 12px !important;
   box-shadow: none !important;
-  backdrop-filter: none !important;
-  padding: 6px 0 0 2px !important;
+  backdrop-filter: blur(4px) !important;
+  padding: 6px 18px 7px 10px !important;
   gap: 0 !important;
   pointer-events: none !important;
 }

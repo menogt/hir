@@ -297,6 +297,22 @@ export function createMaterialLibrary(renderer) {
     coolShadowLift: 0.12
   });
 
+  // Deep Joseon charcoal-slate Giwa roof ceramic tiles for the Royal Palace complex (crisp dark silhouette!)
+  const palaceRoofMat = new T.MeshStandardMaterial({
+    color: '#4e5868',
+    map: proc.giwaColor,
+    bumpMap: proc.giwaBump,
+    bumpScale: 0.135,
+    roughnessMap: proc.giwaRough,
+    roughness: 0.72,
+    metalness: 0.14,
+    side: T.DoubleSide
+  });
+  applyStylizedShader(palaceRoofMat, {
+    rimStrength: 0.14,
+    coolShadowLift: 0.16
+  });
+
   // Warm ivory Korean hanji lattice sliding doors (for lakeside tea house)
   const hanjiMat = new T.MeshStandardMaterial({
     map: proc.hanjiColor,
@@ -1102,6 +1118,7 @@ export function createMaterialLibrary(renderer) {
       woodMat,
       woodDarkMat,
       roofTileMat,
+      palaceRoofMat,
       hanjiMat,
       shojiMat,
       sakuraCardMat,

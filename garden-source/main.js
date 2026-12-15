@@ -21,6 +21,9 @@ import {
   getCozySeats,
   isInsideTeaHouse,
   isInsideThroneHall,
+  isInsideDonggungHall,
+  isOnGyeonghoeruUpperDeck,
+  isOnYeongjegyo,
   isInPalaceCourtyard,
   isInHaenggakCorridor,
   isOnSwanPier,
@@ -113,7 +116,7 @@ const scene = new T.Scene();
 scene.background = new T.Color('#68a4dc');
 scene.fog = new T.FogExp2('#88b8e2', 0.0019);
 
-const camera = new T.PerspectiveCamera(mobile ? 58 : 48, innerWidth / innerHeight, 0.1, 360);
+const camera = new T.PerspectiveCamera(mobile ? 58 : 48, innerWidth / innerHeight, 0.1, 480);
 camera.layers.enable(1);
 
 const lib = createMaterialLibrary(renderer);
@@ -121,7 +124,8 @@ const { textures } = lib;
 
 // Rich hand-painted stylized sky dome & procedural PMREM environment reflections
 const skyMat = new T.MeshBasicMaterial({ map: textures.skyTex, side: T.BackSide, fog: false });
-const skyDome = new T.Mesh(new T.SphereGeometry(215, 36, 20), skyMat);
+const skyDome = new T.Mesh(new T.SphereGeometry(295, 36, 20), skyMat);
+skyDome.position.set(0, 0, 48);
 skyDome.rotation.y = Math.PI * 0.5;
 scene.add(skyDome);
 
@@ -198,7 +202,7 @@ sun.shadow.normalBias = 0.022;
 scene.add(sun);
 scene.add(sun.target);
 let lastShadowAnchorX = 0;
-let lastShadowAnchorZ = 60;
+let lastShadowAnchorZ = 136;
 function updateSunShadowCenter(cx, cz, force = false) {
   if (!force && Math.hypot(cx - lastShadowAnchorX, cz - lastShadowAnchorZ) < 6.0) return;
   lastShadowAnchorX = Math.round(cx * 2) * 0.5;
@@ -1138,6 +1142,40 @@ function chime(notes) {
   });
 }
 
+function playRoyalDrumBoom() {
+  if (!sound) return;
+  ensureAudio();
+  const t = audioCtx.currentTime;
+  // Deep resonant Joseon Buk / Sinmungo drum body
+  const body = audioCtx.createOscillator();
+  const bodyGain = audioCtx.createGain();
+  body.type = 'sine';
+  body.frequency.setValueAtTime(118, t);
+  body.frequency.exponentialRampToValueAtTime(44, t + 0.24);
+  body.frequency.exponentialRampToValueAtTime(34, t + 1.45);
+  bodyGain.gain.setValueAtTime(0.001, t);
+  bodyGain.gain.exponentialRampToValueAtTime(0.32, t + 0.018);
+  bodyGain.gain.exponentialRampToValueAtTime(0.0008, t + 1.65);
+  body.connect(bodyGain);
+  bodyGain.connect(audioCtx.destination);
+  body.start(t);
+  body.stop(t + 1.7);
+
+  // Warm wooden harmonic knock
+  const knock = audioCtx.createOscillator();
+  const knockGain = audioCtx.createGain();
+  knock.type = 'triangle';
+  knock.frequency.setValueAtTime(215, t);
+  knock.frequency.exponentialRampToValueAtTime(86, t + 0.14);
+  knockGain.gain.setValueAtTime(0.001, t);
+  knockGain.gain.exponentialRampToValueAtTime(0.14, t + 0.008);
+  knockGain.gain.exponentialRampToValueAtTime(0.0008, t + 0.35);
+  knock.connect(knockGain);
+  knockGain.connect(audioCtx.destination);
+  knock.start(t);
+  knock.stop(t + 0.38);
+}
+
 function playOrganChord(notes, delaySec = 0, durationSec = 2.2) {
   if (!sound) return;
   ensureAudio();
@@ -1341,6 +1379,21 @@ function goToSwanPier() {
 
 $('mapSwanPierBtn')?.addEventListener('click', goToSwanPier);
 
+function snapCameraToPlayer() {
+  const inIndoor = isInsideTeaHouse(player.position.x, player.position.z) ||
+    isInsideThroneHall(player.position.x, player.position.z) ||
+    isInsideDonggungHall(player.position.x, player.position.z);
+  const effPitch = clampPitch(pitch, inIndoor);
+  const dist = inIndoor ? 3.2 : 4.6 * camZoom;
+  const pivotY = player.position.y + (inIndoor ? 1.32 : 1.42);
+  camera.position.set(
+    player.position.x + Math.sin(yaw) * dist * Math.cos(effPitch),
+    pivotY + dist * Math.sin(effPitch),
+    player.position.z + Math.cos(yaw) * dist * Math.cos(effPitch)
+  );
+  camTarget.copy(camera.position);
+}
+
 function quickTravelTo(x, z, targetYaw, toastMsg) {
   stopTour();
   seatedSpot = null;
@@ -1349,6 +1402,7 @@ function quickTravelTo(x, z, targetYaw, toastMsg) {
   player.position.set(x, getWalkableHeight(x, z), z);
   player.rotation.y = targetYaw + Math.PI;
   yaw = targetYaw;
+  snapCameraToPlayer();
   updateSunShadowCenter(x, z, true);
   closeMessage();
   $('map').hidden = true;
@@ -1359,10 +1413,19 @@ function quickTravelTo(x, z, targetYaw, toastMsg) {
   if (toastMsg) showStatusToast(toastMsg, 3600);
 }
 $('mapPalaceGateBtn')?.addEventListener('click', () =>
-  quickTravelTo(HERO_SITES.palaceGate.x, HERO_SITES.palaceGate.z, 0.0, '🏛️ Arrived at Gungmun — the Grand Royal Palace Gate')
+  quickTravelTo(HERO_SITES.palaceGate.x, HERO_SITES.palaceGate.z, 0.0, '🏛️ Arrived at Gwanghwamun — the Grand Fortress Gate')
+);
+$('mapYeongjegyoBtn')?.addEventListener('click', () =>
+  quickTravelTo(HERO_SITES.yeongjegyo.x, HERO_SITES.yeongjegyo.z, 0.0, '🌉 Arrived at Yeongjegyo Bridge over Geumcheon Royal Canal')
 );
 $('mapThroneHallBtn')?.addEventListener('click', () =>
-  quickTravelTo(0.0, PALACE_LAYOUT.throneHall.z + 2.4, 0.0, '👑 Arrived inside Jeongjeon — the Grand Royal Throne Hall')
+  quickTravelTo(0.0, PALACE_LAYOUT.throneHall.z + 2.4, 0.0, '👑 Arrived inside Geunjeongjeon — the Grand Royal Throne Hall')
+);
+$('mapGyeonghoeruBtn')?.addEventListener('click', () =>
+  quickTravelTo(HERO_SITES.gyeonghoeru.x, HERO_SITES.gyeonghoeru.z, HERO_SITES.gyeonghoeru.yaw, '🪷 Arrived on Gyeonghoeru — the 2nd-Floor Floating Water Pavilion')
+);
+$('mapDonggungBtn')?.addEventListener('click', () =>
+  quickTravelTo(HERO_SITES.donggung.x, HERO_SITES.donggung.z, HERO_SITES.donggung.yaw, '🏮 Arrived at Donggung Crown Prince Residence & Amisan Terraces')
 );
 $('mapSecretGardenBtn')?.addEventListener('click', () =>
   quickTravelTo(HERO_SITES.gardenEntrance.x, HERO_SITES.gardenEntrance.z, HERO_SITES.gardenEntrance.yaw, '🌸 Arrived at Huwon — the Royal Secret Garden')
@@ -2335,6 +2398,12 @@ function interact() {
     openNodePanel(allInteractiveNodes[nearest], nearest);
     return;
   }
+  if (nearLivingAction === 'royalDrum' && palace?.drumPos) {
+    playRoyalDrumBoom();
+    triggerDiscoveryBurst(palace.drumPos.x, palace.drumPos.y + 0.4, palace.drumPos.z);
+    showStatusToast('🥁 Boom! The Royal Sinmungo Drum echoes across the Joseon Palace!', 4200);
+    return;
+  }
   if (nearLivingAction === 'koi') {
     triggerFeedKoi();
   }
@@ -2824,42 +2893,102 @@ function drawMinimap(t, nextRingIdx) {
   minimapCtx.arc(toMapX(SWAN_LAKE.islandX), toMapY(SWAN_LAKE.islandZ), SWAN_LAKE.islandR * scale, 0, Math.PI * 2);
   minimapCtx.fill();
 
-  // Joseon Royal Palace Courtyard, Haenggak Corridors, Jeongjeon Hall & Main Gate on Minimap
+  // Joseon Royal Palace Complex (All 5 Zones) on Minimap
   const pc = PALACE_LAYOUT.courtyard;
-  minimapCtx.fillStyle = 'rgba(210, 198, 176, 0.24)';
+  const ft = PALACE_LAYOUT.fortress;
+  const gcM = PALACE_LAYOUT.geumcheon;
+  const ghM = PALACE_LAYOUT.gyeonghoeru;
+  const dgM = PALACE_LAYOUT.donggung;
+
+  // Zone 4A: Gyeonghoeru Square Lotus Lake + 2-Story Floating Pavilion (West Wing)
+  minimapCtx.fillStyle = 'rgba(112, 168, 214, 0.48)';
+  minimapCtx.fillRect(
+    toMapX(ghM.pondCx - ghM.pondHalfX),
+    toMapY(ghM.pondCz - ghM.pondHalfZ),
+    ghM.pondHalfX * 2 * scale,
+    ghM.pondHalfZ * 2 * scale
+  );
+  minimapCtx.fillStyle = 'rgba(226, 114, 88, 0.78)';
+  minimapCtx.fillRect(
+    toMapX(ghM.hallCx - ghM.hallHalfX),
+    toMapY(ghM.hallCz - ghM.hallHalfZ),
+    ghM.hallHalfX * 2 * scale,
+    ghM.hallHalfZ * 2 * scale
+  );
+
+  // Zone 4B: Donggung Residence & Amisan Terraces (East Wing)
+  minimapCtx.fillStyle = 'rgba(210, 198, 176, 0.18)';
+  minimapCtx.fillRect(
+    toMapX(dgM.minX),
+    toMapY(dgM.minZ),
+    (dgM.maxX - dgM.minX) * scale,
+    (dgM.maxZ - dgM.minZ) * scale
+  );
+  minimapCtx.fillStyle = 'rgba(226, 134, 96, 0.72)';
+  minimapCtx.fillRect(
+    toMapX(dgM.hallX - dgM.hallHalfX),
+    toMapY(dgM.hallZ - dgM.hallHalfZ),
+    dgM.hallHalfX * 2 * scale,
+    dgM.hallHalfZ * 2 * scale
+  );
+
+  // Zone 1–3: Outer Fortress Enclosure, Forecourt & Jojeong Courtyard
+  minimapCtx.fillStyle = 'rgba(210, 198, 176, 0.20)';
   minimapCtx.fillRect(
     toMapX(pc.minX),
     toMapY(pc.minZ),
     (pc.maxX - pc.minX) * scale,
-    (pc.maxZ - pc.minZ) * scale
+    (ft.wallZ - pc.minZ) * scale
+  );
+  // Zone 2: Geumcheon Royal Canal & Yeongjegyo Stone Bridge
+  minimapCtx.fillStyle = 'rgba(110, 172, 222, 0.52)';
+  minimapCtx.fillRect(
+    toMapX(gcM.minX),
+    toMapY(gcM.z - gcM.halfW),
+    (gcM.maxX - gcM.minX) * scale,
+    gcM.halfW * 2 * scale
+  );
+  minimapCtx.fillStyle = 'rgba(242, 232, 210, 0.85)';
+  minimapCtx.fillRect(
+    toMapX(-gcM.bridgeHalfX),
+    toMapY(gcM.z - gcM.bridgeHalfZ),
+    gcM.bridgeHalfX * 2 * scale,
+    gcM.bridgeHalfZ * 2 * scale
   );
   // Haenggak corridor perimeter lines (vermilion)
   minimapCtx.strokeStyle = 'rgba(218, 96, 80, 0.72)';
-  minimapCtx.lineWidth = 3.2;
+  minimapCtx.lineWidth = 2.8;
   minimapCtx.strokeRect(
     toMapX(pc.minX),
     toMapY(pc.minZ),
     (pc.maxX - pc.minX) * scale,
     (pc.maxZ - pc.minZ) * scale
   );
-  // Jeongjeon Throne Hall + Woldae terrace rectangle
+  // Gungseong South Fortress Wall (granite)
+  minimapCtx.strokeStyle = 'rgba(215, 206, 190, 0.72)';
+  minimapCtx.lineWidth = 3.2;
+  minimapCtx.beginPath();
+  minimapCtx.moveTo(toMapX(ft.westX), toMapY(ft.wallZ));
+  minimapCtx.lineTo(toMapX(ft.eastX), toMapY(ft.wallZ));
+  minimapCtx.stroke();
+  // Geunjeongjeon Throne Hall + Woldae terrace rectangle
   const wdM = PALACE_LAYOUT.woldae;
-  minimapCtx.fillStyle = 'rgba(224, 108, 86, 0.72)';
+  minimapCtx.fillStyle = 'rgba(224, 108, 86, 0.78)';
   minimapCtx.fillRect(
     toMapX(wdM.x - wdM.upperHalfX),
     toMapY(wdM.z - wdM.upperHalfZ),
     wdM.upperHalfX * 2 * scale,
     wdM.upperHalfZ * 2 * scale
   );
-  // Gungmun Main Palace Gate marker
-  const mgM = PALACE_LAYOUT.mainGate;
-  minimapCtx.fillStyle = 'rgba(242, 198, 112, 0.85)';
-  minimapCtx.fillRect(
-    toMapX(mgM.x - mgM.halfX),
-    toMapY(mgM.z - mgM.halfZ),
-    mgM.halfX * 2 * scale,
-    mgM.halfZ * 2 * scale
-  );
+  // Gwanghwamun, Heungnyemun & Geunjeongmun ceremonial gates
+  minimapCtx.fillStyle = 'rgba(242, 198, 112, 0.88)';
+  for (const g of [
+    { x: 0, z: ft.wallZ, hx: ft.gateHalfX, hz: ft.gateHalfZ },
+    { x: 0, z: PALACE_LAYOUT.heungnyemun.z, hx: PALACE_LAYOUT.heungnyemun.halfX, hz: PALACE_LAYOUT.heungnyemun.halfZ },
+    { x: 0, z: PALACE_LAYOUT.geunjeongmun.z, hx: PALACE_LAYOUT.geunjeongmun.halfX, hz: PALACE_LAYOUT.geunjeongmun.halfZ }
+  ]) {
+    minimapCtx.fillRect(toMapX(g.x - g.hx), toMapY(g.z - g.hz), g.hx * 2 * scale, g.hz * 2 * scale);
+  }
 
   // Winding pale-gravel pathways + Pier spur + Balloon Meadow spur + Palace Axis
   minimapCtx.strokeStyle = 'rgba(235, 224, 200, 0.5)';
@@ -3115,7 +3244,7 @@ function frame(now) {
       }
       if (currentAvatar?.activeEmote !== 'sit') seatedSpot = null;
       // jump / glide / updraft vertical motion (falls back to ground-snapping without the game layer)
-      const groundY = getWalkableHeight(player.position.x, player.position.z) + (seatedSpot?.yOffset || 0);
+      const groundY = getWalkableHeight(player.position.x, player.position.z, player.position.y) + (seatedSpot?.yOffset || 0);
       player.position.y = game ? game.updateVertical(dt, t, groundY) : groundY;
       if (game?.abilities.airborne) movedWhileWalking = false;
       if (speed > 0.18) {
@@ -3212,11 +3341,15 @@ function frame(now) {
   const dVis = Math.hypot(dailyVisitor.x - player.position.x, dailyVisitor.z - player.position.z);
   const dGhostNow = Math.hypot(ghost.position.x - player.position.x, ghost.position.z - player.position.z);
   const dPondKoi = pondSignedDistance(player.position.x, player.position.z);
+  const dRoyalDrum = palace?.drumPos
+    ? Math.hypot(palace.drumPos.x - player.position.x, palace.drumPos.z - player.position.z)
+    : 999;
   if (!onFoot) nearLivingAction = null;
   else if (dEnv < 2.25 && !dailyEnvelope.collected) nearLivingAction = 'envelope';
   else if (dVis < 1.55 && (!nearSeat || dVis < minSeatDist)) nearLivingAction = 'visitor';
   else if (dGhostNow < 2.75 && (spiritFollowing || foundDiscoveries.has('discovery-03'))) nearLivingAction = 'spirit';
   else if (nearSeat && currentAvatar?.activeEmote !== 'sit') nearLivingAction = 'seat';
+  else if (dRoyalDrum < 3.1) nearLivingAction = 'royalDrum';
   else if (nearest < 0 && dPondKoi < 2.1) nearLivingAction = 'koi';
   else if (nearest < 0 && dEnv < 2.25) nearLivingAction = 'envelope';
 
@@ -3241,9 +3374,14 @@ function frame(now) {
   else if (HERO_SITES.balloonPad && Math.hypot(player.position.x - HERO_SITES.balloonPad.x, player.position.z - HERO_SITES.balloonPad.z) <= 3.6) $('place').textContent = 'BALLOON MEADOW';
   else if (isOnSwanPier(player.position.x, player.position.z)) $('place').textContent = 'MOONLIGHT PIER';
   else if (Math.hypot(player.position.x - SWAN_LAKE.islandX, player.position.z - SWAN_LAKE.islandZ) < SWAN_LAKE.islandR) $('place').textContent = 'MOON ISLAND';
-  else if (isInsideThroneHall(player.position.x, player.position.z)) $('place').textContent = 'JEONGJEON THRONE HALL';
+  else if (isInsideThroneHall(player.position.x, player.position.z)) $('place').textContent = 'GEUNJEONGJEON THRONE HALL';
+  else if (isInsideDonggungHall(player.position.x, player.position.z)) $('place').textContent = 'DONGGUNG ROYAL STUDY';
+  else if (isOnGyeonghoeruUpperDeck(player.position.x, player.position.z) || (Math.abs(player.position.x - PALACE_LAYOUT.gyeonghoeru.pondCx) < PALACE_LAYOUT.gyeonghoeru.pondHalfX + 3.0 && Math.abs(player.position.z - PALACE_LAYOUT.gyeonghoeru.pondCz) < PALACE_LAYOUT.gyeonghoeru.pondHalfZ + 3.0)) $('place').textContent = 'GYEONGHOERU WATER PAVILION';
+  else if (player.position.x >= PALACE_LAYOUT.donggung.minX && player.position.x <= PALACE_LAYOUT.donggung.maxX && player.position.z >= PALACE_LAYOUT.donggung.minZ && player.position.z <= PALACE_LAYOUT.donggung.maxZ) $('place').textContent = 'DONGGUNG & AMISAN TERRACES';
+  else if (isOnYeongjegyo(player.position.x, player.position.z, 1.5, 2.5)) $('place').textContent = 'YEONGJEGYO ROYAL BRIDGE';
+  else if (player.position.z >= PALACE_LAYOUT.fortress.wallZ - 6.0) $('place').textContent = 'GWANGHWAMUN FORTRESS GATE';
+  else if (player.position.z > PALACE_LAYOUT.geunjeongmun.z + 2.0 && player.position.z < PALACE_LAYOUT.fortress.wallZ - 6.0) $('place').textContent = 'HEUNGNYEMUN FORECOURT';
   else if (isInHaenggakCorridor(player.position.x, player.position.z)) $('place').textContent = 'HAENGGAK ROYAL CORRIDOR';
-  else if (Math.abs(player.position.z - PALACE_LAYOUT.mainGate.z) < 5.0 && Math.abs(player.position.x) < 10.0) $('place').textContent = 'GUNGMUN MAIN PALACE GATE';
   else if (isInPalaceCourtyard(player.position.x, player.position.z)) $('place').textContent = 'JOJEONG ROYAL COURTYARD';
   else if (isInsideTeaHouse(player.position.x, player.position.z)) $('place').textContent = 'TEA HOUSE INTERIOR';
   else if (Math.hypot(player.position.x - HERO_SITES.jeongja.x, player.position.z - HERO_SITES.jeongja.z) < 2.2) $('place').textContent = 'JEONGJA PAVILION';
@@ -3267,6 +3405,9 @@ function frame(now) {
     const node = allInteractiveNodes[nearest];
     $('interact').textContent = `${node.interactLabel}${mobile ? '' : ' · E'}`;
     $('place').textContent = node.type === 'memory' ? `${node.code} · ${node.title.toUpperCase()}` : node.name;
+  } else if (nearLivingAction === 'royalDrum') {
+    $('interact').textContent = `Strike the Royal Sinmungo Drum${mobile ? '' : ' · E'}`;
+    $('place').textContent = 'ROYAL SINMUNGO DRUM PAVILION';
   } else if (nearLivingAction === 'koi') {
     $('interact').textContent = `Feed the pond koi${mobile ? '' : ' · E'}`;
   }
@@ -3334,11 +3475,12 @@ function frame(now) {
     const inBalloon = game?.isInHotBalloon?.();
     const inTea = !inBoat && !inBalloon && isInsideTeaHouse(player.position.x, player.position.z);
     const inThrone = !inBoat && !inBalloon && isInsideThroneHall(player.position.x, player.position.z);
-    const inIndoor = inTea || inThrone;
+    const inDonggung = !inBoat && !inBalloon && isInsideDonggungHall(player.position.x, player.position.z);
+    const inIndoor = inTea || inThrone || inDonggung;
     indoorCamBlend = T.MathUtils.lerp(indoorCamBlend, inIndoor ? 1 : 0, reduced ? 1 : 1 - Math.exp(-dt * 4.8));
-    let camDist = T.MathUtils.lerp(4.6 * camZoom, inThrone ? 3.45 : 2.35, indoorCamBlend);
-    let lookY = T.MathUtils.lerp(1.42, inThrone ? 1.32 : 0.96, indoorCamBlend);
-    let lookFwd = T.MathUtils.lerp(3.8, inThrone ? 2.4 : 1.45, indoorCamBlend);
+    let camDist = T.MathUtils.lerp(4.6 * camZoom, inThrone ? 3.85 : inDonggung ? 3.15 : 2.35, indoorCamBlend);
+    let lookY = T.MathUtils.lerp(1.42, inThrone ? 1.45 : inDonggung ? 1.18 : 0.96, indoorCamBlend);
+    let lookFwd = T.MathUtils.lerp(3.8, inThrone ? 2.6 : inDonggung ? 2.0 : 1.45, indoorCamBlend);
     updateSunShadowCenter(player.position.x, player.position.z);
     if (inBoat) {
       camDist = 5.9 * camZoom;
@@ -3377,7 +3519,13 @@ function frame(now) {
       const hFloor = 0.06 + th.floorY;
       camTarget.x = T.MathUtils.clamp(camTarget.x, th.x - th.halfX + 0.85, th.x + th.halfX - 0.85);
       camTarget.z = T.MathUtils.clamp(camTarget.z, th.z - th.halfZ + 0.85, th.z + th.halfZ - 0.85);
-      camTarget.y = T.MathUtils.clamp(camTarget.y, hFloor + 1.05, hFloor + 3.65);
+      camTarget.y = T.MathUtils.clamp(camTarget.y, hFloor + 1.05, hFloor + 4.85);
+    } else if (indoorCamBlend > 0.05 && inDonggung) {
+      const dg = PALACE_LAYOUT.donggung;
+      const dFloor = 0.06 + dg.hallFloorY;
+      camTarget.x = T.MathUtils.clamp(camTarget.x, dg.hallX - dg.hallHalfX + 0.75, dg.hallX + dg.hallHalfX - 0.75);
+      camTarget.z = T.MathUtils.clamp(camTarget.z, dg.hallZ - dg.hallHalfZ + 0.75, dg.hallZ + dg.hallHalfZ - 0.75);
+      camTarget.y = T.MathUtils.clamp(camTarget.y, dFloor + 0.95, dFloor + 3.05);
     }
     camera.position.lerp(camTarget, reduced ? 1 : 1 - Math.exp(-dt * 5.2));
     if (indoorCamBlend > 0.5 && inTea) {
@@ -3395,7 +3543,13 @@ function frame(now) {
       const hFloor = 0.06 + th.floorY;
       camera.position.x = T.MathUtils.clamp(camera.position.x, th.x - th.halfX + 0.85, th.x + th.halfX - 0.85);
       camera.position.z = T.MathUtils.clamp(camera.position.z, th.z - th.halfZ + 0.85, th.z + th.halfZ - 0.85);
-      camera.position.y = T.MathUtils.clamp(camera.position.y, hFloor + 1.05, hFloor + 3.65);
+      camera.position.y = T.MathUtils.clamp(camera.position.y, hFloor + 1.05, hFloor + 4.85);
+    } else if (indoorCamBlend > 0.5 && inDonggung) {
+      const dg = PALACE_LAYOUT.donggung;
+      const dFloor = 0.06 + dg.hallFloorY;
+      camera.position.x = T.MathUtils.clamp(camera.position.x, dg.hallX - dg.hallHalfX + 0.75, dg.hallX + dg.hallHalfX - 0.75);
+      camera.position.z = T.MathUtils.clamp(camera.position.z, dg.hallZ - dg.hallHalfZ + 0.75, dg.hallZ + dg.hallHalfZ - 0.75);
+      camera.position.y = T.MathUtils.clamp(camera.position.y, dFloor + 0.95, dFloor + 3.05);
     }
     const lookVertOff = -Math.sin(effPitch) * (lookFwd * 0.65);
     const fwBonus = game?.secretFireworks?.isActive && !inIndoor ? (inBalloon ? 3.0 : 3.4) : 0;
@@ -3913,8 +4067,11 @@ window.teleportPlayer = (x, z, targetYaw = 0, targetPitch = null) => {
   player.position.set(x, getWalkableHeight(x, z), z);
   player.rotation.y = targetYaw + Math.PI;
   yaw = targetYaw;
+  if (typeof targetPitch === 'number') {
+    pitch = clampPitch(targetPitch, isInsideTeaHouse(x, z) || isInsideThroneHall(x, z) || isInsideDonggungHall(x, z));
+  }
+  snapCameraToPlayer();
   updateSunShadowCenter(x, z, true);
-  if (typeof targetPitch === 'number') pitch = clampPitch(targetPitch, isInsideTeaHouse(x, z) || isInsideThroneHall(x, z));
 };
 window.setCameraAngles = (newYaw, newPitch) => {
   yaw = newYaw;
