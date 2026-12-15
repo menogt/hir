@@ -17,30 +17,35 @@ import {
 
 function createStylizedGrassTuftGeometry() {
   const parts = [];
-  const baseCol = new T.Color('#2b6331');
-  const midCol = new T.Color('#5fa242');
-  const tipCol = new T.Color('#a6dc5b');
+  // Ground-matched Genshin meadow palette: seamless moss-green base -> sunlit golden-lime tip
+  const baseCol = new T.Color('#5a963d');
+  const midCol = new T.Color('#80be48');
+  const tipCol = new T.Color('#c8f26a');
   const tmp = new T.Color();
+  const upNorm = new T.Vector3();
 
-  // 3 tapered curved blades radiating cleanly in a cozy stylized clump
-  for (let b = 0; b < 3; b++) {
-    const ang = (b / 3) * Math.PI * 2 + 0.35;
-    const w = 0.068;
-    const h = 0.34 + (b % 2) * 0.09;
-    const lean = 0.09 + (b % 2) * 0.04;
+  // 5 delicate curved tapered blades per clump with upward-biased normals
+  for (let b = 0; b < 5; b++) {
+    const ang = (b / 5) * Math.PI * 2 + 0.28 + (b % 2) * 0.22;
+    const w = 0.062;
+    const h = 0.19 + (b % 3) * 0.048;
+    const lean = 0.10 + (b % 2) * 0.045;
+    const rOff = 0.035 + (b % 2) * 0.025;
     const cosA = Math.cos(ang);
     const sinA = Math.sin(ang);
+    const ox = cosA * rOff;
+    const oz = sinA * rOff;
     const perpX = -sinA;
     const perpZ = cosA;
 
     const g = new T.BufferGeometry();
     const verts = new Float32Array([
       // bottom-left, bottom-right, mid-left, mid-right, tip
-      perpX * -w, 0, perpZ * -w,
-      perpX * w, 0, perpZ * w,
-      perpX * -w * 0.55 + cosA * lean * 0.4, h * 0.52, perpZ * -w * 0.55 + sinA * lean * 0.4,
-      perpX * w * 0.55 + cosA * lean * 0.4, h * 0.52, perpZ * w * 0.55 + sinA * lean * 0.4,
-      cosA * lean, h, sinA * lean
+      ox + perpX * -w, 0, oz + perpZ * -w,
+      ox + perpX * w, 0, oz + perpZ * w,
+      ox + perpX * -w * 0.58 + cosA * lean * 0.42, h * 0.54, oz + perpZ * -w * 0.58 + sinA * lean * 0.42,
+      ox + perpX * w * 0.58 + cosA * lean * 0.42, h * 0.54, oz + perpZ * w * 0.58 + sinA * lean * 0.42,
+      ox + cosA * lean, h, oz + sinA * lean
     ]);
     const idx = [0, 1, 2, 1, 3, 2, 2, 3, 4];
     g.setAttribute('position', new T.BufferAttribute(verts, 3));
@@ -50,6 +55,7 @@ function createStylizedGrassTuftGeometry() {
 
     const pAttr = nonIdx.attributes.position;
     const cols = new Float32Array(pAttr.count * 3);
+    const norms = new Float32Array(pAttr.count * 3);
     for (let i = 0; i < pAttr.count; i++) {
       const f = T.MathUtils.clamp(pAttr.getY(i) / h, 0, 1);
       if (f < 0.5) tmp.lerpColors(baseCol, midCol, f * 2);
@@ -57,9 +63,15 @@ function createStylizedGrassTuftGeometry() {
       cols[i * 3] = tmp.r;
       cols[i * 3 + 1] = tmp.g;
       cols[i * 3 + 2] = tmp.b;
+
+      // Upward-biased soft normal (Genshin grass technique so blades blend seamlessly into meadow terrain)
+      upNorm.set(cosA * 0.16, 0.96, sinA * 0.16).normalize();
+      norms[i * 3] = upNorm.x;
+      norms[i * 3 + 1] = upNorm.y;
+      norms[i * 3 + 2] = upNorm.z;
     }
     nonIdx.setAttribute('color', new T.BufferAttribute(cols, 3));
-    nonIdx.computeVertexNormals();
+    nonIdx.setAttribute('normal', new T.BufferAttribute(norms, 3));
     parts.push(nonIdx);
   }
   const merged = mergeGeometries(parts, false);
@@ -125,7 +137,7 @@ function makeRadialGlowTexture(innerRgba, midRgba, outerRgba) {
   return tex;
 }
 
-function attachWindSway(mat, cacheKey, amp = 0.22) {
+function attachWindSway(mat, cacheKey, amp = 0.22, tipWaveBoost = false) {
   mat.customProgramCacheKey = () => cacheKey;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = windUniforms.uTime;
@@ -135,7 +147,8 @@ function attachWindSway(mat, cacheKey, amp = 0.22) {
         '#include <common>',
         `#include <common>
         uniform float uTime;
-        uniform float uWindAmp;`
+        uniform float uWindAmp;
+        varying float vWindGust;`
       )
       .replace(
         '#include <begin_vertex>',
@@ -144,12 +157,33 @@ function attachWindSway(mat, cacheKey, amp = 0.22) {
         #ifdef USE_INSTANCING
           _instPos = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
         #endif
-        float _sway = sin(uTime * 1.85 + _instPos.x * 0.34 + _instPos.z * 0.27) * 0.65
-                    + cos(uTime * 1.15 - _instPos.x * 0.22 + _instPos.z * 0.41) * 0.35;
-        float _hFactor = clamp(position.y * 2.4, 0.0, 1.0);
-        transformed.x += _sway * _hFactor * ${amp.toFixed(3)} * uWindAmp;
-        transformed.z += _sway * _hFactor * ${(amp * 0.55).toFixed(3)} * uWindAmp;`
+        float _gust = sin(uTime * 1.65 + _instPos.x * 0.22 + _instPos.z * 0.18) * 0.65
+                    + cos(uTime * 1.05 - _instPos.x * 0.15 + _instPos.z * 0.29) * 0.35;
+        float _hFactor = clamp(position.y * 2.8, 0.0, 1.0);
+        vWindGust = max(0.0, _gust) * _hFactor;
+        transformed.x += _gust * _hFactor * ${amp.toFixed(3)} * uWindAmp;
+        transformed.z += _gust * _hFactor * ${(amp * 0.55).toFixed(3)} * uWindAmp;`
       );
+    if (tipWaveBoost) {
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          varying float vWindGust;`
+        )
+        .replace(
+          '#include <normal_fragment_begin>',
+          `#include <normal_fragment_begin>
+          // Keep grass normals facing upward on BOTH front and back faces (prevents dark backface spikes!)
+          normal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);`
+        )
+        .replace(
+          '#include <dithering_fragment>',
+          `// Sunlit wind-wave highlight sweeping across meadow grass tips (Genshin / BotW feel)
+          gl_FragColor.rgb += vec3(0.11, 0.14, 0.04) * vWindGust;
+          #include <dithering_fragment>`
+        );
+    }
   };
 }
 
@@ -181,15 +215,34 @@ export function buildGardenAtmosphere(scene) {
   const rng = createRng(912);
   const dummy = new T.Object3D();
 
-  // 1. Wind-Swaying 3D Stylized Meadow Grass (1 InstancedMesh)
+  // 1. Lush Genshin-style Wind-Swaying 3D Meadow Grass (1 InstancedMesh, organic meadow drifts)
   const grassSpots = [];
-  const maxGrassTarget = 2400;
-  for (let attempt = 0; attempt < 9500 && grassSpots.length < maxGrassTarget; attempt++) {
+  const maxGrassTarget = 4200;
+  // Seed ~150 organic meadow drift centers so grass forms lush carpets instead of sparse dots
+  const driftCenters = [];
+  for (let d = 0; d < 240 && driftCenters.length < 150; d++) {
+    const cx = -24.5 + rng() * 76.0;
+    const cz = -22.5 + rng() * 42.0;
+    if (isGrassAllowed(cx, cz)) driftCenters.push([cx, cz, 1.4 + rng() * 2.6]);
+  }
+  // 70% clustered meadow drifts, 30% broad field fill
+  const clusterQuota = Math.floor(maxGrassTarget * 0.70);
+  for (let attempt = 0; attempt < 11000 && grassSpots.length < clusterQuota && driftCenters.length > 0; attempt++) {
+    const c = driftCenters[Math.floor(rng() * driftCenters.length)];
+    const a = rng() * Math.PI * 2;
+    const r = Math.sqrt(rng()) * c[2];
+    const x = c[0] + Math.cos(a) * r;
+    const z = c[1] + Math.sin(a) * r;
+    if (!isGrassAllowed(x, z)) continue;
+    const y = getGroundHeight(x, z);
+    grassSpots.push([x, y - 0.025, z, 0.85 + rng() * 0.65, rng() * Math.PI * 2, 0.90 + rng() * 0.20]);
+  }
+  for (let attempt = 0; attempt < 8000 && grassSpots.length < maxGrassTarget; attempt++) {
     const x = -25.5 + rng() * 79.0;
     const z = -23.5 + rng() * 44.0;
     if (!isGrassAllowed(x, z)) continue;
     const y = getGroundHeight(x, z);
-    grassSpots.push([x, y - 0.02, z, 0.72 + rng() * 0.62, rng() * Math.PI * 2, 0.85 + rng() * 0.28]);
+    grassSpots.push([x, y - 0.025, z, 0.78 + rng() * 0.62, rng() * Math.PI * 2, 0.90 + rng() * 0.20]);
   }
 
   const grassGeo = createStylizedGrassTuftGeometry();
@@ -197,7 +250,7 @@ export function buildGardenAtmosphere(scene) {
     vertexColors: true,
     side: T.DoubleSide
   });
-  attachWindSway(grassMat, 'stylized-grass-sway-v1', 0.16);
+  attachWindSway(grassMat, 'genshin-grass-sway-v2', 0.16, true);
   const grassInst = new T.InstancedMesh(grassGeo, grassMat, Math.max(1, grassSpots.length));
   grassInst.castShadow = false;
   grassInst.receiveShadow = true;
@@ -206,10 +259,10 @@ export function buildGardenAtmosphere(scene) {
   grassSpots.forEach(([x, y, z, sc, rot, shade], i) => {
     dummy.position.set(x, y, z);
     dummy.rotation.set(0, rot, 0);
-    dummy.scale.set(sc, sc * (0.85 + (i % 5) * 0.08), sc);
+    dummy.scale.set(sc * 1.12, sc * (0.88 + (i % 5) * 0.07), sc * 1.12);
     dummy.updateMatrix();
     grassInst.setMatrixAt(i, dummy.matrix);
-    cTmp.setRGB(shade * 0.96, shade * 1.03, shade * 0.92);
+    cTmp.setRGB(shade * 0.98, shade * 1.03, shade * 0.94);
     grassInst.setColorAt(i, cTmp);
   });
   grassInst.count = grassSpots.length;
@@ -431,7 +484,7 @@ export function buildGardenAtmosphere(scene) {
       const targetBeamCol = moodKey === 'twilight' ? cBeamTwil : moodKey === 'golden' ? cBeamGold : cBeamDay;
       beamMat.uniforms.uColor.value.lerp(targetBeamCol, 0.06);
       const qMul = qualityMode === 'medium' ? 0.65 : 1.0;
-      const targetBeamOp = (moodKey === 'golden' ? 0.16 : moodKey === 'twilight' ? 0.11 : 0.10) * qMul;
+      const targetBeamOp = (moodKey === 'golden' ? 0.12 : moodKey === 'twilight' ? 0.09 : 0.075) * qMul;
       beamMat.uniforms.uOpacity.value = T.MathUtils.lerp(beamMat.uniforms.uOpacity.value, targetBeamOp, 0.06);
 
       const targetMoteCol = moodKey === 'twilight' ? cMoteTwil : cMoteDay;

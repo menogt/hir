@@ -122,28 +122,32 @@ export function createMaterialLibrary(renderer) {
         );
       }
 
-      // Albion painterly warm-key / cool-slate-lavender shadow lift + crisp Fresnel silhouette rim
+      // Genshin / Studio Ghibli stylized cel-shaded luminance wrap + warm-key / saturated-lavender shadow lift + crisp Fresnel rim
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <dithering_fragment>',
         `vec3 albN = normalize(vAlbWorldNormal);
         vec3 albV = normalize(cameraPosition - vAlbWorldPos);
         // Double-sided alpha cards: use the visible face's normal so back faces don't glow
         albN = gl_FrontFacing ? albN : -albN;
-        float albFres = pow(1.0 - clamp(dot(albN, albV), 0.0, 1.0), 3.0);
+        float albFres = pow(1.0 - clamp(dot(albN, albV), 0.0, 1.0), 2.8);
         float albUp = clamp(albN.y * 0.5 + 0.5, 0.0, 1.0);
-        // Lift dark undersides subtly toward cool alpine lavender-blue (never muddy black)
-        vec3 coolTint = vec3(0.40, 0.38, 0.74);
-        float shadowFactor = (1.0 - albUp) * ${(coolShadowLift * 1.6).toFixed(3)};
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, max(gl_FragColor.rgb, coolTint * 0.5), shadowFactor);
-        // Painted violet shadow pooling: dark, low-luminance pixels drift toward rich violet instead of grey
+        // Soft-stepped Genshin cel luminance band: lifts sunlit key side into warm painterliness & keeps shadows vibrant
         float albLum = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-        float albShade = 1.0 - smoothstep(0.01, 0.09, albLum);
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * vec3(0.88, 0.90, 1.22) + vec3(0.008, 0.005, 0.022), albShade * 0.18);
-        // Crisp silhouette rim: cool sky rim on top-facing edges, warm golden backlight on sides
+        float celBand = smoothstep(0.14, 0.24, albLum) * 0.10 + smoothstep(0.42, 0.56, albLum) * 0.06;
+        gl_FragColor.rgb *= mix(vec3(0.95, 0.96, 1.05), vec3(1.07, 1.04, 0.97), smoothstep(0.16, 0.36, albLum));
+        gl_FragColor.rgb += gl_FragColor.rgb * celBand;
+        // Lift dark undersides subtly toward cool alpine lavender-blue (never muddy black)
+        vec3 coolTint = vec3(0.42, 0.42, 0.78);
+        float shadowFactor = (1.0 - albUp) * ${(coolShadowLift * 1.55).toFixed(3)};
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, max(gl_FragColor.rgb, coolTint * 0.48), shadowFactor);
+        // Painted violet-blue shadow pooling in deep shade
+        float albShade = 1.0 - smoothstep(0.01, 0.11, albLum);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * vec3(0.86, 0.90, 1.24) + vec3(0.010, 0.008, 0.026), albShade * 0.22);
+        // Crisp anime silhouette rim: cool sky rim on top-facing edges, warm golden sunlight on sides
         vec3 albRimSky = vec3(${rimColor[0].toFixed(2)}, ${rimColor[1].toFixed(2)}, ${rimColor[2].toFixed(2)});
-        vec3 albRimSun = vec3(1.0, 0.78, 0.50);
+        vec3 albRimSun = vec3(1.0, 0.84, 0.58);
         vec3 albRim = mix(albRimSun, albRimSky, albUp * albUp);
-        gl_FragColor.rgb += albRim * albFres * ${(rimStrength * 1.7).toFixed(3)} * (0.45 + 0.55 * albUp);
+        gl_FragColor.rgb += albRim * albFres * ${(rimStrength * 1.85).toFixed(3)} * (0.45 + 0.55 * albUp);
         #include <dithering_fragment>`
       );
     };
@@ -162,12 +166,12 @@ export function createMaterialLibrary(renderer) {
   const barkMat = new T.MeshStandardMaterial({
     map: proc.barkColor,
     bumpMap: proc.barkBump,
-    bumpScale: 0.048,
+    bumpScale: 0.042,
     roughnessMap: proc.barkRough,
-    roughness: 0.90,
+    roughness: 0.88,
     metalness: 0.0,
     emissive: new T.Color('#3a2216'),
-    emissiveIntensity: 0.55
+    emissiveIntensity: 0.42
   });
   applyStylizedShader(barkMat, { rimStrength: 0.16, coolShadowLift: 0.14 });
 
@@ -305,10 +309,10 @@ export function createMaterialLibrary(renderer) {
     map: proc.sakuraCardTex,
     alphaTest: 0.45,
     side: T.DoubleSide,
-    roughness: 0.82,
+    roughness: 0.80,
     metalness: 0.0,
-    emissive: new T.Color('#9c5d78'),
-    emissiveIntensity: 0.16
+    emissive: new T.Color('#b46b89'),
+    emissiveIntensity: 0.22
   });
   applyStylizedShader(sakuraCardMat, {
     wind: { heightStart: 0.12, amp: 0.055, speed: 1.35 },
@@ -345,25 +349,24 @@ export function createMaterialLibrary(renderer) {
   const shrubMat = new T.MeshStandardMaterial({
     vertexColors: true,
     bumpMap: proc.grassBump,
-    bumpScale: 0.028,
-    roughness: 0.88,
-    metalness: 0.0,
-    flatShading: true
+    bumpScale: 0.018,
+    roughness: 0.86,
+    metalness: 0.0
   });
   applyStylizedShader(shrubMat, {
-    snow: { strength: 0.16, minY: 0.78, noiseScale: 1.45 },
-    rimStrength: 0.20,
-    rimColor: [0.85, 0.96, 0.84],
+    snow: { strength: 0.12, minY: 0.80, noiseScale: 1.45 },
+    rimStrength: 0.22,
+    rimColor: [0.88, 0.98, 0.82],
     coolShadowLift: 0.16
   });
 
-  // Solid faceted sakura canopy clumps (vertex value gradient × per-instance pink tint), gives crowns real volume
+  // Smooth sphericalized-normal sakura canopy clouds (vertex gradient × per-instance pink tint)
   const blossomClumpMat = new T.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.84,
+    roughness: 0.82,
     metalness: 0.0,
-    emissive: new T.Color('#b0587e'),
-    emissiveIntensity: 0.2
+    emissive: new T.Color('#bd688d'),
+    emissiveIntensity: 0.25
   });
   applyStylizedShader(blossomClumpMat, {
     wind: { usePosY: true, amp: 0.03, speed: 1.35 },

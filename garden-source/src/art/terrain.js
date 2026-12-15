@@ -227,107 +227,76 @@ function createMossyBoulderGeometry(rng) {
 }
 
 /**
- * Chunky stylized Albion Online faceted layered shrub cushion
- * (sculpted low-poly multi-lobe foliage puffs with crisp flat planes and painted AO gradient).
+ * Lush Genshin/Ghibli stylized multi-lobe shrub cushion
+ * (smooth puffy foliage lobes with sphericalized outward normals and rich painterly AO gradient).
  */
 function createShrubCushionGeometry(rng) {
   const parts = [];
-  // Irregular multi-lobe clump: one big crown lobe + a ring of smaller lobes
-  const lobeSpecs = [{ x: 0.0, y: 0.42, z: 0.0, rx: 0.9, ry: 0.6, rz: 0.84 }];
+  const lobeSpecs = [{ x: 0.0, y: 0.42, z: 0.0, rx: 0.92, ry: 0.62, rz: 0.86 }];
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2 + rng() * 0.4;
     const d = 0.42 + rng() * 0.16;
-    const r = 0.42 + rng() * 0.2;
+    const r = 0.44 + rng() * 0.18;
     lobeSpecs.push({ x: Math.cos(a) * d, y: 0.22 + rng() * 0.16, z: Math.sin(a) * d, rx: r, ry: r * 0.78, rz: r });
   }
 
-  const cBase = new T.Color('#1b4032'); // deep teal ground AO
-  const cMid = new T.Color('#3f8040');  // lush leaf green
-  const cTop = new T.Color('#9fcb55');  // warm sunlit leaf tips
+  const cBase = new T.Color('#235436'); // rich emerald-teal ground AO
+  const cMid = new T.Color('#4ca044');  // lush Genshin leaf green
+  const cTop = new T.Color('#b6e660');  // sunlit golden-lime crown tips
   const tmp = new T.Color();
-  const v = new T.Vector3();
-  const c = new T.Vector3();
   const n = new T.Vector3();
-  const e1 = new T.Vector3();
-  const e2 = new T.Vector3();
+  const center = new T.Vector3(0, 0.14, 0);
 
-  const shadeFor = (wy, ny, jitter) => {
+  const shadeFor = (wy, ny) => {
     const hNorm = T.MathUtils.clamp(wy / 0.95, 0, 1);
     const facetSun = T.MathUtils.clamp(ny * 0.5 + 0.5, 0, 1);
-    const t = T.MathUtils.clamp(hNorm * 0.6 + facetSun * 0.4 + jitter, 0, 1);
+    const t = T.MathUtils.clamp(hNorm * 0.58 + facetSun * 0.42, 0, 1);
     if (t < 0.48) tmp.lerpColors(cBase, cMid, t / 0.48);
     else tmp.lerpColors(cMid, cTop, (t - 0.48) / 0.52);
     return tmp;
   };
 
-  const lobeGeo = (s, scale, seed) => {
-    const g = new T.IcosahedronGeometry(1, 1);
+  for (let l = 0; l < lobeSpecs.length; l++) {
+    const s = lobeSpecs[l];
+    const seed = l * 3.7 + rng() * 6;
+    const g = new T.IcosahedronGeometry(1, 2);
     const ni = g.toNonIndexed();
     g.dispose();
+
     const pos = ni.attributes.position;
+    const norm = new Float32Array(pos.count * 3);
+    const cols = new Float32Array(pos.count * 3);
+
     for (let i = 0; i < pos.count; i++) {
       let x = pos.getX(i);
       let y = pos.getY(i);
       let z = pos.getZ(i);
-      const bump = 1 + Math.sin(x * 5.2 + seed) * Math.cos(z * 4.8 - seed) * 0.08;
-      x *= s.rx * bump * scale;
-      y = (y < -0.15 ? -0.15 + (y + 0.15) * 0.2 : y) * s.ry * bump * scale;
-      z *= s.rz * bump * scale;
-      pos.setXYZ(i, x + s.x, Math.max(0.02, y + s.y), z + s.z);
-    }
-    return ni;
-  };
+      const bump = 1 + Math.sin(x * 4.6 + seed) * Math.cos(z * 4.4 - seed) * 0.08;
+      x = x * s.rx * bump + s.x;
+      y = Math.max(0.02, (y < -0.15 ? -0.15 + (y + 0.15) * 0.2 : y) * s.ry * bump + s.y);
+      z = z * s.rz * bump + s.z;
+      pos.setXYZ(i, x, y, z);
 
-  for (let l = 0; l < lobeSpecs.length; l++) {
-    const s = lobeSpecs[l];
-    const seed = l * 3.7 + rng() * 6;
+      // Sphericalized outward normal transfer for soft anime cel-shaded shrub silhouettes
+      n.set(x - center.x, (y - center.y) + 0.24, z - center.z);
+      if (n.lengthSq() > 1e-5) n.normalize();
+      else n.set(0, 1, 0);
+      norm[i * 3] = n.x;
+      norm[i * 3 + 1] = n.y;
+      norm[i * 3 + 2] = n.z;
 
-    // 1) Solid inner core (fills gaps between leaves)
-    const core = lobeGeo(s, 0.86, seed);
-    core.computeVertexNormals();
-    {
-      const pos = core.attributes.position;
-      const cols = new Float32Array(pos.count * 3);
-      for (let i = 0; i < pos.count; i++) {
-        shadeFor(pos.getY(i), core.attributes.normal.getY(i), -0.12);
-        cols.set([tmp.r * 0.82, tmp.g * 0.82, tmp.b * 0.86], i * 3);
-      }
-      core.setAttribute('color', new T.BufferAttribute(cols, 3));
+      shadeFor(y, n.y);
+      // Painterly dappled leaf cluster variation so smooth shrubs read as rich foliage, not plain balloons
+      const dapple = Math.sin(x * 11.5 + seed) * Math.cos(z * 11.2 - seed) * Math.sin(y * 9.5 + seed);
+      const leafMul = 0.90 + (dapple * 0.5 + 0.5) * 0.22;
+      cols[i * 3] = tmp.r * leafMul;
+      cols[i * 3 + 1] = tmp.g * leafMul;
+      cols[i * 3 + 2] = tmp.b * (0.94 + (1 - (dapple * 0.5 + 0.5)) * 0.12);
     }
-    parts.push(core);
 
-    // 2) Outer leaf shingles: every facet becomes an enlarged, outward-tilted leaf plate
-    const shell = lobeGeo(s, 1.0, seed);
-    const pos = shell.attributes.position;
-    for (let f = 0; f < pos.count; f += 3) {
-      v.fromBufferAttribute(pos, f);
-      e1.fromBufferAttribute(pos, f + 1).sub(v);
-      e2.fromBufferAttribute(pos, f + 2).sub(v);
-      n.crossVectors(e1, e2).normalize();
-      c.set(0, 0, 0);
-      for (let k = 0; k < 3; k++) c.add(v.fromBufferAttribute(pos, f + k));
-      c.multiplyScalar(1 / 3);
-      const grow = 1.28 + rng() * 0.22;
-      const lift = 0.03 + rng() * 0.05;
-      for (let k = 0; k < 3; k++) {
-        v.fromBufferAttribute(pos, f + k).sub(c).multiplyScalar(grow);
-        // tip the leaf's lowest corner outward so plates overlap like shingles
-        const tip = k === 0 ? 0.05 : 0;
-        v.add(c).addScaledVector(n, lift + tip);
-        pos.setXYZ(f + k, v.x, Math.max(0.02, v.y), v.z);
-      }
-    }
-    shell.computeVertexNormals();
-    const sNorm = shell.attributes.normal;
-    const cols = new Float32Array(pos.count * 3);
-    for (let f = 0; f < pos.count; f += 3) {
-      const jitter = (rng() - 0.5) * 0.22;
-      const cy = (pos.getY(f) + pos.getY(f + 1) + pos.getY(f + 2)) / 3;
-      shadeFor(cy, sNorm.getY(f), jitter);
-      for (let k = 0; k < 3; k++) cols.set([tmp.r, tmp.g, tmp.b], (f + k) * 3);
-    }
-    shell.setAttribute('color', new T.BufferAttribute(cols, 3));
-    parts.push(shell);
+    ni.setAttribute('normal', new T.BufferAttribute(norm, 3));
+    ni.setAttribute('color', new T.BufferAttribute(cols, 3));
+    parts.push(ni);
   }
 
   // 3) Tiny blossoms dotted over the crown (pink, cream, a few golden centres)

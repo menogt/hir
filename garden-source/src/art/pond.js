@@ -95,17 +95,23 @@ export function buildReflectivePond(scene, lib) {
   rippleOverlay.layers.set(1);
   pondGroup.add(rippleOverlay);
 
-  // 2. Lightweight Sky-Reflection Ripple Shader for LOW & MEDIUM presets (1 draw call, 0 extra passes)
+  // 2. Stylized Genshin-inspired Water Shader (Moonlight Swan Lake + LOW/MEDIUM pond)
   const fallbackMat = new T.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 },
       uSkyTop: { value: new T.Color('#3a7fc9') },
       uSkyHorizon: { value: new T.Color('#8ec3ec') },
-      uDeepWater: { value: new T.Color('#1d3a42') },
+      uDeepWater: { value: new T.Color('#1d4b64') },
+      uShallowWater: { value: new T.Color('#42b8be') },
+      uFoamColor: { value: new T.Color('#e8fbff') },
       uBlossomRefl: { value: new T.Color('#ecc6d4') },
       uShimmerColor: { value: new T.Color('#fff2cc') },
       uLightDir: { value: new T.Vector3(0.45, 0.55, -0.70).normalize() },
-      uMode: { value: 1.0 } // 0 = LOW sky gradient, 1 = MEDIUM Fresnel ripple
+      uIslandPos: { value: new T.Vector2(SWAN_LAKE.islandX, SWAN_LAKE.islandZ) },
+      uIslandR: { value: SWAN_LAKE.islandR },
+      uLakeCenter: { value: new T.Vector2(SWAN_LAKE.cx, SWAN_LAKE.cz) },
+      uLakeRadii: { value: new T.Vector2(SWAN_LAKE.rx, SWAN_LAKE.rz) },
+      uMode: { value: 1.0 } // 0 = LOW sky gradient, 1 = MEDIUM/HIGH Genshin turquoise ripple + foam
     },
     vertexShader: /* glsl */ `
       varying vec3 vWorldPos;
@@ -120,9 +126,15 @@ export function buildReflectivePond(scene, lib) {
       uniform vec3 uSkyTop;
       uniform vec3 uSkyHorizon;
       uniform vec3 uDeepWater;
+      uniform vec3 uShallowWater;
+      uniform vec3 uFoamColor;
       uniform vec3 uBlossomRefl;
       uniform vec3 uShimmerColor;
       uniform vec3 uLightDir;
+      uniform vec2 uIslandPos;
+      uniform float uIslandR;
+      uniform vec2 uLakeCenter;
+      uniform vec2 uLakeRadii;
       uniform float uMode;
       varying vec3 vWorldPos;
 
@@ -131,25 +143,44 @@ export function buildReflectivePond(scene, lib) {
         float d1 = dot(vWorldPos.xz, vec2(0.82, 0.57));
         float d2 = dot(vWorldPos.xz, vec2(-0.54, 0.84));
         float d3 = dot(vWorldPos.xz, vec2(0.28, -0.96));
-        float w1 = sin(d1 * 1.15 + uTime * 0.75) * 0.5 + sin(d2 * 1.65 - uTime * 0.55) * 0.5;
-        float w2 = cos(d2 * 1.35 + uTime * 0.65) * 0.5 + sin(d3 * 2.1 - uTime * 0.85) * 0.5;
-        vec3 n = normalize(vec3(w1 * 0.036 * uMode, 1.0, w2 * 0.036 * uMode));
+        float w1 = sin(d1 * 1.15 + uTime * 0.78) * 0.5 + sin(d2 * 1.65 - uTime * 0.58) * 0.5;
+        float w2 = cos(d2 * 1.35 + uTime * 0.68) * 0.5 + sin(d3 * 2.1 - uTime * 0.85) * 0.5;
+        vec3 n = normalize(vec3(w1 * 0.038 * uMode, 1.0, w2 * 0.038 * uMode));
 
         float ndotv = clamp(dot(n, viewDir), 0.0, 1.0);
-        float fresnel = mix(0.28, 0.92, pow(1.0 - ndotv, 2.4));
+        float fresnel = mix(0.24, 0.88, pow(1.0 - ndotv, 2.5));
         float skyGrad = clamp((vWorldPos.z + 12.0) / 24.0, 0.0, 1.0);
         vec3 skyRefl = mix(uSkyHorizon, uSkyTop, skyGrad * 0.65);
 
-        // Soft reflected cherry blossom cloud hint in central pond & Moonlight Swan Lake mirror zones
+        // Soft reflected cherry blossom cloud hint in central pond & Moonlight Swan Lake
         float blossomBand = smoothstep(5.2, 0.5, abs(vWorldPos.z + 1.5)) * smoothstep(5.5, 0.8, abs(vWorldPos.x));
         float lakeBlossom = smoothstep(12.0, 2.0, length(vWorldPos.xz - vec2(37.5, -2.5)));
-        skyRefl = mix(skyRefl, uBlossomRefl, max(blossomBand * 0.24, lakeBlossom * 0.22));
+        skyRefl = mix(skyRefl, uBlossomRefl, max(blossomBand * 0.24, lakeBlossom * 0.20));
 
-        vec3 col = mix(uDeepWater, skyRefl, fresnel);
-        col += vec3(0.032, 0.038, 0.045) * smoothstep(0.55, 1.0, (w1 * 0.5 + 0.5) * (w2 * 0.5 + 0.5)) * uMode;
+        // Stylized Genshin shallow turquoise tint & animated white-aqua shoreline foam near Moon Island and lake banks
+        float dIsland = length(vWorldPos.xz - uIslandPos) - uIslandR;
+        vec2 lakeRel = (vWorldPos.xz - uLakeCenter) / uLakeRadii;
+        float dLakeRim = (1.0 - length(lakeRel)) * 13.5;
+        float inLake = step(14.0, vWorldPos.x);
+        float shoreDist = inLake > 0.5 ? min(max(dIsland, 0.0), max(dLakeRim, 0.0)) : 5.0;
+        float shallowMask = smoothstep(3.4, 0.0, shoreDist) * inLake;
+        vec3 waterBase = mix(uDeepWater, uShallowWater, shallowMask * 0.78);
+
+        vec3 col = mix(waterBase, skyRefl, fresnel);
+
+        // Stylized dual-sine turquoise water caustics
+        float caustic = smoothstep(0.62, 0.98, (sin(vWorldPos.x * 1.9 + uTime * 0.9 + w2) * 0.5 + 0.5) * (cos(vWorldPos.z * 2.1 - uTime * 0.75 + w1) * 0.5 + 0.5));
+        col += vec3(0.08, 0.16, 0.17) * caustic * (0.45 + shallowMask * 0.85) * uMode;
+
+        // Animated crisp shoreline foam ring hugging Moon Island & outer Swan Lake bank
+        float foamWave = sin(shoreDist * 6.5 - uTime * 2.4 + w1 * 1.4) * 0.5 + 0.5;
+        float foamLine = smoothstep(0.95, 0.08, shoreDist) * smoothstep(0.45, 0.88, foamWave + (1.0 - clamp(shoreDist, 0.0, 1.0)) * 0.55) * inLake;
+        col = mix(col, uFoamColor, foamLine * 0.68 * uMode);
+
+        // Crisp anime sun sparkle glint
         vec3 reflDir = reflect(-normalize(uLightDir), n);
-        float spec = pow(max(dot(reflDir, viewDir), 0.0), 48.0);
-        col += uShimmerColor * spec * 0.55 * uMode;
+        float spec = pow(max(dot(reflDir, viewDir), 0.0), 56.0);
+        col += uShimmerColor * spec * 0.68 * uMode;
         gl_FragColor = vec4(col, 1.0);
       }
     `

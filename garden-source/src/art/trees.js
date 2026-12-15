@@ -3,7 +3,16 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PALETTE, createRng } from './materials.js';
 import { getGroundHeight, registerPlacement } from '../../layout.js';
 
-function createTaperedSplineTube(points, tubularSegs, radialSegs, rStart, rEnd, gnarl = 0.03, collarOrigin = null) {
+function createTaperedSplineTube(
+  points,
+  tubularSegs,
+  radialSegs,
+  rStart,
+  rEnd,
+  gnarl = 0.03,
+  collarOrigin = null,
+  rootFlare = 0
+) {
   const curve = new T.CatmullRomCurve3(points);
   const frames = curve.computeFrenetFrames(tubularSegs, false);
   const positions = [];
@@ -19,13 +28,20 @@ function createTaperedSplineTube(points, tubularSegs, radialSegs, rStart, rEnd, 
     const p = curve.getPointAt(t);
     const N = frames.normals[i];
     const B = frames.binormals[i];
-    const baseR = T.MathUtils.lerp(rStart, rEnd, Math.pow(t, 0.85));
+    const baseR = T.MathUtils.lerp(rStart, rEnd, Math.pow(t, 0.84));
 
     for (let j = 0; j <= radialSegs; j++) {
       const u = j / radialSegs;
       const theta = u * Math.PI * 2;
       const flute = 1 + Math.sin(theta * 5 + t * 4.0) * gnarl * (1 - t * 0.6);
-      const r = baseR * flute;
+      // Continuous organic root flare integrated directly into the trunk mesh (zero root seam intersections!)
+      let flare = 1.0;
+      if (rootFlare > 0 && t < 0.28) {
+        const uFlare = 1 - t / 0.28;
+        const lobe = 0.64 + 0.44 * Math.sin(theta * 5.0 + 0.65) + 0.16 * Math.cos(theta * 3.0 - 0.9);
+        flare = 1.0 + Math.pow(uFlare, 2.05) * rootFlare * Math.max(0.28, lobe);
+      }
+      const r = baseR * flute * flare;
       const cos = Math.cos(theta);
       const sin = Math.sin(theta);
 
@@ -160,70 +176,63 @@ function createEvergreenClusterGeometry() {
 }
 
 /**
- * Leafy blossom clump: a solid core plus outward-tilted petal shingles, all flat-shaded.
- * Vertex colours carry only light/shadow value; each instance supplies its pink tint.
+ * Painterly Genshin/Ghibli sakura canopy puff: smooth multi-lobe cloud volume
+ * with sphericalized outward normals so crowns shade like soft anime clouds (zero faceted triangles).
  */
 function createBlossomClumpGeometry(rng) {
   const parts = [];
-  const lobes = [{ x: 0, y: 0, z: 0, r: 0.62 }];
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2 + rng() * 0.5;
-    lobes.push({ x: Math.cos(a) * 0.42, y: -0.08 + rng() * 0.22, z: Math.sin(a) * 0.42, r: 0.36 + rng() * 0.12 });
+  const lobes = [{ x: 0, y: 0.06, z: 0, r: 0.64 }];
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + rng() * 0.45;
+    lobes.push({
+      x: Math.cos(a) * 0.44,
+      y: -0.06 + rng() * 0.24,
+      z: Math.sin(a) * 0.44,
+      r: 0.38 + rng() * 0.13
+    });
   }
   const v = new T.Vector3();
-  const c = new T.Vector3();
   const n = new T.Vector3();
-  const e1 = new T.Vector3();
-  const e2 = new T.Vector3();
-  const valueAt = (y, ny, jitter) => {
-    const t = T.MathUtils.clamp((y + 0.55) / 1.2 * 0.55 + (ny * 0.5 + 0.5) * 0.45 + jitter, 0, 1);
-    return 0.8 + t * 0.32;
-  };
+  const center = new T.Vector3(0, -0.18, 0);
+
   lobes.forEach((L, li) => {
-    for (const shell of [false, true]) {
-      const g = new T.IcosahedronGeometry(L.r * (shell ? 1 : 0.84), 1).toNonIndexed();
-      const pos = g.attributes.position;
-      const seed = li * 2.3;
-      for (let i = 0; i < pos.count; i++) {
-        v.fromBufferAttribute(pos, i);
-        v.multiplyScalar(1 + Math.sin(v.x * 7 + seed) * Math.cos(v.z * 6 - seed) * 0.08);
-        v.y *= 0.82;
-        pos.setXYZ(i, v.x + L.x, v.y + L.y, v.z + L.z);
-      }
-      if (shell) {
-        for (let f = 0; f < pos.count; f += 3) {
-          v.fromBufferAttribute(pos, f);
-          e1.fromBufferAttribute(pos, f + 1).sub(v);
-          e2.fromBufferAttribute(pos, f + 2).sub(v);
-          n.crossVectors(e1, e2).normalize();
-          c.set(0, 0, 0);
-          for (let k = 0; k < 3; k++) c.add(v.fromBufferAttribute(pos, f + k));
-          c.multiplyScalar(1 / 3);
-          const grow = 1.3 + rng() * 0.25;
-          const lift = 0.025 + rng() * 0.04;
-          for (let k = 0; k < 3; k++) {
-            v.fromBufferAttribute(pos, f + k).sub(c).multiplyScalar(grow).add(c).addScaledVector(n, lift + (k === 0 ? 0.04 : 0));
-            pos.setXYZ(f + k, v.x, v.y, v.z);
-          }
-        }
-      }
-      g.computeVertexNormals();
-      const nrm = g.attributes.normal;
-      const cols = new Float32Array(pos.count * 3);
-      for (let f = 0; f < pos.count; f += 3) {
-        const jitter = shell ? (rng() - 0.5) * 0.2 : -0.2;
-        const cy = (pos.getY(f) + pos.getY(f + 1) + pos.getY(f + 2)) / 3;
-        let val = valueAt(cy, nrm.getY(f), jitter);
-        // occasional deeper-pink petal for painted variety
-        const deep = shell && rng() < 0.12;
-        for (let k = 0; k < 3; k++) {
-          cols.set(deep ? [val * 0.92, val * 0.7, val * 0.8] : [val, val, val], (f + k) * 3);
-        }
-      }
-      g.setAttribute('color', new T.BufferAttribute(cols, 3));
-      parts.push(g);
+    const g = new T.IcosahedronGeometry(L.r, 2).toNonIndexed();
+    const pos = g.attributes.position;
+    const norm = new Float32Array(pos.count * 3);
+    const cols = new Float32Array(pos.count * 3);
+    const seed = li * 2.3;
+
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i);
+      const puff = 1 + Math.sin(v.x * 5.2 + seed) * Math.cos(v.z * 4.8 - seed) * 0.07;
+      v.multiplyScalar(puff);
+      v.y *= 0.80;
+      const wx = v.x + L.x;
+      const wy = v.y + L.y;
+      const wz = v.z + L.z;
+      pos.setXYZ(i, wx, wy, wz);
+
+      // Sphericalized outward normal transfer (Genshin / Ghibli painterly foliage shading)
+      n.set(wx - center.x, (wy - center.y) + 0.28, wz - center.z);
+      if (n.lengthSq() > 1e-5) n.normalize();
+      else n.set(0, 1, 0);
+      norm[i * 3] = n.x;
+      norm[i * 3 + 1] = n.y;
+      norm[i * 3 + 2] = n.z;
+
+      const t = T.MathUtils.clamp((wy + 0.55) / 1.25 * 0.58 + (n.y * 0.5 + 0.5) * 0.42, 0, 1);
+      const val = 0.80 + t * 0.30;
+      // Subtle warm blush variation on underside vs bright sunlit upper puff
+      cols[i * 3] = val * (0.98 + t * 0.04);
+      cols[i * 3 + 1] = val * (0.92 + t * 0.08);
+      cols[i * 3 + 2] = val * (0.95 + t * 0.05);
     }
+
+    g.setAttribute('normal', new T.BufferAttribute(norm, 3));
+    g.setAttribute('color', new T.BufferAttribute(cols, 3));
+    parts.push(g);
   });
+
   const merged = mergeGeometries(parts, false);
   parts.forEach((p) => p.dispose());
   return merged;
@@ -260,25 +269,14 @@ export function buildSakuraTrees(scene, lib) {
     const rBase = 0.38 * scale;
     const rTop = 0.16 * scale;
 
-    // 1. Chunky gnarled Albion stylized trunk with bold natural arch toward the pond
-    const p0 = new T.Vector3(x, y, z);
+    // 1. Single continuous sculpted trunk with smoothly integrated root flare (zero separate intersecting root cones!)
+    const p0 = new T.Vector3(x, y - 0.14, z);
     const p1 = new T.Vector3(x + leanX * 0.28 + (rng() - 0.5) * 0.22, y + h * 0.36, z + leanZ * 0.28 + (rng() - 0.5) * 0.22);
     const p2 = new T.Vector3(x + leanX * 0.68 + (rng() - 0.5) * 0.3, y + h * 0.72, z + leanZ * 0.68 + (rng() - 0.5) * 0.3);
     const p3 = new T.Vector3(x + leanX * 1.0, y + h, z + leanZ * 1.0);
-    barkGeos.push(createTaperedSplineTube([p0, p1, p2, p3], 10, 8, rBase, rTop, 0.07));
+    barkGeos.push(createTaperedSplineTube([p0, p1, p2, p3], 14, 12, rBase, rTop, 0.055, null, 0.78));
 
-    // Bold flared Albion root buttresses gripping the earth
-    for (let r = 0; r < 4; r++) {
-      const ra = (r / 4) * Math.PI * 2 + rng() * 0.55;
-      const rootPts = [
-        new T.Vector3(x + Math.cos(ra) * rBase * 0.32, y + 0.50 * scale, z + Math.sin(ra) * rBase * 0.32),
-        new T.Vector3(x + Math.cos(ra) * rBase * 1.48, y + 0.12 * scale, z + Math.sin(ra) * rBase * 1.48),
-        new T.Vector3(x + Math.cos(ra) * rBase * 2.25, y - 0.08, z + Math.sin(ra) * rBase * 2.25)
-      ];
-      barkGeos.push(createTaperedSplineTube(rootPts, 4, 5, rBase * 0.48, rBase * 0.14, 0.03, p0));
-    }
-
-    // 2. Primary spreading boughs & secondary twigs
+    // 2. Primary spreading boughs & secondary twigs (embedded smoothly inside parent trunk)
     const branchCount = 4 + Math.floor(rng() * 2);
     const crownTips = [p3.clone()];
     for (let b = 0; b < branchCount; b++) {
@@ -292,7 +290,7 @@ export function buildSakuraTrees(scene, lib) {
       const endPt = startPt.clone().add(
         new T.Vector3(Math.cos(ang) * bLen + leanX * 0.35, bRise, Math.sin(ang) * bLen + leanZ * 0.35)
       );
-      barkGeos.push(createTaperedSplineTube([startPt, midPt, endPt], 6, 6, rTop * 0.92, rTop * 0.24, 0.04, startPt));
+      barkGeos.push(createTaperedSplineTube([startPt, midPt, endPt], 7, 8, rTop * 0.88, rTop * 0.24, 0.035, startPt));
       crownTips.push(endPt, midPt.clone().add(new T.Vector3(0, 0.45 * scale, 0)));
 
       // Sub-twig fork
@@ -300,7 +298,7 @@ export function buildSakuraTrees(scene, lib) {
       const twigEnd = midPt.clone().add(
         new T.Vector3(Math.cos(twigAng) * bLen * 0.55, bRise * 0.52, Math.sin(twigAng) * bLen * 0.55)
       );
-      barkGeos.push(createTaperedSplineTube([midPt, twigEnd], 4, 5, rTop * 0.48, rTop * 0.14, 0.02, midPt));
+      barkGeos.push(createTaperedSplineTube([midPt, twigEnd], 5, 6, rTop * 0.46, rTop * 0.14, 0.02, midPt));
       crownTips.push(twigEnd);
     }
 
@@ -353,11 +351,11 @@ export function buildSakuraTrees(scene, lib) {
     const h = (6.8 + rng() * 2.1) * scale;
     const rBase = 0.30 * scale;
     const trunkPts = [
-      new T.Vector3(x, y, z),
+      new T.Vector3(x, y - 0.12, z),
       new T.Vector3(x + (rng() - 0.5) * 0.12, y + h * 0.48, z + (rng() - 0.5) * 0.12),
       new T.Vector3(x + (rng() - 0.5) * 0.14, y + h * 0.90, z + (rng() - 0.5) * 0.14)
     ];
-    barkGeos.push(createTaperedSplineTube(trunkPts, 6, 6, rBase, rBase * 0.16, 0.04));
+    barkGeos.push(createTaperedSplineTube(trunkPts, 8, 9, rBase, rBase * 0.16, 0.035, null, 0.45));
 
     // Cohesive, overlapping Albion stylized conifer bough skirts (zero disconnected floating top dots!)
     const tiers = 8;
