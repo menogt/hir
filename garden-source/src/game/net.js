@@ -35,6 +35,107 @@ export function onlineAvailable() {
   return !!(FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.databaseURL);
 }
 
+// ============================================================================
+// SERVER-WIDE GLOBAL WORLD STATE (/serverWorld — controlled from DEMEN room)
+//  - Every visitor (solo, any room, or DEMEN) subscribes live on load.
+//  - Only players connected inside DEMEN can write /serverWorld (enforced by database.rules.json).
+//  - Also broadcasts on local BroadcastChannel so two tabs on localhost stay in sync.
+// ============================================================================
+let globalFbPromise = null;
+async function getGlobalFirebase() {
+  if (!onlineAvailable()) return null;
+  if (!globalFbPromise) {
+    globalFbPromise = (async () => {
+      const [{ initializeApp, getApps }, authMod, db] = await Promise.all([
+        import('firebase/app'),
+        import('firebase/auth'),
+        import('firebase/database')
+      ]);
+      const app = getApps()[0] || initializeApp(FIREBASE_CONFIG);
+      const auth = authMod.getAuth(app);
+      if (!auth.currentUser) await authMod.signInAnonymously(auth);
+      const database = db.getDatabase(app);
+      return { db, database, uid: auth.currentUser.uid };
+    })().catch(() => {
+      globalFbPromise = null;
+      return null;
+    });
+  }
+  return globalFbPromise;
+}
+
+const globalLocalTabId = 'gt_' + Math.random().toString(36).slice(2, 10);
+const globalLocalChannel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('garden-server-world') : null;
+
+export function watchGlobalWorldState(onChange) {
+  let disposed = false;
+  let unsubDb = null;
+  let seenFirst = false;
+  let lastCorrupt = null;
+
+  const emit = (corrupt, isInitial) => {
+    const flag = !!corrupt;
+    if (lastCorrupt === flag && !isInitial) return;
+    lastCorrupt = flag;
+    onChange({ corrupt: flag, initial: isInitial });
+  };
+
+  if (globalLocalChannel) {
+    const onMsg = (ev) => {
+      const m = ev.data;
+      if (!m || m.from === globalLocalTabId) return;
+      if (typeof m.corrupt === 'boolean') emit(m.corrupt, false);
+    };
+    globalLocalChannel.addEventListener('message', onMsg);
+  }
+
+  if (onlineAvailable()) {
+    getGlobalFirebase().then((fb) => {
+      if (disposed || !fb) return;
+      const ref = fb.db.ref(fb.database, 'serverWorld');
+      unsubDb = fb.db.onValue(
+        ref,
+        (snap) => {
+          const val = snap.exists() ? snap.val() : null;
+          const isInitial = !seenFirst;
+          seenFirst = true;
+          if (val && typeof val.corrupt === 'boolean') {
+            emit(val.corrupt, isInitial);
+          }
+        },
+        () => {
+          // Rules not yet published or offline — fail silently without console noise
+        }
+      );
+    });
+  }
+
+  return () => {
+    disposed = true;
+    unsubDb?.();
+  };
+}
+
+export async function setGlobalWorldState(corrupt) {
+  const flag = !!corrupt;
+  if (globalLocalChannel) {
+    globalLocalChannel.postMessage({ from: globalLocalTabId, corrupt: flag, updatedAt: Date.now() });
+  }
+  if (!onlineAvailable()) return { ok: true, mode: 'local' };
+  const fb = await getGlobalFirebase();
+  if (!fb) return { ok: false, reason: 'offline' };
+  try {
+    await fb.db.set(fb.db.ref(fb.database, 'serverWorld'), {
+      corrupt: flag,
+      updatedAt: Date.now(),
+      from: fb.uid
+    });
+    return { ok: true, mode: 'firebase' };
+  } catch (err) {
+    return { ok: false, reason: err?.code || err?.message || 'permission_denied' };
+  }
+}
+
 function makeLocalId() {
   return 'p' + Math.random().toString(36).slice(2, 10);
 }

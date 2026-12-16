@@ -3,7 +3,7 @@
 // hangout RPG activities, progression, HUD and two-player Firebase networking.
 // ============================================================================
 import * as T from 'three';
-import { createNet, makeRoomCode, normalizeRoomCode, onlineAvailable } from './net.js';
+import { createNet, makeRoomCode, normalizeRoomCode, onlineAvailable, watchGlobalWorldState, setGlobalWorldState } from './net.js';
 import { createAbilities, UMBRELLA_COLORS, STAMINA_MAX } from './abilities.js';
 import { createCombat } from './combat.js';
 import { createCollectibles, LETTER_NOTES } from './collect.js';
@@ -260,6 +260,10 @@ export function createGame(ctx) {
       if (key === 'campfire') moonIsland.applyShared(v);
       if (key === 'xmas') christmas?.applyShared(v);
       if (key === 'snowman') snowman?.applyShared(v);
+      if (key === 'cataclysm' && v && typeof v.corrupt === 'boolean') {
+        lastGlobalCorrupt = v.corrupt;
+        ctx.setCataclysm?.(v.corrupt, { instant: false });
+      }
     },
     onEvent: (type, p, from) => handleEvent(type, p || {}, from)
   });
@@ -295,9 +299,49 @@ export function createGame(ctx) {
     moonIsland.flare();
   }
 
+  // Subscribe EVERY visitor (solo, any room, or DEMEN) to server-wide /serverWorld cataclysm state!
+  const urlRuinedOverride = new URLSearchParams(location.search).get('world') === 'ruined';
+  let lastGlobalCorrupt = null;
+  if (!urlRuinedOverride) {
+    watchGlobalWorldState(({ corrupt, initial }) => {
+      if (lastGlobalCorrupt === corrupt) return;
+      lastGlobalCorrupt = corrupt;
+      // Late joiners arriving while the server is already shattered enter the burning ruins immediately;
+      // live visitors watch the full dramatic collapse or smooth time-rewind rebuild in real time!
+      if (initial && !corrupt) return;
+      ctx.setCataclysm?.(corrupt, { instant: initial && corrupt });
+    });
+  }
+
   function triggerCataclysm(corrupt, announce = true) {
-    ctx.setCataclysm?.(!!corrupt);
-    if (announce) net.sendEvent('cataclysm', { corrupt: !!corrupt });
+    const flag = !!corrupt;
+    lastGlobalCorrupt = flag;
+    ctx.setCataclysm?.(flag);
+    if (!announce) return;
+
+    const inDemen = net.roomCode === 'DEMEN' || activeProfile === 'DEMEN';
+    if (inDemen) {
+      // Broadcast across the ENTIRE server via /serverWorld + DEMEN room shared state!
+      net.sendEvent('cataclysm', { corrupt: flag });
+      net.sendShared('cataclysm', { corrupt: flag, updatedAt: Date.now() });
+      setGlobalWorldState(flag).then((res) => {
+        if (res.ok) {
+          ctx.toast(
+            flag
+              ? '🔥 DEMEN Server Cataclysm live — everyone across the entire server sees the shattered world!'
+              : '✿ DEMEN Server Restored — everyone across the entire server is back to the peaceful world!',
+            5200
+          );
+        } else {
+          ctx.toast(
+            '⚠️ Publish updated garden-source/database.rules.json in Firebase Console so /serverWorld syncs outside DEMEN',
+            6000
+          );
+        }
+      });
+    } else {
+      net.sendEvent('cataclysm', { corrupt: flag });
+    }
   }
 
   // Hangout RPG systems (emotes, chat bubbles, Tea & Talk deck, Starfall, Race, Boss Trial)
