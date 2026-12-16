@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { cataclysmUniforms } from '../art/materials.js';
 import {
   WATER_LEVEL,
   SWAN_LAKE,
@@ -74,6 +75,8 @@ export function createSwanBoat({ scene, lib, net, onLanternLit, toast, chime }) 
   boatRoot.add(fallbackHull);
 
   let pedalPivot = null;
+  const boatMats = [];
+  const boatCharColor = new T.Color('#161112');
   const loader = new GLTFLoader();
   loader.load(
     './assets/models/swanboat.glb',
@@ -85,6 +88,14 @@ export function createSwanBoat({ scene, lib, net, onLanternLit, toast, chime }) 
         if (child.isMesh) {
           child.castShadow = true;
           child.receiveShadow = true;
+          if (child.material && !Array.isArray(child.material)) {
+            child.material = child.material.clone();
+            if (child.material.color) {
+              child.material.userData._origCol = child.material.color.clone();
+              child.material.userData._origRough = typeof child.material.roughness === 'number' ? child.material.roughness : 0.6;
+              boatMats.push(child.material);
+            }
+          }
         }
       });
       boatRoot.add(model);
@@ -210,6 +221,7 @@ export function createSwanBoat({ scene, lib, net, onLanternLit, toast, chime }) 
   }
 
   function canLocalBoard(px, pz) {
+    if (cataclysmUniforms.uCataclysm.value > 0.2) return false;
     if (state.localSeat !== -1) return false;
     const distBoat = Math.hypot(px - state.x, pz - state.z);
     const nearDocked =
@@ -646,14 +658,23 @@ export function createSwanBoat({ scene, lib, net, onLanternLit, toast, chime }) 
       onAutoDocked?.();
     }
 
-    // Gentle floating bob + turn lean + pedal animation
-    const bob = Math.sin(t * 2.1 + state.x * 0.4) * 0.026;
-    boatRoot.position.set(state.x, BOAT_WATER_Y + bob, state.z);
+    // Gentle floating bob + turn lean (or capsized, charred & half-sunk wreck during Cataclysm!)
+    const cat = cataclysmUniforms.uCataclysm.value;
+    const bob = Math.sin(t * 2.1 + state.x * 0.4) * 0.026 * (1 - cat * 0.7);
+    boatRoot.position.set(state.x, BOAT_WATER_Y + bob - cat * 0.42, state.z);
     boatRoot.rotation.set(
-      T.MathUtils.clamp(-state.speed * 0.012, -0.05, 0.05),
+      T.MathUtils.clamp(-state.speed * 0.012, -0.05, 0.05) + cat * 0.36,
       state.yaw,
-      T.MathUtils.clamp(state.steer * 0.042, -0.06, 0.06)
+      T.MathUtils.clamp(state.steer * 0.042, -0.06, 0.06) + cat * 0.92
     );
+    for (let i = 0; i < boatMats.length; i++) {
+      const m = boatMats[i];
+      if (m.userData._origCol) m.color.copy(m.userData._origCol).lerp(boatCharColor, cat * 0.94);
+      if (typeof m.roughness === 'number' && typeof m.userData._origRough === 'number') {
+        m.roughness = T.MathUtils.lerp(m.userData._origRough, 0.97, cat);
+      }
+    }
+    lanternGroup.visible = cat < 0.25;
 
     if (pedalPivot) {
       state.pedalPhase += dt * (1.2 + Math.abs(state.speed) * 2.2);
@@ -703,6 +724,7 @@ export function createSwanBoat({ scene, lib, net, onLanternLit, toast, chime }) 
   }
 
   function getPrompt(px, pz) {
+    if (cataclysmUniforms.uCataclysm.value > 0.2) return '';
     if (state.localSeat !== -1) {
       if (state.exitOnDock && !nearADock()) return 'Sailing to the nearest mooring… · [F] keep cruising';
       const nearPier = Math.hypot(state.x - SWAN_LAKE.pierX1, state.z - SWAN_LAKE.pierZ) <= 5.4;

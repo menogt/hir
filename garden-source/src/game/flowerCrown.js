@@ -4,6 +4,7 @@
 // to place it on their head. Crowns keep the colours of the flowers that were picked.
 // ============================================================================
 import * as T from 'three';
+import { cataclysmUniforms } from '../art/materials.js';
 
 const NEEDED = 5;
 const RESPAWN = 75;
@@ -114,10 +115,12 @@ export function createFlowerCrowns({ scene, fx, net, player, getPartner, getPart
   };
 
   function prompt() {
+    if (cataclysmUniforms.uCataclysm.value > 0.15) return null;
     if (carried.length >= NEEDED && partnerNear()) return `🌸 Place your flower crown on ${getPartnerName()}`;
     return null;
   }
   function interact() {
+    if (cataclysmUniforms.uCataclysm.value > 0.15) return false;
     if (carried.length < NEEDED || !partnerNear()) return false;
     const colors = carried.splice(0, NEEDED);
     dressCrown(crownOnThem, colors);
@@ -142,6 +145,12 @@ export function createFlowerCrowns({ scene, fx, net, player, getPartner, getPart
   }
 
   function update(dt, t) {
+    if (cataclysmUniforms.uCataclysm.value > 0.15) {
+      for (let i = 0; i < patches.length; i++) patches[i].group.visible = false;
+      crownOnMe.group.visible = false;
+      crownOnThem.group.visible = false;
+      return;
+    }
     const px = player.position.x;
     const pz = player.position.z;
     const py = player.position.y;
@@ -152,6 +161,7 @@ export function createFlowerCrowns({ scene, fx, net, player, getPartner, getPart
         if (f.timer <= 0) f.group.visible = true;
         continue;
       }
+      f.group.visible = true;
       f.group.rotation.y = Math.sin(t * 0.9 + i) * 0.08;
       if (Math.abs(px - f.x) < 0.9 && Math.abs(pz - f.z) < 0.9 && Math.abs(py - f.group.position.y) < 1 && carried.length < NEEDED) {
         f.group.visible = false;

@@ -4,6 +4,7 @@
 // ============================================================================
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { cataclysmUniforms } from '../art/materials.js';
 
 const KEY = 'hir_garden_coop_v1';
 const LIGHT_WINDOW = 6; // seconds both halves of a pair must be lit within
@@ -174,6 +175,7 @@ export function createCoop(ctx) {
       return true;
     },
     nearLantern(px, pz) {
+      if (cataclysmUniforms.uCataclysm.value > 0.15) return false;
       return lanterns.some((q) => Math.hypot(q.x - px, q.z - pz) < 1.6);
     },
     lightLantern(i, by, t, local) {
@@ -194,6 +196,14 @@ export function createCoop(ctx) {
       if (kind === 'lanternPair') solvePair(info.pair, false);
     },
     update(dt, t) {
+      if (cataclysmUniforms.uCataclysm.value > 0.15) {
+        runes.visible = false;
+        cores.visible = false;
+        chest.visible = false;
+        return;
+      }
+      runes.visible = true;
+      cores.visible = true;
       // Twin stones: authority decides when two different players hold both stones
       const players = ctx.getPlayers();
       stones.forEach((s) => {

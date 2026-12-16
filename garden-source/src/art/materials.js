@@ -122,19 +122,21 @@ export function createMaterialLibrary(renderer) {
               float p = smoothstep(waveStart, waveStart + 0.34, uCataclysm);
               vShardDamage = p;
               float hW = clamp((aShardCenter.y - 0.35) / 5.4, 0.08, 1.25);
+              // Keep ground-level floor/courtyard slabs & garden paving flush so they never tilt over the player's feet or hover!
+              float upperMask = smoothstep(0.48, 1.30, aShardCenter.y);
 
               // Violent seismic pre-fracture shudder
-              float tremor = sin(clamp(p * 2.4, 0.0, 1.0) * 3.14159) * (0.08 + 0.16 * hW);
+              float tremor = sin(clamp(p * 2.4, 0.0, 1.0) * 3.14159) * (0.04 + 0.16 * hW) * upperMask;
               vec3 jitter = vec3(
                 sin(uCataclysmTime * 42.0 + aShardSeed.x * 61.0),
                 cos(uCataclysmTime * 47.0 + aShardSeed.y * 53.0) * 0.45,
                 sin(uCataclysmTime * 39.0 + aShardSeed.z * 47.0)
               ) * tremor;
 
-              // Controlled structural collapse rotation (10-32 deg) so iconic palace halls remain recognizable burnt ruins!
+              // Controlled structural collapse rotation (10-32 deg) on elevated walls, pillars & roofs only!
               vec3 rel = transformed - aShardCenter;
               vec3 rotAxis = normalize(vec3(aShardSeed.x - 0.5, (aShardSeed.z - 0.5) * 0.35, aShardSeed.y - 0.5) + vec3(0.001));
-              float rotAng = p * (0.10 + 0.42 * hW) * (aShardSeed.x > 0.5 ? 1.0 : -1.0);
+              float rotAng = p * (0.10 + 0.42 * hW) * upperMask * (aShardSeed.x > 0.5 ? 1.0 : -1.0);
               float ca = cos(rotAng);
               float sa = sin(rotAng);
               rel = rel * ca + cross(rotAxis, rel) * sa + rotAxis * dot(rotAxis, rel) * (1.0 - ca);
@@ -143,9 +145,9 @@ export function createMaterialLibrary(renderer) {
               vec2 radXZ = aShardCenter.xz - uEpicenter.xz;
               float radLen = max(0.5, length(radXZ));
               vec2 blastDir = normalize(radXZ / radLen + vec2(aShardSeed.x - 0.5, aShardSeed.y - 0.5) * 1.1);
-              float blastHoriz = p * (0.16 + 0.82 * hW * (0.4 + 0.6 * aShardSeed.z));
-              float blastUp = sin(p * 3.14159) * (0.28 + 0.95 * hW * aShardSeed.y);
-              float collapseDrop = min(aShardCenter.y * 0.42, (0.20 + 1.55 * hW) * p * p);
+              float blastHoriz = p * (0.16 + 0.82 * hW * (0.4 + 0.6 * aShardSeed.z)) * upperMask;
+              float blastUp = sin(p * 3.14159) * (0.28 + 0.95 * hW * aShardSeed.y) * upperMask;
+              float collapseDrop = min(aShardCenter.y * 0.42, (0.20 + 1.55 * hW) * p * p) * upperMask;
 
               transformed = aShardCenter + rel + jitter + vec3(blastDir.x * blastHoriz, blastUp - collapseDrop, blastDir.y * blastHoriz);
               transformed.y = max(transformed.y, -0.25);

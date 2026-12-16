@@ -4,6 +4,7 @@
 // each of you sees the other's changes live. Finished, he waves whenever someone walks up.
 // ============================================================================
 import * as T from 'three';
+import { cataclysmUniforms } from '../art/materials.js';
 
 const TARGET_R = [0.62, 0.46, 0.32]; // base, body, head
 const HATS = ['None', 'Top hat', 'Gat', 'Beanie'];
@@ -42,23 +43,64 @@ export function createSnowman({ scene, fx, net, player, getPartner, getPartnerNa
 
   // drifts (where snowballs start) + building ring
   const moundGeo = new T.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2);
+  const driftMeshes = [];
   drifts.forEach((d, i) => {
     const y = getWalkable(d.x, d.z);
     for (let k = 0; k < 3; k++) {
       const m = new T.Mesh(moundGeo, snowMat);
       m.position.set(d.x + Math.cos(k * 2.1 + i) * 0.45, y, d.z + Math.sin(k * 2.1 + i) * 0.45);
-      m.scale.set(0.75 - k * 0.12, 0.32 - k * 0.05, 0.6 - k * 0.08);
+      const sx = 0.75 - k * 0.12;
+      const sy = 0.32 - k * 0.05;
+      const sz = 0.6 - k * 0.08;
+      m.scale.set(sx, sy, sz);
+      m.userData._origScale = [sx, sy, sz];
       m.rotation.y = k + i;
       m.receiveShadow = true;
       scene.add(m);
+      driftMeshes.push(m);
     }
   });
+  const snowOrigCol = new T.Color('#f3f7fb');
+  const snowCharCol = new T.Color('#181214');
+  const coalRedEmissive = new T.Color('#ff1006');
+  const coalZeroEmissive = new T.Color('#000000');
   const ringMarkMat = new T.MeshBasicMaterial({ color: '#cfe9ff', transparent: true, opacity: 0.5, depthWrite: false });
   const ringMark = new T.Mesh(new T.RingGeometry(0.78, 0.9, 32), ringMarkMat);
   ringMark.rotation.x = -Math.PI / 2;
   ringMark.position.set(site.x, siteY + 0.03, site.z);
   ringMark.layers.set(1);
   scene.add(ringMark);
+
+  // Creepy melted blackened snowman ash corpse with glowing blood-red coal eyes (only visible during Cataclysm!)
+  const ashCorpse = new T.Group();
+  ashCorpse.position.set(site.x, siteY, site.z);
+  ashCorpse.rotation.y = Math.atan2(-5.2 - site.x, 16.6 - site.z);
+  ashCorpse.visible = false;
+  const ashMat = new T.MeshStandardMaterial({ color: '#140f12', roughness: 0.96 });
+  const redCoalEyeMat = new T.MeshStandardMaterial({
+    color: '#1a0202',
+    emissive: new T.Color('#ff1408'),
+    emissiveIntensity: 3.4,
+    roughness: 0.4
+  });
+  const puddle = new T.Mesh(new T.CylinderGeometry(1.18, 1.35, 0.14, 14), ashMat);
+  puddle.position.y = 0.06;
+  ashCorpse.add(puddle);
+  const slumpedHead = new T.Mesh(ballGeo, ashMat);
+  slumpedHead.scale.set(0.46, 0.30, 0.44);
+  slumpedHead.position.set(0, 0.24, 0.08);
+  ashCorpse.add(slumpedHead);
+  for (const s of [-1, 1]) {
+    const cEye = new T.Mesh(new T.SphereGeometry(0.068, 8, 6), redCoalEyeMat);
+    cEye.position.set(s * 0.16, 0.34, 0.44);
+    ashCorpse.add(cEye);
+  }
+  const deadArm = new T.Mesh(new T.CylinderGeometry(0.025, 0.036, 0.95, 6), stickMat);
+  deadArm.position.set(0.55, 0.28, -0.05);
+  deadArm.rotation.z = -1.12;
+  deadArm.rotation.x = 0.25;
+  ashCorpse.add(deadArm);
+  scene.add(ashCorpse);
 
   // the snowman (all parts & accessories built once, toggled by state)
   const man = new T.Group();
@@ -279,6 +321,7 @@ export function createSnowman({ scene, fx, net, player, getPartner, getPartnerNa
 
   const dist = (x, z, o) => Math.hypot(x - o.x, z - o.z);
   function prompt(px, pz) {
+    if (cataclysmUniforms.uCataclysm.value > 0.2) return null;
     if (rolling) {
       const need = TARGET_R[Math.min(2, st.parts)];
       if (st.parts >= 3) return null;
@@ -290,6 +333,7 @@ export function createSnowman({ scene, fx, net, player, getPartner, getPartnerNa
     return null;
   }
   function interact(px, pz) {
+    if (cataclysmUniforms.uCataclysm.value > 0.2) return false;
     if (rolling) {
       if (dist(px, pz, site) >= 2.0) return false;
       const need = TARGET_R[Math.min(2, st.parts)];
@@ -344,6 +388,31 @@ export function createSnowman({ scene, fx, net, player, getPartner, getPartnerNa
   }
 
   function update(dt, t) {
+    const cat = cataclysmUniforms.uCataclysm.value;
+    // Melt & char the Snowman into a blackened ash slush puddle with glowing blood-red coal eyes during Cataclysm!
+    snowMat.color.copy(snowOrigCol).lerp(snowCharCol, cat * 0.94);
+    coalMat.emissive.copy(coalZeroEmissive).lerp(coalRedEmissive, cat);
+    coalMat.emissiveIntensity = cat * 2.4;
+    man.scale.set(1 + cat * 0.65, Math.max(0.14, 1 - cat * 0.86), 1 + cat * 0.65);
+    man.rotation.z = cat * 0.48;
+    for (let i = 0; i < driftMeshes.length; i++) {
+      const dm = driftMeshes[i];
+      const [sx, sy, sz] = dm.userData._origScale;
+      dm.scale.set(sx * (1 + cat * 0.25), Math.max(0.02, sy * (1 - cat * 0.92)), sz * (1 + cat * 0.25));
+    }
+    if (cat > 0.18) {
+      ringMark.visible = false;
+      ashCorpse.visible = true;
+      ashCorpse.scale.setScalar(Math.min(1, (cat - 0.18) / 0.35));
+      myBall.visible = false;
+      theirBall.visible = false;
+      rolling = false;
+      if (!panel.hidden) panel.hidden = true;
+      return;
+    }
+    ashCorpse.visible = false;
+    ringMark.visible = st.parts < 3;
+
     const px = player.position.x;
     const pz = player.position.z;
     if (rolling) {

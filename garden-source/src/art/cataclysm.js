@@ -158,8 +158,13 @@ export function createCataclysmSystem({ scene, getAudioCtx, isSoundEnabled, redu
     { x: 15.2, y: 0.6, z: -13.2, w: 4.6, h: 8.8, delay: 0.35 },
     { x: 0.0, y: 0.8, z: -21.8, w: 6.2, h: 11.6, delay: 0.32 },
     { x: SWAN_LAKE.pierX1, y: 0.5, z: SWAN_LAKE.pierZ, w: 4.2, h: 7.6, delay: 0.36 },
+    { x: SWAN_LAKE.pierX1 + 2.4, y: -0.1, z: SWAN_LAKE.pierZ, w: 4.4, h: 7.4, delay: 0.28 },
     { x: SWAN_LAKE.islandX, y: 0.8, z: SWAN_LAKE.islandZ, w: 5.2, h: 9.8, delay: 0.40 },
-    { x: HERO_SITES.balloonPad.x, y: 0.6, z: HERO_SITES.balloonPad.z, w: 5.0, h: 9.2, delay: 0.34 }
+    { x: HERO_SITES.balloonPad.x, y: 0.6, z: HERO_SITES.balloonPad.z, w: 5.2, h: 9.6, delay: 0.30 },
+    { x: HERO_SITES.balloonPad.x + 1.8, y: 0.4, z: HERO_SITES.balloonPad.z - 1.2, w: 4.0, h: 7.8, delay: 0.34 },
+    // Destroyed Christmas Tree & melted Snowman ash pits burning furiously!
+    { x: 19.9, y: 0.5, z: 8.9, w: 5.0, h: 9.8, delay: 0.22 },
+    { x: 23.4, y: 0.25, z: 4.6, w: 3.6, h: 6.2, delay: 0.26 }
   ];
 
   const plumeGeo = createCrossedPlumeGeometry();
@@ -611,6 +616,108 @@ export function createCataclysmSystem({ scene, getAudioCtx, isSoundEnabled, redu
   root.add(emberPoints);
 
   // ============================================================================
+  // 6B. 18 CREEPY DRIFTING SHADOW PHANTOM WRAITHS (Glowing Blood-Red Eyes in Ruins!)
+  // ============================================================================
+  const phantomSpecs = [
+    // Central Huwon Secret Garden & pond wraiths (prominent, unmistakable creepy silhouettes!)
+    { x: -4.2, z: 3.2, r: 2.8, spd: 0.24, ph: 0.2 },
+    { x: 3.6, z: -3.2, r: 3.0, spd: 0.22, ph: 1.5 },
+    { x: -8.5, z: 7.5, r: 3.2, spd: 0.26, ph: 2.9 },
+    { x: -10, z: 12, r: 4.5, spd: 0.28, ph: 0.4 },
+    { x: 12, z: 10, r: 5.0, spd: 0.24, ph: 1.8 },
+    { x: -16, z: -6, r: 5.5, spd: 0.22, ph: 3.1 },
+    { x: 14, z: -12, r: 4.8, spd: 0.26, ph: 4.2 },
+    { x: 0, z: -15, r: 6.0, spd: 0.20, ph: 5.5 },
+    { x: 21, z: 6, r: 3.5, spd: 0.30, ph: 2.3 },
+    { x: -19, z: 15, r: 4.2, spd: 0.25, ph: 0.9 },
+    { x: 25, z: -3, r: 4.0, spd: 0.24, ph: 3.9 },
+    { x: -12, z: 54, r: 6.0, spd: 0.22, ph: 1.2 },
+    { x: 12, z: 58, r: 6.0, spd: 0.24, ph: 2.7 },
+    { x: -16, z: 68, r: 5.0, spd: 0.26, ph: 4.8 },
+    { x: 16, z: 68, r: 5.0, spd: 0.23, ph: 5.9 },
+    { x: -8, z: 98, r: 5.5, spd: 0.25, ph: 0.6 },
+    { x: 10, z: 104, r: 5.5, spd: 0.22, ph: 3.4 },
+    { x: -34, z: 52, r: 4.5, spd: 0.24, ph: 2.1 },
+    { x: 42, z: 52, r: 4.5, spd: 0.26, ph: 4.5 },
+    { x: -4, z: 34, r: 5.0, spd: 0.28, ph: 1.6 },
+    { x: 5, z: 120, r: 6.0, spd: 0.21, ph: 5.2 }
+  ];
+  const phantomGeo = (() => {
+    // Tall gaunt tattered shroud + slumped hooded head + two piercing eye nodes
+    const body = new T.ConeGeometry(0.46, 2.35, 8, 5, true).toNonIndexed();
+    body.translate(0, 1.22, 0);
+    const head = new T.SphereGeometry(0.26, 8, 6).toNonIndexed();
+    head.scale(0.88, 1.18, 0.95);
+    head.translate(0, 2.48, 0.05);
+    const eyeL = new T.SphereGeometry(0.052, 6, 5).toNonIndexed();
+    eyeL.translate(-0.088, 2.50, 0.255);
+    const eyeR = new T.SphereGeometry(0.052, 6, 5).toNonIndexed();
+    eyeR.translate(0.088, 2.50, 0.255);
+    const parts = [body, head, eyeL, eyeR];
+    parts.forEach((g) => {
+      if (g.attributes.uv) g.deleteAttribute('uv');
+    });
+    const merged = mergeGeometries(parts, false);
+    const pos = merged.attributes.position;
+    const isEye = new Float32Array(pos.count);
+    const eyeStart = body.attributes.position.count + head.attributes.position.count;
+    for (let i = 0; i < pos.count; i++) {
+      isEye[i] = i >= eyeStart ? 1.0 : 0.0;
+    }
+    merged.setAttribute('aIsEye', new T.BufferAttribute(isEye, 1));
+    parts.forEach((g) => g.dispose());
+    return merged;
+  })();
+  const phantomMat = new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: T.DoubleSide,
+    uniforms: {
+      uTime: { value: 0 },
+      uIntensity: { value: 0 }
+    },
+    vertexShader: /* glsl */ `
+      attribute float aIsEye;
+      uniform float uTime;
+      varying float vIsEye;
+      varying float vY;
+      void main() {
+        vIsEye = aIsEye;
+        vY = position.y;
+        vec3 p = position;
+        if (aIsEye < 0.5) {
+          float sway = (1.0 - smoothstep(0.0, 2.2, p.y));
+          p.x += sin(uTime * 3.1 + p.y * 2.8) * 0.14 * sway;
+          p.z += cos(uTime * 2.6 + p.y * 2.4) * 0.12 * sway;
+        }
+        vec4 wp = modelMatrix * instanceMatrix * vec4(p, 1.0);
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uIntensity;
+      varying float vIsEye;
+      varying float vY;
+      void main() {
+        if (vIsEye > 0.5) {
+          float pulse = 0.78 + 0.22 * sin(uTime * 5.2);
+          gl_FragColor = vec4(vec3(2.8, 0.08, 0.04) * pulse, 0.96 * uIntensity);
+          return;
+        }
+        float bottomFade = smoothstep(0.04, 0.85, vY);
+        float wisp = 0.58 + 0.42 * sin(vY * 7.5 - uTime * 3.4);
+        vec3 col = mix(vec3(0.015, 0.008, 0.022), vec3(0.14, 0.02, 0.08), (1.0 - bottomFade) * 0.55);
+        gl_FragColor = vec4(col, bottomFade * wisp * 0.78 * uIntensity);
+      }
+    `
+  });
+  const phantomInst = new T.InstancedMesh(phantomGeo, phantomMat, phantomSpecs.length);
+  phantomInst.frustumCulled = false;
+  phantomInst.renderOrder = 3;
+  root.add(phantomInst);
+
+  // ============================================================================
   // 7. FLICKERING INFERNO POINT LIGHTS (Dynamically positioned near camera/player)
   // ============================================================================
   const fireLights = [0, 1, 2].map(() => {
@@ -627,6 +734,9 @@ export function createCataclysmSystem({ scene, getAudioCtx, isSoundEnabled, redu
   let fireGainNode = null;
   let rumbleOscNode = null;
   let rumbleGainNode = null;
+  let horrorDroneA = null;
+  let horrorDroneB = null;
+  let horrorDroneGain = null;
 
   function ensureInfernoAudio() {
     if (!isSoundEnabled?.()) return null;
@@ -666,6 +776,26 @@ export function createCataclysmSystem({ scene, getAudioCtx, isSoundEnabled, redu
       lp.connect(rumbleGainNode);
       rumbleGainNode.connect(ctx.destination);
       rumbleOscNode.start();
+
+      // Eerie dissonant horror tritone sub-drone (A1 55Hz + Eb2 77.78Hz beating ominously)
+      horrorDroneA = ctx.createOscillator();
+      horrorDroneB = ctx.createOscillator();
+      horrorDroneA.type = 'sawtooth';
+      horrorDroneB.type = 'triangle';
+      horrorDroneA.frequency.value = 55.0;
+      horrorDroneB.frequency.value = 77.78;
+      const hlp = ctx.createBiquadFilter();
+      hlp.type = 'lowpass';
+      hlp.frequency.value = 185;
+      hlp.Q.value = 3.2;
+      horrorDroneGain = ctx.createGain();
+      horrorDroneGain.gain.value = 0.0001;
+      horrorDroneA.connect(hlp);
+      horrorDroneB.connect(hlp);
+      hlp.connect(horrorDroneGain);
+      horrorDroneGain.connect(ctx.destination);
+      horrorDroneA.start();
+      horrorDroneB.start();
     }
     return ctx;
   }
@@ -804,6 +934,7 @@ export function createCataclysmSystem({ scene, getAudioCtx, isSoundEnabled, redu
         if (ctx) {
           fireGainNode.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.15);
           rumbleGainNode.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.15);
+          if (horrorDroneGain) horrorDroneGain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.15);
         }
       }
       return { intensity: 0, shakeOffset: quakeOffset, flash: 0 };
@@ -831,6 +962,31 @@ export function createCataclysmSystem({ scene, getAudioCtx, isSoundEnabled, redu
     debrisMat.uniforms.uIntensity.value = eased;
     emberMat.uniforms.uTime.value = t;
     emberMat.uniforms.uIntensity.value = T.MathUtils.smoothstep(progress, 0.04, 0.35);
+    phantomMat.uniforms.uTime.value = t;
+    phantomMat.uniforms.uIntensity.value = T.MathUtils.smoothstep(progress, 0.25, 0.78);
+
+    // Update 18 creeping shadow phantom wraiths turning eerily toward the player
+    const phFade = phantomMat.uniforms.uIntensity.value;
+    for (let i = 0; i < phantomSpecs.length; i++) {
+      const p = phantomSpecs[i];
+      if (phFade <= 0.02) {
+        dummy.scale.setScalar(0.0001);
+        dummy.position.set(p.x, -50, p.z);
+      } else {
+        const ang = t * p.spd + p.ph;
+        const px = p.x + Math.cos(ang) * p.r;
+        const pz = p.z + Math.sin(ang * 0.72) * p.r;
+        const py = getGroundHeight(px, pz) + 0.18 + Math.sin(t * 1.4 + p.ph) * 0.24;
+        dummy.position.set(px, py, pz);
+        const lookYaw = playerPos ? Math.atan2(playerPos.x - px, playerPos.z - pz) : ang;
+        dummy.rotation.set(0.06 * Math.sin(t * 1.1 + p.ph), lookYaw, 0.05 * Math.cos(t * 0.9 + p.ph));
+        const sc = (1.12 + (i % 3) * 0.16) * phFade;
+        dummy.scale.set(sc, sc * 1.12, sc);
+      }
+      dummy.updateMatrix();
+      phantomInst.setMatrixAt(i, dummy.matrix);
+    }
+    phantomInst.instanceMatrix.needsUpdate = true;
 
     // 1. Update Localized Crisp Fire Pillars & Towering Black Smoke Columns!
     const ep = cataclysmUniforms.uEpicenter.value;
@@ -1026,6 +1182,10 @@ export function createCataclysmSystem({ scene, getAudioCtx, isSoundEnabled, redu
         const rumbleVol = Math.max(0.0001, (activeQuake * 0.18 + eased * 0.045));
         fireGainNode.gain.setTargetAtTime(fireVol, ctx.currentTime, 0.25);
         rumbleGainNode.gain.setTargetAtTime(rumbleVol, ctx.currentTime, 0.2);
+        if (horrorDroneGain) {
+          const droneVol = Math.max(0.0001, eased * (0.048 + 0.014 * Math.sin(t * 0.65)));
+          horrorDroneGain.gain.setTargetAtTime(droneVol, ctx.currentTime, 0.3);
+        }
       }
     }
 

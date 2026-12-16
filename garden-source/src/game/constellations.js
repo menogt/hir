@@ -5,6 +5,7 @@
 // stays in the sky for both of you, visible from the garden whenever night falls.
 // ============================================================================
 import * as T from 'three';
+import { cataclysmUniforms } from '../art/materials.js';
 
 const KEY = 'hir_constellations_v1';
 const STAR_COUNT = 46;
@@ -404,6 +405,14 @@ export function createConstellations({ scene, camera, net, fx, player, lib, find
   const near = (px, pz) => Math.hypot(px - spot.x, pz - spot.z) < 2.3;
 
   function update(dt, t) {
+    if (cataclysmUniforms.uCataclysm.value > 0.15) {
+      if (active) leave();
+      prop.visible = false;
+      starPts.visible = false;
+      lines.visible = false;
+      return;
+    }
+    prop.visible = true;
     // the star field and saved constellations fade in with the night sky
     const target = active || getMoodKey?.() === 'twilight' ? 1 : 0;
     night += (target - night) * Math.min(1, dt * 1.6);
@@ -433,9 +442,9 @@ export function createConstellations({ scene, camera, net, fx, player, lib, find
   return {
     colliders,
     spot,
-    prompt: (px, pz) => (!active && near(px, pz) ? '✦ Lie back and draw constellations' : null),
+    prompt: (px, pz) => (cataclysmUniforms.uCataclysm.value <= 0.15 && !active && near(px, pz) ? '✦ Lie back and draw constellations' : null),
     interact(px, pz) {
-      if (active || !near(px, pz)) return false;
+      if (cataclysmUniforms.uCataclysm.value > 0.15 || active || !near(px, pz)) return false;
       enter();
       return true;
     },

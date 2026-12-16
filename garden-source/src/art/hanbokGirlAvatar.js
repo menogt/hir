@@ -2,6 +2,7 @@ import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { WARDROBE_OUTFITS, WARDROBE_HEADBANDS, loadSavedWardrobe } from './characterGirl.js';
+import { cataclysmUniforms } from './materials.js';
 
 const GIRL_MODEL_URL = './assets/models/hanbok_girl.glb';
 const PRINCE_MODEL_URL = './assets/models/korean_prince.glb';
@@ -43,7 +44,7 @@ function getContactShadowTexture() {
  * animated facial expressions (blinking, gentle eye glance, joyful curved ^ ^ eyes & cheek blush),
  * and optional blue-fabric-only hue recoloring for live Wardrobe switching.
  */
-function enhanceRiggedMaterial(origMat, cacheKey, faceSpec) {
+function enhanceRiggedMaterial(origMat, cacheKey, faceSpec, isPrince = false) {
   const mat = origMat.clone();
   if (mat.map) {
     mat.map.colorSpace = T.SRGBColorSpace;
@@ -67,10 +68,13 @@ function enhanceRiggedMaterial(origMat, cacheKey, faceSpec) {
     uBlink: { value: 0.0 },
     uHappy: { value: 0.0 },
     uRelax: { value: 0.0 },
-    uGlance: { value: new T.Vector2(0, 0) }
+    uGlance: { value: new T.Vector2(0, 0) },
+    uCataclysm: cataclysmUniforms.uCataclysm,
+    uCataclysmTime: cataclysmUniforms.uCataclysmTime,
+    uIsPrince: { value: isPrince ? 1.0 : 0.0 }
   };
 
-  mat.customProgramCacheKey = () => `${cacheKey}-v6`;
+  mat.customProgramCacheKey = () => `${cacheKey}-v7-${isPrince ? 'p' : 'g'}`;
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
 
@@ -102,7 +106,12 @@ function enhanceRiggedMaterial(origMat, cacheKey, faceSpec) {
         uniform float uHappy;
         uniform float uRelax;
         uniform vec2 uGlance;
-        float _eyeCoverFactor = 0.0;`
+        uniform float uCataclysm;
+        uniform float uCataclysmTime;
+        uniform float uIsPrince;
+        float _eyeCoverFactor = 0.0;
+        float _zombieEyeGlow = 0.0;
+        float _corruptVeinGlow = 0.0;`
       )
       .replace(
         '#include <map_fragment>',
@@ -114,18 +123,19 @@ function enhanceRiggedMaterial(origMat, cacheKey, faceSpec) {
           vec3 recolored = uFabricTint * clamp(luma * 1.52, 0.20, 1.18);
           diffuseColor.rgb = mix(diffuseColor.rgb, recolored, fabricMask * uFabricMix);
         }
+        float zAmt = uIsPrince * uCataclysm;
         if (vBindPos.z > uEyeMinZ) {
           vec2 eyeLocal = vec2((abs(vBindPos.x) - uEyeParams.x) / uEyeParams.z, (vBindPos.y - uEyeParams.y) / uEyeParams.w);
           float eyeDist = length(eyeLocal);
 
-          // Soft warm cheek blush below outer eyes during happy expressions
-          if (uHappy > 0.01) {
+          // Soft warm cheek blush below outer eyes during happy expressions (disabled when undead!)
+          if (uHappy > 0.01 && zAmt < 0.25) {
             vec2 blushD = vec2((abs(vBindPos.x) - (uEyeParams.x + 0.014)) / 0.036, (vBindPos.y - (uEyeParams.y - 0.044)) / 0.022);
-            float blush = exp(-dot(blushD, blushD) * 1.65) * 0.30 * uHappy;
+            float blush = exp(-dot(blushD, blushD) * 1.65) * 0.30 * uHappy * (1.0 - zAmt * 4.0);
             diffuseColor.rgb = mix(diffuseColor.rgb, uBlushCol, blush);
           }
 
-          if (eyeDist < 1.30) {
+          if (eyeDist < 1.30 && zAmt < 0.5) {
             float eyeMask = 1.0 - smoothstep(0.96, 1.24, eyeDist);
 
             // Subtle alive eye catchlight sparkle when awake
@@ -158,19 +168,71 @@ function enhanceRiggedMaterial(origMat, cacheKey, faceSpec) {
               _eyeCoverFactor = max(_eyeCoverFactor, happyAlpha * (1.0 - arcLine * 0.9));
             }
           }
+
+          // CORRUPTED UNDEAD PRINCE: Hollow pitch-black sockets, bruised dark tear streaks & piercing glowing red zombie pupils!
+          if (zAmt > 0.01) {
+            float socketBruise = (1.0 - smoothstep(0.92, 1.78, eyeDist)) * zAmt;
+            float tearStreak = smoothstep(0.42, 0.0, abs(eyeLocal.x)) * smoothstep(0.0, -0.5, eyeLocal.y) * smoothstep(-3.4, -0.8, eyeLocal.y) * zAmt;
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.04, 0.02, 0.04), clamp(socketBruise * 0.82 + tearStreak * 0.65, 0.0, 0.92));
+
+            float hollowMask = (1.0 - smoothstep(0.82, 1.16, eyeDist)) * zAmt;
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.015, 0.008, 0.015), hollowMask);
+            float pupil = (1.0 - smoothstep(0.14, 0.42, eyeDist)) * zAmt;
+            _zombieEyeGlow = max(_zombieEyeGlow, pupil);
+            _eyeCoverFactor = max(_eyeCoverFactor, hollowMask);
+          }
+        }
+
+        // CORRUPTED UNDEAD PRINCE BODY: Pale necrotic green-grey zombie flesh, sharp dark rotting veins, blackened funeral robes & flowing cursed dark aura!
+        float _isZombieSkin = 0.0;
+        if (zAmt > 0.01) {
+          float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+          // Detect skin regions (face & hands) vs dark royal robes
+          float isSkin = smoothstep(0.42, 0.68, lum) * smoothstep(0.02, 0.12, diffuseColor.r - diffuseColor.b);
+          _isZombieSkin = isSkin * zAmt;
+          float rotNoise = 0.5 + 0.5 * sin(vBindPos.x * 38.0 + cos(vBindPos.y * 30.0 + vBindPos.z * 34.0));
+          float veinLine = 1.0 - smoothstep(0.0, 0.16, abs(sin(vBindPos.x * 32.0 + vBindPos.y * 23.0 + sin(vBindPos.z * 26.0) * 1.6)));
+          float fineVein = 1.0 - smoothstep(0.0, 0.12, abs(cos(vBindPos.x * 48.0 - vBindPos.y * 34.0 + vBindPos.z * 28.0)));
+          float veins = clamp(veinLine * 0.85 + fineVein * 0.45, 0.0, 1.0);
+          // Pale sickly necrotic cadaver green-grey flesh with crisp dark rotting veins
+          vec3 corpseSkin = mix(vec3(0.28, 0.35, 0.24), vec3(0.54, 0.62, 0.46), clamp(lum * 1.15 - rotNoise * 0.22, 0.0, 1.0));
+          corpseSkin = mix(corpseSkin, vec3(0.05, 0.03, 0.06), veins * 0.82);
+          // Charred funeral-black tattered robes stained with dark crimson
+          vec3 darkRobe = mix(vec3(0.025, 0.018, 0.038), vec3(0.14, 0.04, 0.06), clamp(lum * 0.90 + rotNoise * 0.18, 0.0, 1.0));
+          vec3 undeadCol = mix(darkRobe, corpseSkin, isSkin);
+          // Flowing dark cursed aura energy coursing upward across his tattered robes (kept off face so veins stay razor-sharp!)
+          float flow = sin(vBindPos.y * 15.0 - uCataclysmTime * 6.2 + vBindPos.x * 11.0 + cos(vBindPos.z * 13.0));
+          float auraStreak = (1.0 - smoothstep(0.0, 0.16, abs(flow))) * smoothstep(0.22, 0.92, rotNoise);
+          _corruptVeinGlow = auraStreak * zAmt * (1.0 - isSkin * 0.78);
+          diffuseColor.rgb = mix(diffuseColor.rgb, undeadCol, zAmt * 0.95);
         }`
       )
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
         if (_eyeCoverFactor > 0.01) {
-          totalEmissiveRadiance = mix(totalEmissiveRadiance, uSkinCol * 0.15, _eyeCoverFactor);
+          totalEmissiveRadiance = mix(totalEmissiveRadiance, uSkinCol * 0.15 * (1.0 - uIsPrince * uCataclysm), _eyeCoverFactor);
+        }
+        if (_zombieEyeGlow > 0.01) {
+          // Piercing glowing blood-red zombie pupils!
+          totalEmissiveRadiance += vec3(3.4, 0.05, 0.025) * _zombieEyeGlow;
+        }
+        if (_corruptVeinGlow > 0.01) {
+          // Pulsing dark-violet & blood-crimson cursed energy flowing through his body!
+          float pulse = 0.72 + 0.28 * sin(uCataclysmTime * 5.4 + vBindPos.y * 8.0);
+          totalEmissiveRadiance += mix(vec3(0.55, 0.04, 0.78), vec3(1.18, 0.08, 0.05), pulse) * _corruptVeinGlow * 0.88;
         }
         {
           vec3 vd = normalize(vViewPosition);
           float facing = clamp(dot(normal, vd), 0.0, 1.0);
           float fres = pow(1.0 - facing, 2.8);
-          totalEmissiveRadiance += vec3(1.0, 0.90, 0.84) * fres * 0.15 * (0.45 + 0.55 * diffuseColor.rgb);
+          float zAmt = uIsPrince * uCataclysm;
+          vec3 normalRim = vec3(1.0, 0.90, 0.84) * fres * 0.15 * (0.45 + 0.55 * diffuseColor.rgb);
+          // Keep purple/crimson dark aura rim intense on robes, subtle ghostly green-ash on face so necrotic skin & veins read crisply!
+          vec3 robeRim = mix(vec3(0.45, 0.04, 0.68), vec3(1.15, 0.08, 0.05), 0.5 + 0.5 * sin(uCataclysmTime * 4.2 + vBindPos.y * 6.0)) * fres * 0.92;
+          vec3 skinRim = vec3(0.28, 0.36, 0.24) * fres * 0.38;
+          vec3 darkRim = mix(robeRim, skinRim, _isZombieSkin);
+          totalEmissiveRadiance = mix(totalEmissiveRadiance + normalRim, totalEmissiveRadiance * 0.28 + darkRim, zAmt);
         }`
       );
   };
@@ -201,6 +263,7 @@ export function createRiggedCharacterAvatar(scene, {
   modelUrl,
   shaderKey,
   faceSpec,
+  isPrince = false,
   armRelaxZ = 0.44,
   sitDropY = 0.34,
   outfits,
@@ -229,6 +292,137 @@ export function createRiggedCharacterAvatar(scene, {
   contactShadow.position.y = 0.055;
   contactShadow.renderOrder = 1;
   player.add(contactShadow);
+
+  // Flowing Dark Abyssal Aura VFX around the Corrupted Undead Prince (0 draw calls when chill!)
+  let darkAuraGroup = null;
+  let darkAuraMat = null;
+  let darkAuraPtsMat = null;
+  let darkVoidRing = null;
+  if (isPrince) {
+    darkAuraGroup = new T.Group();
+    darkAuraGroup.visible = false;
+    avatarHolder.add(darkAuraGroup);
+
+    // 1. Swirling Pitch-Black & Blood-Violet Shadow-Flame Tendril Shroud enveloping his body
+    darkAuraMat = new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: T.DoubleSide,
+      uniforms: {
+        uTime: cataclysmUniforms.uCataclysmTime,
+        uIntensity: cataclysmUniforms.uCataclysm
+      },
+      vertexShader: /* glsl */ `
+        uniform float uTime;
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          vec3 p = position;
+          float flare = 1.0 + sin(uTime * 4.5 + uv.y * 8.0 + atan(p.z, p.x) * 3.0) * 0.16 * uv.y;
+          p.x *= flare;
+          p.z *= flare;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uTime;
+        uniform float uIntensity;
+        varying vec2 vUv;
+        void main() {
+          float ang = vUv.x * 6.28318;
+          float n1 = sin(ang * 4.0 + vUv.y * 9.0 - uTime * 5.2) * 0.5 + 0.5;
+          float n2 = cos(ang * 7.0 - vUv.y * 13.0 - uTime * 6.8) * 0.5 + 0.5;
+          float tendrils = smoothstep(0.32, 0.88, n1 * 0.6 + n2 * 0.4);
+          float vFade = smoothstep(0.0, 0.18, vUv.y) * smoothstep(1.0, 0.22, vUv.y);
+          float alpha = tendrils * vFade * 0.72 * uIntensity;
+          if (alpha < 0.02) discard;
+          vec3 pitchBlack = vec3(0.02, 0.008, 0.03);
+          vec3 cursedViolet = vec3(0.42, 0.04, 0.58);
+          vec3 bloodRed = vec3(0.95, 0.06, 0.05);
+          vec3 col = mix(pitchBlack, mix(cursedViolet, bloodRed, n2), smoothstep(0.55, 0.95, tendrils));
+          gl_FragColor = vec4(col, alpha);
+        }
+      `
+    });
+    const shroudOuter = new T.Mesh(new T.CylinderGeometry(0.50, 0.30, 1.62, 18, 8, true), darkAuraMat);
+    shroudOuter.position.y = 0.82;
+    shroudOuter.renderOrder = 4;
+    darkAuraGroup.add(shroudOuter);
+
+    // 2. 140-Particle Spiraling Black Shadow Wisps + Glowing Blood-Red & Abyssal-Violet Cursed Sparks!
+    const pCount = 140;
+    const pPos = new Float32Array(pCount * 3);
+    const pSeed = new Float32Array(pCount * 3);
+    for (let i = 0; i < pCount; i++) {
+      const a = (i / pCount) * Math.PI * 2 + (i % 7) * 0.4;
+      const rad = 0.22 + (i % 11) * 0.036;
+      pPos[i * 3] = Math.cos(a) * rad;
+      pPos[i * 3 + 1] = (i / pCount) * 1.65;
+      pPos[i * 3 + 2] = Math.sin(a) * rad;
+      pSeed[i * 3] = a;
+      pSeed[i * 3 + 1] = (i * 0.37) % 1.0;
+      pSeed[i * 3 + 2] = i % 3 === 0 ? 1.0 : 0.0; // 1 = glowing crimson/violet spark, 0 = pitch-black smoke wisp
+    }
+    const pGeo = new T.BufferGeometry();
+    pGeo.setAttribute('position', new T.BufferAttribute(pPos, 3));
+    pGeo.setAttribute('aSeed', new T.BufferAttribute(pSeed, 3));
+    darkAuraPtsMat = new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: {
+        uTime: cataclysmUniforms.uCataclysmTime,
+        uIntensity: cataclysmUniforms.uCataclysm
+      },
+      vertexShader: /* glsl */ `
+        attribute vec3 aSeed;
+        uniform float uTime;
+        varying float vSpark;
+        varying float vLife;
+        void main() {
+          vSpark = aSeed.z;
+          float life = fract(aSeed.y + uTime * (0.45 + aSeed.z * 0.35));
+          vLife = life;
+          float ang = aSeed.x + uTime * (2.2 + aSeed.z * 1.4) + life * 3.5;
+          float rad = (0.24 + life * 0.34) * (1.0 - life * 0.25);
+          vec3 p = vec3(cos(ang) * rad, life * 1.85, sin(ang) * rad);
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          gl_Position = projectionMatrix * mv;
+          float sz = vSpark > 0.5 ? 20.0 : 34.0;
+          gl_PointSize = clamp(sz / max(0.8, -mv.z), 3.0, 26.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uIntensity;
+        varying float vSpark;
+        varying float vLife;
+        void main() {
+          float d = length(gl_PointCoord - vec2(0.5));
+          if (d > 0.5) discard;
+          float soft = smoothstep(0.5, 0.08, d);
+          float fade = smoothstep(0.0, 0.18, vLife) * smoothstep(1.0, 0.25, vLife);
+          if (vSpark > 0.5) {
+            vec3 c = mix(vec3(0.75, 0.06, 0.95), vec3(1.8, 0.08, 0.06), smoothstep(0.25, 0.85, soft));
+            gl_FragColor = vec4(c, soft * fade * uIntensity * 0.95);
+          } else {
+            gl_FragColor = vec4(vec3(0.025, 0.01, 0.035), soft * fade * uIntensity * 0.82);
+          }
+        }
+      `
+    });
+    const auraPts = new T.Points(pGeo, darkAuraPtsMat);
+    auraPts.frustumCulled = false;
+    auraPts.renderOrder = 5;
+    darkAuraGroup.add(auraPts);
+
+    // 3. Dark pulsing cursed void pool beneath his feet
+    darkVoidRing = new T.Mesh(
+      new T.RingGeometry(0.32, 0.72, 24),
+      new T.MeshBasicMaterial({ color: '#2a0414', transparent: true, opacity: 0.72, depthWrite: false, side: T.DoubleSide })
+    );
+    darkVoidRing.rotation.x = -Math.PI / 2;
+    darkVoidRing.position.y = 0.07;
+    darkAuraGroup.add(darkVoidRing);
+  }
 
   let currentWardrobe = loadWardrobeFn();
   let riggedRoot = null;
@@ -277,7 +471,7 @@ export function createRiggedCharacterAvatar(scene, {
           obj.receiveShadow = true;
           obj.frustumCulled = false;
           if (obj.material) {
-            charMat = enhanceRiggedMaterial(obj.material, shaderKey, faceSpec);
+            charMat = enhanceRiggedMaterial(obj.material, shaderKey, faceSpec, isPrince);
             obj.material = charMat;
           }
         }
@@ -779,6 +973,51 @@ export function createRiggedCharacterAvatar(scene, {
 
     // hand in hand: the arm itself is posed by solveHandHold() once both characters are placed
     handHoldBlend += ((handHoldSide ? 1 : 0) - handHoldBlend) * Math.min(1, dt * 6);
+
+    // CORRUPTED UNDEAD PRINCE: Zombie hunch, outstretched crooked arms, dragging limp, spasmodic head twitches & dark aura!
+    if (isPrince) {
+      const zAmt = cataclysmUniforms.uCataclysm.value;
+      if (darkAuraGroup) {
+        darkAuraGroup.visible = zAmt > 0.05;
+        if (darkVoidRing) {
+          const pulse = 1.0 + Math.sin(time * 4.5) * 0.14;
+          darkVoidRing.scale.set(pulse * zAmt, pulse * zAmt, 1);
+        }
+      }
+      if (zAmt > 0.05) {
+        // Sudden horror-movie head twitch + crooked undead neck tilt
+        const twitch = Math.pow(Math.max(0, Math.sin(time * 2.6 + Math.sin(time * 1.1))), 14.0) * 0.42;
+        if (Spine) {
+          Spine.rotation.x += 0.34 * zAmt;
+          Spine.rotation.z += (0.14 + Math.sin(walkPhase) * 0.09 * smoothSpeed) * zAmt;
+        }
+        if (Head) {
+          Head.rotation.z += (0.26 + twitch) * zAmt;
+          Head.rotation.x += (0.12 - twitch * 0.4) * zAmt;
+          Head.rotation.y += Math.sin(time * 9.0) * twitch * 0.45 * zAmt;
+        }
+        // Crooked zombie outstretched & drooping arms (override cute idle arms!)
+        if (LeftUpperArm) {
+          LeftUpperArm.rotation.x = T.MathUtils.lerp(LeftUpperArm.rotation.x, -0.92 + Math.sin(time * 2.1) * 0.08, zAmt);
+          LeftUpperArm.rotation.z = T.MathUtils.lerp(LeftUpperArm.rotation.z, -0.16, zAmt);
+        }
+        if (RightUpperArm) {
+          RightUpperArm.rotation.x = T.MathUtils.lerp(RightUpperArm.rotation.x, -0.78 + Math.cos(time * 1.9) * 0.10, zAmt);
+          RightUpperArm.rotation.z = T.MathUtils.lerp(RightUpperArm.rotation.z, 0.22, zAmt);
+        }
+        if (LeftForearm) LeftForearm.rotation.x = T.MathUtils.lerp(LeftForearm.rotation.x, -0.45, zAmt);
+        if (RightForearm) RightForearm.rotation.x = T.MathUtils.lerp(RightForearm.rotation.x, -0.62, zAmt);
+        if (LeftHand) LeftHand.rotation.x = T.MathUtils.lerp(LeftHand.rotation.x, 0.55, zAmt);
+        if (RightHand) RightHand.rotation.x = T.MathUtils.lerp(RightHand.rotation.x, 0.65, zAmt);
+        // Dragging uneven zombie limp on right leg
+        if (RightThigh && smoothSpeed > 0.05) {
+          RightThigh.rotation.x *= 1.0 - 0.55 * zAmt;
+        }
+        if (Pelvis) {
+          Pelvis.rotation.z += 0.10 * zAmt;
+        }
+      }
+    }
   }
 
   function applyWardrobe(outfitId = currentWardrobe.outfitId, headbandId = currentWardrobe.headbandId, persist = true) {
@@ -855,6 +1094,7 @@ export function buildKoreanPrinceAvatar(scene, boyOutfits, loadBoyWardrobeFn) {
   return createRiggedCharacterAvatar(scene, {
     modelUrl: PRINCE_MODEL_URL,
     shaderKey: 'korean-prince-pbr',
+    isPrince: true,
     faceSpec: {
       eyeX: 0.072,
       eyeY: 1.225,

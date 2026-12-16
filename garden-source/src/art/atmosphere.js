@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { createRng } from './materials.js';
+import { createRng, cataclysmUniforms } from './materials.js';
 import { HERO_SITES, SWAN_LAKE, getGroundHeight, buildingLocalToWorld } from '../../layout.js';
 
 function makeRadialGlowTexture(innerRgba, midRgba, outerRgba) {
@@ -183,6 +183,13 @@ export function buildGardenAtmosphere(scene) {
       motePoints.visible = show;
     },
     update(t, moodKey, lightScale = 1.0) {
+      const cat = cataclysmUniforms.uCataclysm.value;
+      const showAtmo = qualityMode !== 'low' && cat <= 0.15;
+      sunbeamGroup.visible = showAtmo;
+      motePoints.visible = showAtmo;
+      teaSpillMesh.visible = cat <= 0.15;
+      if (!showAtmo) return;
+
       beamMat.uniforms.uTime.value = t;
       moteMat.uniforms.uTime.value = t;
 

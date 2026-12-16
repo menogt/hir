@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { HERO_SITES, getGroundHeight, getWalkableHeight } from '../../layout.js';
+import { cataclysmUniforms } from '../art/materials.js';
 
 const BALLOON_SCALE = 1.35;
 const MAX_ALTITUDE = 26.0;
@@ -113,6 +114,19 @@ export function createHotBalloon({ scene, net, toast, chime }) {
   burnerLight.position.set(0, 2.55, 0);
   balloonRoot.add(burnerLight);
 
+  const balloonMats = [];
+  const registerBalloonMat = (m) => {
+    if (!m || !m.color) return;
+    balloonMats.push({
+      mat: m,
+      origColor: m.color.clone(),
+      origEmissive: m.emissive ? m.emissive.clone() : null,
+      origEmissiveIntensity: m.emissiveIntensity || 0
+    });
+  };
+  registerBalloonMat(pBasket.material);
+  registerBalloonMat(pEnv.material);
+
   const loader = new GLTFLoader();
   loader.load(
     './assets/models/hotballoon.glb',
@@ -126,6 +140,18 @@ export function createHotBalloon({ scene, net, toast, chime }) {
         if (child.isMesh) {
           child.castShadow = true;
           child.receiveShadow = true;
+          if (child.material) {
+            if (Array.isArray(child.material)) {
+              child.material = child.material.map((m) => {
+                const c = m.clone();
+                registerBalloonMat(c);
+                return c;
+              });
+            } else {
+              child.material = child.material.clone();
+              registerBalloonMat(child.material);
+            }
+          }
         }
       });
       model.updateMatrixWorld(true);
@@ -193,6 +219,7 @@ export function createHotBalloon({ scene, net, toast, chime }) {
   }
 
   function canLocalBoard(px, pz) {
+    if (cataclysmUniforms.uCataclysm.value > 0.2) return false;
     if (state.localSeat !== -1) return false;
     return altitude() < 1.6 && Math.hypot(px - state.x, pz - state.z) <= 3.85;
   }
@@ -446,19 +473,56 @@ export function createHotBalloon({ scene, net, toast, chime }) {
       state.burner += (0.18 - state.burner) * Math.min(1, dt * 4.0);
     }
 
+    const cat = cataclysmUniforms.uCataclysm.value;
     const airRatio = T.MathUtils.clamp(altitude() / 2.0, 0, 1);
     const bob = airRatio * Math.sin(t * 1.15) * 0.09;
     const swayX = airRatio * Math.sin(t * 0.72) * 0.032 - state.vz * 0.008;
     const swayZ = airRatio * Math.cos(t * 0.65) * 0.032 + state.vx * 0.008;
 
-    balloonRoot.position.set(state.x, state.y + bob, state.z);
-    balloonRoot.rotation.set(swayX, state.yaw, swayZ);
-
-    // Burner flame & light glow
-    const fScale = 0.62 + state.burner * 1.15 + Math.sin(t * 24) * 0.08;
-    flameMesh.scale.set(0.85 + state.burner * 0.45, fScale, 0.85 + state.burner * 0.45);
-    flameMat.opacity = 0.35 + state.burner * 0.62;
-    burnerLight.intensity = 1.0 + state.burner * 2.6 + Math.sin(t * 18) * 0.25;
+    if (cat > 0.005) {
+      // Deflated, charred, toppled sideways onto the burnt launch pad
+      const k = Math.min(1, cat * 1.25);
+      balloonRoot.position.set(
+        T.MathUtils.lerp(state.x, bp.x, k),
+        T.MathUtils.lerp(state.y + bob, padY - 0.14, k),
+        T.MathUtils.lerp(state.z, bp.z, k)
+      );
+      balloonRoot.rotation.set(
+        T.MathUtils.lerp(swayX, 1.18, k),
+        state.yaw + k * 0.42,
+        T.MathUtils.lerp(swayZ, 0.56, k)
+      );
+      balloonRoot.scale.set(1 + k * 0.16, 1 - k * 0.52, 1 + k * 0.12);
+      flameMesh.visible = k < 0.25;
+      burnerLight.intensity = (1.0 + state.burner * 2.6) * Math.max(0, 1 - k * 2.2);
+      for (let i = 0; i < balloonMats.length; i++) {
+        const bm = balloonMats[i];
+        bm.mat.color.copy(bm.origColor).lerp(new T.Color('#190d0c'), k * 0.92);
+        if (bm.mat.emissive && bm.origEmissive) {
+          bm.mat.emissive.copy(bm.origEmissive).lerp(new T.Color('#4a1006'), k * 0.55);
+          bm.mat.emissiveIntensity = T.MathUtils.lerp(bm.origEmissiveIntensity, 0.42, k);
+        }
+      }
+      ctrlBar.hidden = true;
+    } else {
+      balloonRoot.position.set(state.x, state.y + bob, state.z);
+      balloonRoot.rotation.set(swayX, state.yaw, swayZ);
+      balloonRoot.scale.set(1, 1, 1);
+      flameMesh.visible = true;
+      for (let i = 0; i < balloonMats.length; i++) {
+        const bm = balloonMats[i];
+        bm.mat.color.copy(bm.origColor);
+        if (bm.mat.emissive && bm.origEmissive) {
+          bm.mat.emissive.copy(bm.origEmissive);
+          bm.mat.emissiveIntensity = bm.origEmissiveIntensity;
+        }
+      }
+      // Burner flame & light glow
+      const fScale = 0.62 + state.burner * 1.15 + Math.sin(t * 24) * 0.08;
+      flameMesh.scale.set(0.85 + state.burner * 0.45, fScale, 0.85 + state.burner * 0.45);
+      flameMat.opacity = 0.35 + state.burner * 0.62;
+      burnerLight.intensity = 1.0 + state.burner * 2.6 + Math.sin(t * 18) * 0.25;
+    }
 
     // step out automatically once the balloon has parked
     if (state.exitOnLand && state.localSeat !== -1 && !(state.auto && isAuthority()) && !awayFromPad() && altitude() < 0.2) {
@@ -472,6 +536,7 @@ export function createHotBalloon({ scene, net, toast, chime }) {
   }
 
   function getPrompt(px, pz) {
+    if (cataclysmUniforms.uCataclysm.value > 0.2) return '';
     if (state.localSeat !== -1) {
       if (state.exitOnLand && awayFromPad()) return 'Returning to the launch pad… · [F] keep flying';
       return altitude() < 1.8

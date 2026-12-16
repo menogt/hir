@@ -7,6 +7,7 @@
 // and sends damage requests.
 // ============================================================================
 import * as T from 'three';
+import { cataclysmUniforms } from '../art/materials.js';
 
 export const KITS = {
   girl: {
@@ -541,6 +542,15 @@ export function createCombat(ctx) {
       return d;
     },
     update(dt, t) {
+      if (cataclysmUniforms.uCataclysm.value > 0.15) {
+        meshes.bodies.visible = false;
+        meshes.faces.visible = false;
+        meshes.knots.visible = false;
+        return;
+      }
+      meshes.bodies.visible = true;
+      meshes.faces.visible = true;
+      meshes.knots.visible = true;
       for (const k of Object.keys(cds)) cds[k] = Math.max(0, cds[k] - dt);
       if (!ctx.net.isGuest()) {
         simulate(dt, t);

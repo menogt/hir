@@ -9,7 +9,7 @@
 // ============================================================================
 import * as T from 'three';
 import { XMAS_TREE, getWalkableHeight } from '../../layout.js';
-import { batchStaticGroup } from '../art/materials.js';
+import { batchStaticGroup, cataclysmUniforms } from '../art/materials.js';
 
 const ORNAMENT_COUNT = 12;
 const GARLAND_BULBS = 96;
@@ -145,6 +145,7 @@ export function createChristmas({ scene, camera, lib, fx, net, player, getPartne
     parent.add(r2);
     return box;
   }
+  const decorGifts = new T.Group();
   [
     [-0.4, 2.05, 0.42, 0.34, 0.42, 'red', 0.3],
     [0.35, 2.15, 0.34, 0.28, 0.34, 'gold', -0.4],
@@ -155,10 +156,20 @@ export function createChristmas({ scene, camera, lib, fx, net, player, getPartne
     g.position.set(tx + ox, ty + 0.02, tz + oz);
     g.rotation.y = rot;
     buildPresent(g, w, h, d, wrap);
-    stat.add(g);
+    decorGifts.add(g);
   });
+  batchStaticGroup(decorGifts);
+  scene.add(decorGifts);
   batchStaticGroup(stat);
-  scene.add(stat);
+  const treePivot = new T.Group();
+  treePivot.position.set(tx, ty, tz);
+  stat.position.set(-tx, -ty, -tz);
+  treePivot.add(stat);
+  scene.add(treePivot);
+  const xmasCharNeedle = new T.Color('#1a1414');
+  const xmasOrigNeedle = new T.Color('#ffffff');
+  const xmasCharSnow = new T.Color('#181313');
+  const xmasOrigSnow = new T.Color('#eef3f8');
 
   // ---------------------------------------------------------------- dynamic decorations
   const envelope = (y) => {
@@ -504,6 +515,7 @@ export function createChristmas({ scene, camera, lib, fx, net, player, getPartne
     return g && Math.hypot(x - g.position.x, z - g.position.z) < 1.35;
   }
   function prompt(px, pz) {
+    if (cataclysmUniforms.uCataclysm.value > 0.2) return null;
     if (distTree(px, pz) > 3.9) return null;
     if (nearGift('theirs', px, pz)) return `🎁 Unwrap the gift from ${unopened()?.from || getPartnerName()}`;
     if (myPicks.size) return `🎄 Hang ${myPicks.size} ornament${myPicks.size > 1 ? 's' : ''} on the tree`;
@@ -513,6 +525,7 @@ export function createChristmas({ scene, camera, lib, fx, net, player, getPartne
     return st.star ? '🎄 Merry Christmas! (gift waiting under the tree)' : `🎄 ${st.hung.length}/${ORNAMENT_COUNT} ornaments — find the rest in the garden`;
   }
   function interact(px, pz) {
+    if (cataclysmUniforms.uCataclysm.value > 0.2) return false;
     if (distTree(px, pz) > 3.9) return false;
     if (nearGift('theirs', px, pz)) return openGift();
     if (hangCarried()) return true;
@@ -570,6 +583,27 @@ export function createChristmas({ scene, camera, lib, fx, net, player, getPartne
   const bulbC = new T.Color();
   let bulbTimer = 0;
   function update(dt, t) {
+    const cat = cataclysmUniforms.uCataclysm.value;
+    // Destroy, topple & char the Christmas Tree and extinguish/hide all festive ornaments & lights during Cataclysm!
+    treePivot.rotation.set(cat * 0.18, 0, cat * 1.12);
+    treePivot.position.set(tx, ty - cat * 0.38, tz);
+    needleMat.color.copy(xmasOrigNeedle).lerp(xmasCharNeedle, cat * 0.94);
+    snowMat.color.copy(xmasOrigSnow).lerp(xmasCharSnow, cat * 0.94);
+    const hideFestive = cat > 0.18;
+    decorGifts.visible = !hideFestive;
+    bulbs.visible = !hideFestive;
+    hungMesh.visible = !hideFestive;
+    star.visible = !hideFestive;
+    starHalo.visible = !hideFestive;
+    fieldGroup.visible = !hideFestive;
+    for (const k of ['mine', 'theirs']) {
+      if (giftObjs[k]) giftObjs[k].visible = !hideFestive;
+    }
+    if (hideFestive) {
+      light.intensity = 0;
+      return;
+    }
+
     const px = player.position.x;
     const py = player.position.y;
     const pz = player.position.z;

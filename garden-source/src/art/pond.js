@@ -592,6 +592,8 @@ export function buildReflectivePond(scene, lib) {
       else if (!padInst.visible && !hidePondLife && fallbackMat.uniforms.uMode.value > 0.5) padInst.visible = true;
       if (koiInst.visible && hidePondLife) koiInst.visible = false;
       else if (!koiInst.visible && !hidePondLife && fallbackMat.uniforms.uMode.value > 0.5) koiInst.visible = true;
+      if (rippleInst.visible && hidePondLife) rippleInst.visible = false;
+      else if (!rippleInst.visible && !hidePondLife && fallbackMat.uniforms.uMode.value > 0.5) rippleInst.visible = true;
       rippleOverlayMat.uniforms.uTime.value = t;
       fallbackMat.uniforms.uTime.value = t;
       if (feedTimer > 0) feedTimer = Math.max(0, feedTimer - dt);

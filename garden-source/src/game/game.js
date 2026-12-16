@@ -3,6 +3,7 @@
 // hangout RPG activities, progression, HUD and two-player Firebase networking.
 // ============================================================================
 import * as T from 'three';
+import { cataclysmUniforms } from '../art/materials.js';
 import { createNet, makeRoomCode, normalizeRoomCode, onlineAvailable, watchGlobalWorldState, setGlobalWorldState } from './net.js';
 import { createAbilities, UMBRELLA_COLORS, STAMINA_MAX } from './abilities.js';
 import { createCombat } from './combat.js';
@@ -994,6 +995,7 @@ export function createGame(ctx) {
     progress,
     hud,
     net,
+    setRole,
     refreshHud,
     isInSwanBoat: () => swanBoat.isLocalAboard(),
     isInHotBalloon: () => hotBalloon.isLocalAboard(),
@@ -1074,6 +1076,7 @@ export function createGame(ctx) {
       return castLocal('basic');
     },
     interact() {
+      if (cataclysmUniforms.uCataclysm.value > 0.15) return false;
       if (tea.active) return tea.interact();
       if (tryBoardOrLeaveBoat()) return true;
       if (tryBoardOrLeaveBalloon()) return true;
@@ -1093,6 +1096,7 @@ export function createGame(ctx) {
       return false;
     },
     interactPrompt() {
+      if (cataclysmUniforms.uCataclysm.value > 0.15) return null;
       const boatPrompt = swanBoat.getPrompt(player.position.x, player.position.z);
       if (boatPrompt) return boatPrompt;
       const balloonPrompt = hotBalloon.getPrompt(player.position.x, player.position.z);

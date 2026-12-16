@@ -3,6 +3,7 @@
 // ============================================================================
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { cataclysmUniforms } from '../art/materials.js';
 
 export const STAMINA_MAX = 100;
 const GRAVITY = 15;
@@ -120,6 +121,13 @@ function buildUpdraftVisuals(scene, sites) {
   return {
     objects: [pts, rings],
     update(t) {
+      if (cataclysmUniforms.uCataclysm.value > 0.15) {
+        pts.visible = false;
+        rings.visible = false;
+        return;
+      }
+      pts.visible = true;
+      rings.visible = true;
       const p = geo.attributes.position;
       for (let u = 0; u < sites.length; u++) {
         const { x, y, z, height } = sites[u];
@@ -238,14 +246,16 @@ export function createAbilities(ctx) {
         vy -= GRAVITY * dt;
         if (gliding) {
           vy = Math.max(vy, -GLIDE_FALL);
-          // updraft lift
-          for (const u of updrafts) {
-            const d = Math.hypot(player.position.x - u.x, player.position.z - u.z);
-            if (d < 1.9 && y < u.y + u.height) {
-              vy = Math.min(vy + 16 * dt, 5.2);
-              if (!usedUpdraft) {
-                usedUpdraft = true;
-                ctx.onUpdraft?.();
+          // updraft lift (disabled when world is corrupted)
+          if (cataclysmUniforms.uCataclysm.value <= 0.15) {
+            for (const u of updrafts) {
+              const d = Math.hypot(player.position.x - u.x, player.position.z - u.z);
+              if (d < 1.9 && y < u.y + u.height) {
+                vy = Math.min(vy + 16 * dt, 5.2);
+                if (!usedUpdraft) {
+                  usedUpdraft = true;
+                  ctx.onUpdraft?.();
+                }
               }
             }
           }

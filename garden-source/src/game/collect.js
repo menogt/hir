@@ -3,6 +3,7 @@
 // Positions are deterministic (seeded + layout-validated) so both players share the same items.
 // ============================================================================
 import * as T from 'three';
+import { cataclysmUniforms } from '../art/materials.js';
 
 export const LETTER_NOTES = [
   'Some days the garden is quiet, but it always keeps a light on for you.',
@@ -175,6 +176,15 @@ export function createCollectibles(ctx) {
       };
     },
     update(dt, t, px, py, pz) {
+      if (cataclysmUniforms.uCataclysm.value > 0.15) {
+        moteMesh.visible = false;
+        crystalMesh.visible = false;
+        letterMesh.visible = false;
+        return;
+      }
+      moteMesh.visible = true;
+      crystalMesh.visible = true;
+      letterMesh.visible = true;
       for (const kind of ['mote', 'crystal', 'letter']) {
         for (const it of items[kind]) {
           if (collected[kind].has(it.id)) continue;

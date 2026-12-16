@@ -264,10 +264,15 @@ let catCompleteAnnounced = false;
 function triggerWorldCataclysm(corrupt, { instant = false } = {}) {
   if (corrupt) {
     if (!instant) ensureAudio();
+    if ($('message') && !$('message').hidden && typeof closeMessage === 'function') closeMessage();
+    if (typeof stopTour === 'function' && tourActive) stopTour();
+    spiritFollowing = false;
+    if (game?.isInSwanBoat?.()) game.boardOrLeaveSwanBoat();
+    if (game?.isInHotBalloon?.()) game.boardOrLeaveBalloon();
     cataclysm.trigger(player.position, { instant });
     catCompleteAnnounced = instant;
     if (!instant) {
-      showRpgBanner('THE WORLD SHATTERS', 'Earthquake & Inferno · Everything is collapsing!');
+      showRpgBanner('THE WORLD SHATTERS', 'Everything burns to ash · Darkness consumes the palace');
     }
   } else {
     cataclysm.restore({ instant });
@@ -1164,6 +1169,30 @@ function playFootstep() {
 function chime(notes) {
   if (!sound) return;
   ensureAudio();
+  if (cataclysm.getIntensity() > 0.2) {
+    // Creepy detuned dark tritone toll instead of cheerful chimes in the corrupted world
+    const base = Array.isArray(notes) && notes.length ? Math.max(72, notes[0] * 0.22) : 92;
+    [base, base * 1.414, base * 0.94].forEach((f, i) => {
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      const t = audioCtx.currentTime + i * 0.09;
+      o.type = i === 0 ? 'sawtooth' : 'triangle';
+      o.frequency.setValueAtTime(f, t);
+      o.frequency.exponentialRampToValueAtTime(f * 0.92, t + 1.4);
+      const lp = audioCtx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 340;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.028, t + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 1.5);
+      o.connect(lp);
+      lp.connect(g);
+      g.connect(audioCtx.destination);
+      o.start(t);
+      o.stop(t + 1.6);
+    });
+    return;
+  }
   notes.forEach((f, i) => {
     const o = audioCtx.createOscillator();
     const g = audioCtx.createGain();
@@ -1215,7 +1244,7 @@ function playRoyalDrumBoom() {
 }
 
 function playOrganChord(notes, delaySec = 0, durationSec = 2.2) {
-  if (!sound) return;
+  if (!sound || cataclysm.getIntensity() > 0.2) return;
   ensureAudio();
   notes.forEach((f, i) => {
     const o1 = audioCtx.createOscillator();
@@ -1277,6 +1306,32 @@ let musicBoxIdx = 0;
 
 function playGentleMusicBoxNote() {
   if (!sound || !audioCtx || audioCtx.state !== 'running') return;
+  if (cataclysm.getIntensity() > 0.2) {
+    // Haunting distant out-of-tune horror bell toll instead of cute music box
+    const eerieNotes = [98.0, 103.83, 138.59, 87.31, 92.5];
+    const f = eerieNotes[musicBoxIdx % eerieNotes.length];
+    musicBoxIdx++;
+    const t = audioCtx.currentTime;
+    [f, f * 1.059].forEach((hz) => {
+      const o = audioCtx.createOscillator();
+      const lp = audioCtx.createBiquadFilter();
+      const g = audioCtx.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(hz, t);
+      o.frequency.exponentialRampToValueAtTime(hz * 0.96, t + 3.2);
+      lp.type = 'lowpass';
+      lp.frequency.value = 280;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.011, t + 0.15);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 3.4);
+      o.connect(lp);
+      lp.connect(g);
+      g.connect(audioCtx.destination);
+      o.start(t);
+      o.stop(t + 3.5);
+    });
+    return;
+  }
   const seq = [0, 3, 5, 4, 2, 5, 6, 3, 1, 4, 7, 5];
   const freq = MUSIC_BOX_NOTES[seq[musicBoxIdx % seq.length]];
   musicBoxIdx++;
@@ -3324,16 +3379,20 @@ function frame(now) {
     } else {
       stepTimer = Math.min(stepTimer, 0.12);
     }
+    if (ambientGain) {
+      const calmWind = Math.max(0.0001, 0.055 * (1 - cataclysm.getIntensity()));
+      ambientGain.gain.setTargetAtTime(calmWind, audioCtx.currentTime, 0.25);
+    }
     if (waterGain) {
       const pDist = pondSignedDistance(player.position.x, player.position.z);
       const waterProx = T.MathUtils.clamp(1 - pDist / 6.5, 0, 1);
-      waterGain.gain.setTargetAtTime(waterProx * 0.042, audioCtx.currentTime, 0.2);
+      waterGain.gain.setTargetAtTime(Math.max(0.0001, waterProx * 0.042 * (1 - cataclysm.getIntensity())), audioCtx.currentTime, 0.2);
     }
     if ($('message').hidden) {
       musicBoxTimer -= dt;
       if (musicBoxTimer <= 0) {
         playGentleMusicBoxNote();
-        musicBoxTimer = 2.4 + Math.random() * 1.6;
+        musicBoxTimer = cataclysm.getIntensity() > 0.2 ? 6.5 + Math.random() * 4.5 : 2.4 + Math.random() * 1.6;
       }
     }
   }
@@ -3387,9 +3446,27 @@ function frame(now) {
     if (terrainRes.mountainRidge?.material?.color) {
       terrainRes.mountainRidge.material.color.copy(catColors.mountainChill).lerp(catColors.mountainAsh, cAmt);
     }
-    const hidePastel = cAmt > 0.32;
+    const hidePastel = cAmt > 0.15;
     if (shrineBloom) shrineBloom.visible = !hidePastel;
     if (shrinePetalInst) shrinePetalInst.visible = !hidePastel;
+    if (shrineGroup) shrineGroup.visible = !hidePastel;
+    if (dailyEnvelope?.group) dailyEnvelope.group.visible = !hidePastel;
+    if (dailyVisitor?.group) dailyVisitor.group.visible = !hidePastel;
+    if (ghost) ghost.visible = !hidePastel;
+    if (spiritShadow) spiritShadow.visible = !hidePastel;
+    if (glowPoints) glowPoints.visible = !hidePastel && QUALITY_LEVELS[qualityIndex] !== 'low';
+    for (let i = 0; i < skyLanterns.length; i++) {
+      if (skyLanterns[i]?.group) skyLanterns[i].group.visible = !hidePastel;
+    }
+    if (animatedProps.secretEnvelope?.group) animatedProps.secretEnvelope.group.visible = !hidePastel;
+    if (animatedProps.duskLantern?.core) animatedProps.duskLantern.core.visible = !hidePastel;
+    if (animatedProps.photoStandArt) animatedProps.photoStandArt.visible = !hidePastel;
+    if (animatedProps.childhoodPhotoArt) animatedProps.childhoodPhotoArt.visible = !hidePastel;
+    if (animatedProps.firstTextPhone?.ring) animatedProps.firstTextPhone.ring.visible = !hidePastel;
+    if (animatedProps.firstTextPhone?.halo) animatedProps.firstTextPhone.halo.visible = !hidePastel;
+    if (animatedProps.movieNight?.motes) {
+      animatedProps.movieNight.motes.forEach((m) => { if (m?.mesh) m.mesh.visible = !hidePastel; });
+    }
     guideOrb.visible = !hidePastel && QUALITY_LEVELS[qualityIndex] !== 'low';
     ringInst.visible = !hidePastel;
     if (cataclysm.isCorrupted() && !catCompleteAnnounced && cAmt >= 0.96) {
@@ -3409,6 +3486,24 @@ function frame(now) {
     }
     if (shrineBloom) shrineBloom.visible = true;
     if (shrinePetalInst) shrinePetalInst.visible = true;
+    if (shrineGroup) shrineGroup.visible = true;
+    if (dailyEnvelope?.group) dailyEnvelope.group.visible = true;
+    if (dailyVisitor?.group) dailyVisitor.group.visible = true;
+    if (ghost) ghost.visible = true;
+    if (spiritShadow) spiritShadow.visible = true;
+    if (glowPoints) glowPoints.visible = QUALITY_LEVELS[qualityIndex] !== 'low';
+    for (let i = 0; i < skyLanterns.length; i++) {
+      if (skyLanterns[i]?.group) skyLanterns[i].group.visible = true;
+    }
+    if (animatedProps.secretEnvelope?.group) animatedProps.secretEnvelope.group.visible = true;
+    if (animatedProps.duskLantern?.core) animatedProps.duskLantern.core.visible = true;
+    if (animatedProps.photoStandArt) animatedProps.photoStandArt.visible = true;
+    if (animatedProps.childhoodPhotoArt) animatedProps.childhoodPhotoArt.visible = true;
+    if (animatedProps.firstTextPhone?.ring) animatedProps.firstTextPhone.ring.visible = true;
+    if (animatedProps.firstTextPhone?.halo) animatedProps.firstTextPhone.halo.visible = true;
+    if (animatedProps.movieNight?.motes) {
+      animatedProps.movieNight.motes.forEach((m) => { if (m?.mesh) m.mesh.visible = true; });
+    }
     guideOrb.visible = QUALITY_LEVELS[qualityIndex] !== 'low';
     ringInst.visible = true;
   }
@@ -3447,8 +3542,9 @@ function frame(now) {
   }
 
   // Riding the boat/balloon, jumping or gliding: ground-level things (memories, seats, letters…) are out of reach
+  const hideCuteNow = cAmt > 0.15;
   const onFoot = isOnFoot();
-  if (!onFoot) {
+  if (!onFoot || hideCuteNow) {
     nearest = -1;
     nearSeat = null;
   }
@@ -3461,6 +3557,7 @@ function frame(now) {
     ? Math.hypot(palace.drumPos.x - player.position.x, palace.drumPos.z - player.position.z)
     : 999;
   if (!onFoot) nearLivingAction = null;
+  else if (hideCuteNow) nearLivingAction = dRoyalDrum < 3.1 ? 'royalDrum' : null;
   else if (dEnv < 2.25 && !dailyEnvelope.collected) nearLivingAction = 'envelope';
   else if (dVis < 1.55 && (!nearSeat || dVis < minSeatDist)) nearLivingAction = 'visitor';
   else if (dGhostNow < 2.75 && (spiritFollowing || foundDiscoveries.has('discovery-03'))) nearLivingAction = 'spirit';
@@ -3722,14 +3819,14 @@ function frame(now) {
     const m = publicMemories[i];
     if (!lg || !m) continue;
     const d = Math.hypot(m.location.x - refCamX, m.location.z - refCamZ);
-    lg.visible = d < 15.5;
+    lg.visible = !hideCuteNow && d < 15.5;
   }
 
   // Pond & bespoke memory prop subtle life
   pond.update(dt, t);
   if (animatedProps.cupcake) {
     const c = animatedProps.cupcake;
-    if (c.lit) {
+    if (c.lit && !hideCuteNow) {
       c.flame.visible = true;
       c.halo.visible = true;
       const f = 1 + Math.sin(t * 9.5) * 0.12;
@@ -4174,6 +4271,10 @@ window.setGardenView = (pos, lookAt) => {
 
 window.setTopDownDebug = (enabled) => applyTopDownDebug(enabled);
 window.gardenGame = () => game;
+window.setLocalRole = (r) => {
+  if (game?.setRole) game.setRole(r);
+  else setLocalRole(r);
+};
 window.setGardenMood = (key) => setMoodByKey(key, true);
 window.triggerCataclysm = (opts = {}) => triggerWorldCataclysm(true, opts);
 window.restoreWorld = (opts = {}) => triggerWorldCataclysm(false, opts);
