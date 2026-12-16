@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { createRng } from './materials.js';
+import { createRng, cataclysmUniforms } from './materials.js';
 import {
   WATER_LEVEL,
   SWAN_LAKE,
@@ -47,6 +47,7 @@ export function buildReflectivePond(scene, lib) {
     depthWrite: false,
     uniforms: {
       uTime: { value: 0 },
+      uCataclysm: cataclysmUniforms.uCataclysm,
       uSkyTop: { value: new T.Color('#3e84cf') },
       uSkyHorizon: { value: new T.Color('#8bc0eb') },
       uWaterTint: { value: new T.Color('#1d3b42') },
@@ -64,6 +65,7 @@ export function buildReflectivePond(scene, lib) {
     `,
     fragmentShader: /* glsl */ `
       uniform float uTime;
+      uniform float uCataclysm;
       uniform vec3 uSkyTop;
       uniform vec3 uSkyHorizon;
       uniform vec3 uWaterTint;
@@ -71,9 +73,30 @@ export function buildReflectivePond(scene, lib) {
       varying vec3 vWorldPos;
       varying vec2 vUv;
 
+      vec2 pHash2(vec2 p) {
+        p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+        return fract(sin(p) * 43758.5453);
+      }
+      float pVoronoiEdge(vec2 x) {
+        vec2 n = floor(x);
+        vec2 f = fract(x);
+        float d1 = 8.0, d2 = 8.0;
+        for (int j = -1; j <= 1; j++) {
+          for (int i = -1; i <= 1; i++) {
+            vec2 g = vec2(float(i), float(j));
+            vec2 o = pHash2(n + g);
+            vec2 r = g + o - f;
+            float d = dot(r, r);
+            if (d < d1) { d2 = d1; d1 = d; }
+            else if (d < d2) { d2 = d; }
+          }
+        }
+        return sqrt(d2) - sqrt(d1);
+      }
+
       void main() {
         vec3 viewDir = normalize(cameraPosition - vWorldPos);
-        // Very gentle spring breeze micro-ripples so the mirror reflection stays crisp like glass
+        // Very gentle spring breeze micro-ripples
         float r1 = sin(vWorldPos.x * 2.4 + uTime * 0.85 + cos(vWorldPos.z * 1.9 - uTime * 0.6));
         float r2 = cos(vWorldPos.z * 3.1 - uTime * 0.7 + sin(vWorldPos.x * 2.1));
         vec3 n = normalize(vec3((r1 + r2) * 0.014, 1.0, (r1 - r2) * 0.014));
@@ -81,11 +104,22 @@ export function buildReflectivePond(scene, lib) {
         float ndotv = clamp(dot(n, viewDir), 0.0, 1.0);
         float fresnel = pow(1.0 - ndotv, 3.2);
         vec3 skyMix = mix(uWaterTint, mix(uSkyHorizon, uSkyTop, 0.45), 0.35 + fresnel * 0.55);
-        // Subtle sunlit ripple glint
         float glint = smoothstep(0.92, 1.0, (r1 * r2) * 0.5 + 0.5) * 0.14;
         vec3 col = skyMix + uBlossomTint * 0.06 + vec3(glint);
-        // Keep alpha low (~0.16..0.28) so the planar Reflector below shines through crisply
         float alpha = mix(0.16, 0.30, fresnel);
+        if (uCataclysm > 0.001) {
+          // 82% pitch-dark cooled obsidian crust split by 18% sharp angular glowing magma fissures (NO polka dots!)
+          vec2 flow = vec2(uTime * 0.06, -uTime * 0.04);
+          float e1 = pVoronoiEdge(vWorldPos.xz * 0.42 + flow);
+          float e2 = pVoronoiEdge(vWorldPos.xz * 0.95 - flow * 0.6);
+          float seam = (1.0 - smoothstep(0.012, 0.075, e1)) + (1.0 - smoothstep(0.01, 0.045, e2)) * 0.45;
+          float pulse = 0.82 + 0.18 * sin(uTime * 3.4 + vWorldPos.x * 0.5);
+          vec3 obsidian = mix(vec3(0.035, 0.022, 0.024), vec3(0.12, 0.045, 0.03), fresnel * 0.85);
+          vec3 magmaCol = mix(vec3(1.1, 0.22, 0.02), vec3(1.6, 0.82, 0.20), clamp(seam * 1.1, 0.0, 1.0));
+          vec3 lavaWater = obsidian + magmaCol * clamp(seam, 0.0, 1.0) * pulse * 1.05;
+          col = mix(col, lavaWater, uCataclysm);
+          alpha = mix(alpha, 0.98, uCataclysm);
+        }
         gl_FragColor = vec4(col, alpha);
       }
     `
@@ -100,6 +134,7 @@ export function buildReflectivePond(scene, lib) {
   const fallbackMat = new T.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 },
+      uCataclysm: cataclysmUniforms.uCataclysm,
       uSkyTop: { value: new T.Color('#3a7fc9') },
       uSkyHorizon: { value: new T.Color('#8ec3ec') },
       uDeepWater: { value: new T.Color('#1d4b64') },
@@ -124,6 +159,7 @@ export function buildReflectivePond(scene, lib) {
     `,
     fragmentShader: /* glsl */ `
       uniform float uTime;
+      uniform float uCataclysm;
       uniform vec3 uSkyTop;
       uniform vec3 uSkyHorizon;
       uniform vec3 uDeepWater;
@@ -138,6 +174,27 @@ export function buildReflectivePond(scene, lib) {
       uniform vec2 uLakeRadii;
       uniform float uMode;
       varying vec3 vWorldPos;
+
+      vec2 lHash2(vec2 p) {
+        p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+        return fract(sin(p) * 43758.5453);
+      }
+      float lVoronoiEdge(vec2 x) {
+        vec2 n = floor(x);
+        vec2 f = fract(x);
+        float d1 = 8.0, d2 = 8.0;
+        for (int j = -1; j <= 1; j++) {
+          for (int i = -1; i <= 1; i++) {
+            vec2 g = vec2(float(i), float(j));
+            vec2 o = lHash2(n + g);
+            vec2 r = g + o - f;
+            float d = dot(r, r);
+            if (d < d1) { d2 = d1; d1 = d; }
+            else if (d < d2) { d2 = d; }
+          }
+        }
+        return sqrt(d2) - sqrt(d1);
+      }
 
       void main() {
         vec3 viewDir = normalize(cameraPosition - vWorldPos);
@@ -205,6 +262,21 @@ export function buildReflectivePond(scene, lib) {
         vec3 reflDir = reflect(-normalize(uLightDir), n);
         float spec = pow(max(dot(reflDir, viewDir), 0.0), 56.0);
         col += uShimmerColor * spec * 0.68 * uMode;
+
+        // Cataclysm volcanic obsidian crust split by sharp angular glowing magma seams (zero polka dots!)
+        if (uCataclysm > 0.001) {
+          vec2 flow = vec2(uTime * 0.05, -uTime * 0.04);
+          float e1 = lVoronoiEdge(vWorldPos.xz * 0.34 + flow);
+          float e2 = lVoronoiEdge(vWorldPos.xz * 0.78 - flow * 0.5);
+          float seam = (1.0 - smoothstep(0.014, 0.082, e1)) + (1.0 - smoothstep(0.01, 0.048, e2)) * 0.45;
+          float shoreMelt = smoothstep(1.3, 0.05, shoreDist) * waterZone * 0.55;
+          float pulse = 0.82 + 0.18 * sin(uTime * 3.1 + vWorldPos.x * 0.35 + vWorldPos.z * 0.25);
+          vec3 obsCrust = mix(vec3(0.032, 0.022, 0.026), vec3(0.11, 0.04, 0.03), fresnel * 0.80);
+          float glow = clamp(seam + shoreMelt * (1.0 - smoothstep(0.02, 0.14, e1)), 0.0, 1.0) * pulse;
+          vec3 magmaCol = mix(vec3(1.05, 0.20, 0.02), vec3(1.65, 0.85, 0.22), smoothstep(0.32, 0.90, glow));
+          vec3 catWater = obsCrust + magmaCol * glow * 1.1;
+          col = mix(col, catWater, uCataclysm);
+        }
         gl_FragColor = vec4(col, 1.0);
       }
     `
@@ -511,6 +583,15 @@ export function buildReflectivePond(scene, lib) {
     },
     update(dt, t) {
       curTime = t;
+      const cat = cataclysmUniforms.uCataclysm.value;
+      // Hide unburnt pink floating petals, bright green lily pads & pond koi during full volcanic cataclysm!
+      const hidePondLife = cat > 0.28;
+      if (floatPetals.visible && hidePondLife) floatPetals.visible = false;
+      else if (!floatPetals.visible && !hidePondLife && fallbackMat.uniforms.uMode.value > 0.5) floatPetals.visible = true;
+      if (padInst.visible && hidePondLife) padInst.visible = false;
+      else if (!padInst.visible && !hidePondLife && fallbackMat.uniforms.uMode.value > 0.5) padInst.visible = true;
+      if (koiInst.visible && hidePondLife) koiInst.visible = false;
+      else if (!koiInst.visible && !hidePondLife && fallbackMat.uniforms.uMode.value > 0.5) koiInst.visible = true;
       rippleOverlayMat.uniforms.uTime.value = t;
       fallbackMat.uniforms.uTime.value = t;
       if (feedTimer > 0) feedTimer = Math.max(0, feedTimer - dt);

@@ -50,6 +50,7 @@ import { buildGardenPavilion, placeGardenLanterns } from './src/art/architecture
 import { buildKoreanPalace } from './src/art/palace.js';
 import { buildReflectivePond } from './src/art/pond.js';
 import { buildGardenAtmosphere } from './src/art/atmosphere.js';
+import { createCataclysmSystem } from './src/art/cataclysm.js';
 import { createSnowfallSystem } from './src/art/snowfall.js';
 import {
   buildMemoryLandmark,
@@ -240,6 +241,43 @@ colliders.push(...palace.colliders);
 const lanterns = placeGardenLanterns(scene, lib);
 const pond = buildReflectivePond(scene, lib, sun.position);
 const atmosphere = buildGardenAtmosphere(scene, lib);
+const cataclysm = createCataclysmSystem({
+  scene,
+  getAudioCtx: () => audioCtx,
+  isSoundEnabled: () => sound,
+  reduced,
+  mobile
+});
+const catColors = {
+  bg: new T.Color('#0c0404'),
+  fog: new T.Color('#160706'),
+  skyTint: new T.Color('#2c0a08'),
+  sun: new T.Color('#ff6222'),
+  hemiSky: new T.Color('#661c10'),
+  hemiGround: new T.Color('#120605'),
+  moonChill: new T.Color('#fff4df'),
+  moonBlood: new T.Color('#c81c0c'),
+  mountainChill: new T.Color('#ffffff'),
+  mountainAsh: new T.Color('#1a0706')
+};
+let catCompleteAnnounced = false;
+function triggerWorldCataclysm(corrupt, { instant = false } = {}) {
+  if (corrupt) {
+    if (!instant) ensureAudio();
+    cataclysm.trigger(player.position, { instant });
+    catCompleteAnnounced = instant;
+    if (!instant) {
+      showRpgBanner('THE WORLD SHATTERS', 'Earthquake & Inferno · Everything is collapsing!');
+    }
+  } else {
+    cataclysm.restore({ instant });
+    catCompleteAnnounced = false;
+    if (!instant) {
+      showRpgBanner('THE WORLD REBUILDS', 'Restoring the peaceful Palace & Secret Garden');
+      showStatusToast('✿ Rewinding time back to the uncorrupted world…', 4200);
+    }
+  }
+}
 const layoutAudit = validateLayout();
 
 const animatedProps = {};
@@ -3280,8 +3318,10 @@ function frame(now) {
     }
   }
 
-  // Smooth sky & mood lighting transition + gentle Albion cloud drift
+  // Smooth sky & mood lighting transition + gentle Albion cloud drift + Dual-State Cataclysm Inferno override
   if (!reduced) skyDome.rotation.y += dt * 0.0028;
+  const catState = cataclysm.update(dt, t, player.position);
+  const cAmt = catState.intensity;
   const targetMood = MOOD_PRESETS[moodIndex];
   const moodLerp = reduced ? 1 : 1 - Math.exp(-dt * 2.8);
   scene.background.lerp(targetMood.bg, moodLerp);
@@ -3296,10 +3336,66 @@ function frame(now) {
   starMat.opacity = T.MathUtils.lerp(starMat.opacity, targetMood.starOp, moodLerp);
   starField.visible = QUALITY_LEVELS[qualityIndex] !== 'low' && starMat.opacity > 0.02;
   moon.material.opacity = T.MathUtils.lerp(moon.material.opacity, targetMood.moonOp, moodLerp);
-  moon.visible = moon.material.opacity > 0.02;
+  moon.material.color.copy(catColors.moonChill);
   moonHalo.material.opacity = T.MathUtils.lerp(moonHalo.material.opacity, targetMood.moonOp, moodLerp);
-  moonHalo.visible = QUALITY_LEVELS[qualityIndex] !== 'low' && moonHalo.material.opacity > 0.02;
   curMoodLightScale = T.MathUtils.lerp(curMoodLightScale, targetMood.lightScale * moodLightBoost, moodLerp);
+
+  if (cAmt > 0.001) {
+    scene.background.lerp(catColors.bg, cAmt);
+    scene.fog.color.lerp(catColors.fog, cAmt);
+    scene.fog.density = T.MathUtils.lerp(scene.fog.density, 0.0046, cAmt);
+    skyMat.color.lerp(catColors.skyTint, cAmt);
+    sun.color.lerp(catColors.sun, cAmt);
+    const flickerSun = 1.15 + Math.sin(t * 9.5) * 0.16;
+    sun.intensity = T.MathUtils.lerp(sun.intensity, flickerSun, cAmt);
+    hemi.color.lerp(catColors.hemiSky, cAmt);
+    hemi.groundColor.lerp(catColors.hemiGround, cAmt);
+    hemi.intensity = T.MathUtils.lerp(hemi.intensity, 0.30, cAmt);
+    // Deep crimson eclipsed moon looming through dark ash smoke
+    moon.material.color.lerp(catColors.moonBlood, cAmt);
+    moon.material.opacity = Math.max(moon.material.opacity, cAmt * 0.82);
+    moon.scale.setScalar(1.0 + cAmt * 0.95);
+    moonHalo.material.opacity = Math.max(moonHalo.material.opacity, cAmt * 0.45);
+    if (bloomPass.enabled) {
+      // Disciplined bloom so molten cracks & flame cores pop crisply with ZERO milky washout!
+      bloomPass.strength = T.MathUtils.lerp(0.38, 0.42, cAmt);
+      bloomPass.threshold = T.MathUtils.lerp(0.78, 0.84, cAmt);
+    }
+    if (snowfall?.points) snowfall.points.visible = cAmt < 0.30 && QUALITY_LEVELS[qualityIndex] !== 'low';
+    petals.visible = cAmt < 0.25 && QUALITY_LEVELS[qualityIndex] !== 'low' && !reduced;
+    // Seal blue snow-mountain horizon leak & hide bright pastel shrine lotus / floating orbs during volcanic ruin!
+    if (terrainRes.mountainRidge?.material?.color) {
+      terrainRes.mountainRidge.material.color.copy(catColors.mountainChill).lerp(catColors.mountainAsh, cAmt);
+    }
+    const hidePastel = cAmt > 0.32;
+    if (shrineBloom) shrineBloom.visible = !hidePastel;
+    if (shrinePetalInst) shrinePetalInst.visible = !hidePastel;
+    guideOrb.visible = !hidePastel && QUALITY_LEVELS[qualityIndex] !== 'low';
+    ringInst.visible = !hidePastel;
+    if (cataclysm.isCorrupted() && !catCompleteAnnounced && cAmt >= 0.96) {
+      catCompleteAnnounced = true;
+      showStatusToast('🔥 Ash & Ruin · Type /restore anytime to rebuild the peaceful world', 5200);
+    }
+  } else {
+    moon.scale.setScalar(1.0);
+    if (bloomPass.enabled) {
+      bloomPass.strength = 0.38;
+      bloomPass.threshold = 0.78;
+    }
+    if (snowfall?.points) snowfall.points.visible = QUALITY_LEVELS[qualityIndex] !== 'low';
+    petals.visible = QUALITY_LEVELS[qualityIndex] !== 'low' && !reduced;
+    if (terrainRes.mountainRidge?.material?.color) {
+      terrainRes.mountainRidge.material.color.copy(catColors.mountainChill);
+    }
+    if (shrineBloom) shrineBloom.visible = true;
+    if (shrinePetalInst) shrinePetalInst.visible = true;
+    guideOrb.visible = QUALITY_LEVELS[qualityIndex] !== 'low';
+    ringInst.visible = true;
+  }
+  moon.visible = moon.material.opacity > 0.02;
+  moonHalo.visible = QUALITY_LEVELS[qualityIndex] !== 'low' && moonHalo.material.opacity > 0.02;
+  gradePass.uniforms.uCataclysm.value = cAmt;
+  gradePass.uniforms.uCataclysmFlash.value = catState.flash;
   atmosphere.update(t, targetMood.key, curMoodLightScale);
   pond.setShimmerMood?.(targetMood.key);
 
@@ -3559,6 +3655,9 @@ function frame(now) {
       player.position.z - Math.cos(yaw) * lookFwd * Math.cos(effPitch)
     );
     camera.lookAt(look);
+  }
+  if (catState.shakeOffset.lengthSq() > 0.00001) {
+    camera.position.add(catState.shakeOffset);
   }
 
   // Detailed Rigged Girl Character animation (natural stride, arms, breathing, hair & scarf sway)
@@ -3935,6 +4034,7 @@ game = createGame({
   isBlocked: (x, z) => isPlayerBlocked(x, z, colliders),
   onPartnerOrganKey: (key, name) => hearPartnerOrganKey(key, name),
   setMoodByKey,
+  setCataclysm: (corrupt, opts) => triggerWorldCataclysm(corrupt, opts),
   toggleSpiritFollow,
   isSpiritFollowing: () => spiritFollowing,
   avatarFactories: { girl: buildDetailedGirlAvatar, boy: buildDetailedBoyAvatar },
@@ -4055,6 +4155,11 @@ window.setGardenView = (pos, lookAt) => {
 window.setTopDownDebug = (enabled) => applyTopDownDebug(enabled);
 window.gardenGame = () => game;
 window.setGardenMood = (key) => setMoodByKey(key, true);
+window.triggerCataclysm = (opts = {}) => triggerWorldCataclysm(true, opts);
+window.restoreWorld = (opts = {}) => triggerWorldCataclysm(false, opts);
+if (new URLSearchParams(location.search).get('world') === 'ruined') {
+  triggerWorldCataclysm(true, { instant: true });
+}
 window.setQualityPreset = (level) => {
   const idx = QUALITY_LEVELS.indexOf(level);
   if (idx >= 0) {
@@ -4101,6 +4206,7 @@ window.gardenState = () => {
     entryGreeting,
     quality: QUALITY_LEVELS[qualityIndex],
     mood: MOOD_PRESETS[moodIndex].key,
+    cataclysmProgress: Number(cataclysm.getIntensity().toFixed(3)),
     tourActive,
     skyLanternCount: skyLanterns.length,
     cupcakeLit: animatedProps.cupcake?.lit ?? null,

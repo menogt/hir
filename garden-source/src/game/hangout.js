@@ -30,6 +30,8 @@ const SKY_COMMANDS = {
   sky: 'sky', write: 'sky', fireworks: 'fireworks', finale: 'fireworks',
   countdown: 'countdown', petals: 'petals'
 };
+const CATACLYSM_COMMANDS = new Set(['shatter', 'burn', 'ruin', 'destroy', 'end', 'corrupt']);
+const RESTORE_COMMANDS = new Set(['restore', 'rebuild', 'peace', 'heal', 'chill']);
 
 export const TEA_DECKS = {
   icebreakers: {
@@ -356,10 +358,21 @@ export function createHangout(ctx) {
     const text = String(raw || '').trim().slice(0, 120);
     if (!text) return;
     const cmd = text.toLowerCase();
-    // Hidden sky-show commands: never shown in chat history or bubbles
+    // Hidden sky-show & world-cataclysm commands: never shown in chat history or bubbles
     if (cmd.startsWith('/')) {
       const [word, ...rest] = text.slice(1).split(/\s+/);
-      const show = SKY_COMMANDS[word.toLowerCase()];
+      const key = (word || '').toLowerCase();
+      if (CATACLYSM_COMMANDS.has(key)) {
+        const localOnly = rest.some((r) => r.toLowerCase() === 'local');
+        ctx.onCataclysm?.(true, !localOnly);
+        return;
+      }
+      if (RESTORE_COMMANDS.has(key)) {
+        const localOnly = rest.some((r) => r.toLowerCase() === 'local');
+        ctx.onCataclysm?.(false, !localOnly);
+        return;
+      }
+      const show = SKY_COMMANDS[key];
       if (show) {
         ctx.onSecretShow?.(show, true, rest.join(' '));
         return;

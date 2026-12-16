@@ -29,6 +29,12 @@ export const windUniforms = {
   uWindAmp: { value: 1.0 }
 };
 
+export const cataclysmUniforms = {
+  uCataclysm: { value: 0.0 },
+  uCataclysmTime: { value: 0.0 },
+  uEpicenter: { value: new T.Vector3(0, 0, 60) }
+};
+
 export function createRng(initialSeed = 78) {
   let seed = initialSeed >>> 0;
   return () => {
@@ -55,38 +61,99 @@ export function createMaterialLibrary(renderer) {
       wind = null,
       rimStrength = 0.16,
       rimColor = [0.84, 0.91, 1.0],
-      coolShadowLift = 0.12
+      coolShadowLift = 0.12,
+      shatter = false,
+      groundCracks = false,
+      foliageBurn = false
     } = {}
   ) {
-    const key = `albion-s${snow ? `${snow.strength}-${snow.minY}` : 0}-w${wind ? `${wind.amp}-${wind.speed}` : 0}-r${rimStrength}-c${coolShadowLift}`;
+    const key = `albion-s${snow ? `${snow.strength}-${snow.minY}` : 0}-w${wind ? `${wind.amp}-${wind.speed}` : 0}-r${rimStrength}-c${coolShadowLift}-sh${shatter ? 1 : 0}-gc${groundCracks ? 1 : 0}-fb${foliageBurn ? 1 : 0}`;
     material.customProgramCacheKey = () => key;
     material.onBeforeCompile = (shader) => {
       if (wind) {
         shader.uniforms.uTime = windUniforms.uTime;
         shader.uniforms.uWindAmp = windUniforms.uWindAmp;
       }
+      shader.uniforms.uCataclysm = cataclysmUniforms.uCataclysm;
+      shader.uniforms.uCataclysmTime = cataclysmUniforms.uCataclysmTime;
+      shader.uniforms.uEpicenter = cataclysmUniforms.uEpicenter;
 
       const vDecls =
         (wind ? `uniform float uTime;\nuniform float uWindAmp;\n` : '') +
+        `uniform float uCataclysm;\nuniform float uCataclysmTime;\nuniform vec3 uEpicenter;\n` +
+        (shatter ? `attribute vec3 aShardCenter;\nattribute vec4 aShardSeed;\nvarying float vShardDamage;\n` : '') +
         `varying vec3 vAlbWorldPos;\nvarying vec3 vAlbWorldNormal;\n`;
       shader.vertexShader = vDecls + shader.vertexShader;
 
+      let beginVertInject = `#include <begin_vertex>\n`;
       if (wind) {
         const wExpr = wind.usePosY
           ? `clamp(position.y, 0.0, 1.0)`
           : `max(0.0, uv.y - ${(wind.heightStart || 0).toFixed(2)})`;
-        shader.vertexShader = shader.vertexShader.replace(
-          '#include <begin_vertex>',
-          `#include <begin_vertex>
+        beginVertInject += `
           float wFactor = ${wExpr};
           vec4 wvp = vec4(transformed, 1.0);
           #ifdef USE_INSTANCING
             wvp = instanceMatrix * wvp;
           #endif
           float wPhase = wvp.x * 0.45 + wvp.z * 0.38;
-          transformed.x += sin(uTime * ${wind.speed.toFixed(2)} + wPhase) * ${wind.amp.toFixed(3)} * wFactor * uWindAmp;
-          transformed.z += cos(uTime * ${(wind.speed * 0.83).toFixed(2)} + wPhase * 1.3) * ${(wind.amp * 0.7).toFixed(3)} * wFactor * uWindAmp;`
-        );
+          float stormMul = 1.0 + uCataclysm * 3.4;
+          transformed.x += sin(uTime * ${wind.speed.toFixed(2)} + wPhase) * ${wind.amp.toFixed(3)} * wFactor * uWindAmp * stormMul;
+          transformed.z += cos(uTime * ${(wind.speed * 0.83).toFixed(2)} + wPhase * 1.3) * ${(wind.amp * 0.7).toFixed(3)} * wFactor * uWindAmp * stormMul;`;
+      }
+      if (foliageBurn) {
+        beginVertInject += `
+          if (uCataclysm > 0.001) {
+            float fSeed = sin(position.x * 3.7 + position.z * 4.1) * 0.5 + 0.5;
+            float fDrop = uCataclysm * uCataclysm;
+            transformed.y -= fDrop * (0.45 + 0.55 * fSeed);
+            transformed.x += sin(uCataclysmTime * 7.5 + position.y * 2.0 + fSeed * 12.0) * 0.14 * uCataclysm;
+            transformed.z += cos(uCataclysmTime * 6.8 + position.x * 2.0 + fSeed * 9.0) * 0.14 * uCataclysm;
+          }`;
+      }
+      if (shatter) {
+        beginVertInject += `
+          vShardDamage = 0.0;
+          if (uCataclysm > 0.001) {
+            float hasShard = step(0.001, dot(aShardCenter, aShardCenter) + aShardSeed.w);
+            if (hasShard > 0.5) {
+              float sDist = length(aShardCenter.xz - uEpicenter.xz);
+              float waveStart = clamp(sDist * 0.0018 + aShardSeed.w * 0.12, 0.0, 0.22);
+              float p = smoothstep(waveStart, waveStart + 0.34, uCataclysm);
+              vShardDamage = p;
+              float hW = clamp((aShardCenter.y - 0.35) / 5.4, 0.08, 1.25);
+
+              // Violent seismic pre-fracture shudder
+              float tremor = sin(clamp(p * 2.4, 0.0, 1.0) * 3.14159) * (0.08 + 0.16 * hW);
+              vec3 jitter = vec3(
+                sin(uCataclysmTime * 42.0 + aShardSeed.x * 61.0),
+                cos(uCataclysmTime * 47.0 + aShardSeed.y * 53.0) * 0.45,
+                sin(uCataclysmTime * 39.0 + aShardSeed.z * 47.0)
+              ) * tremor;
+
+              // Controlled structural collapse rotation (10-32 deg) so iconic palace halls remain recognizable burnt ruins!
+              vec3 rel = transformed - aShardCenter;
+              vec3 rotAxis = normalize(vec3(aShardSeed.x - 0.5, (aShardSeed.z - 0.5) * 0.35, aShardSeed.y - 0.5) + vec3(0.001));
+              float rotAng = p * (0.10 + 0.42 * hW) * (aShardSeed.x > 0.5 ? 1.0 : -1.0);
+              float ca = cos(rotAng);
+              float sa = sin(rotAng);
+              rel = rel * ca + cross(rotAxis, rel) * sa + rotAxis * dot(rotAxis, rel) * (1.0 - ca);
+
+              // Localized masonry fracture heave & caved-in roof collapse (no floating abstract wedges!)
+              vec2 radXZ = aShardCenter.xz - uEpicenter.xz;
+              float radLen = max(0.5, length(radXZ));
+              vec2 blastDir = normalize(radXZ / radLen + vec2(aShardSeed.x - 0.5, aShardSeed.y - 0.5) * 1.1);
+              float blastHoriz = p * (0.16 + 0.82 * hW * (0.4 + 0.6 * aShardSeed.z));
+              float blastUp = sin(p * 3.14159) * (0.28 + 0.95 * hW * aShardSeed.y);
+              float collapseDrop = min(aShardCenter.y * 0.42, (0.20 + 1.55 * hW) * p * p);
+
+              transformed = aShardCenter + rel + jitter + vec3(blastDir.x * blastHoriz, blastUp - collapseDrop, blastDir.y * blastHoriz);
+              transformed.y = max(transformed.y, -0.25);
+            }
+          }`;
+      }
+      if (beginVertInject !== `#include <begin_vertex>\n`) {
+        shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', beginVertInject);
       }
 
       shader.vertexShader = shader.vertexShader.replace(
@@ -105,8 +172,38 @@ export function createMaterialLibrary(renderer) {
         vAlbWorldNormal = normalize(mat3(modelMatrix) * albWn);`
       );
 
+      const voronoiHelper = groundCracks
+        ? `
+        vec2 catHash2(vec2 p) {
+          p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+          return fract(sin(p) * 43758.5453);
+        }
+        float catVoronoiEdge(vec2 x) {
+          vec2 n = floor(x);
+          vec2 f = fract(x);
+          float md1 = 8.0;
+          float md2 = 8.0;
+          for (int j = -1; j <= 1; j++) {
+            for (int i = -1; i <= 1; i++) {
+              vec2 g = vec2(float(i), float(j));
+              vec2 o = catHash2(n + g);
+              vec2 r = g + o - f;
+              float d = dot(r, r);
+              if (d < md1) { md2 = md1; md1 = d; }
+              else if (d < md2) { md2 = d; }
+            }
+          }
+          return sqrt(md2) - sqrt(md1);
+        }
+      `
+        : '';
+
       shader.fragmentShader =
-        `varying vec3 vAlbWorldPos;\nvarying vec3 vAlbWorldNormal;\n` + shader.fragmentShader;
+        `uniform float uCataclysm;\nuniform float uCataclysmTime;\nuniform vec3 uEpicenter;\n` +
+        (shatter ? `varying float vShardDamage;\n` : '') +
+        `varying vec3 vAlbWorldPos;\nvarying vec3 vAlbWorldNormal;\n` +
+        voronoiHelper +
+        shader.fragmentShader;
 
       if (snow) {
         const ns = snow.noiseScale || 0.9;
@@ -117,12 +214,68 @@ export function createMaterialLibrary(renderer) {
           float frostNoise = 0.56
             + 0.27 * sin(vAlbWorldPos.x * ${ns.toFixed(2)} + cos(vAlbWorldPos.z * ${(ns * 1.15).toFixed(2)}))
             + 0.17 * cos(vAlbWorldPos.z * ${(ns * 1.9).toFixed(2)} - vAlbWorldPos.x * ${(ns * 0.7).toFixed(2)});
-          float snowAmt = clamp(upMask * clamp(frostNoise, 0.26, 1.0) * ${snow.strength.toFixed(2)}, 0.0, ${snow.strength.toFixed(2)});
+          float snowAmt = clamp(upMask * clamp(frostNoise, 0.26, 1.0) * ${snow.strength.toFixed(2)}, 0.0, ${snow.strength.toFixed(2)}) * (1.0 - uCataclysm);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.94, 0.97, 1.0), snowAmt);`
         );
       }
 
-      // Genshin / Studio Ghibli stylized cel-shaded luminance wrap + warm-key / saturated-lavender shadow lift + crisp Fresnel rim
+      // Genshin / Studio Ghibli stylized cel-shaded luminance wrap + Authentic Dark Charcoal Charring & Angular Tectonic Cracks!
+      const cataclysmFrag = `
+        if (uCataclysm > 0.001) {
+          float cAmt = clamp(uCataclysm, 0.0, 1.0);
+          float cDist = length(vAlbWorldPos.xz - uEpicenter.xz);
+          float localC = smoothstep(clamp(cDist * 0.0024, 0.0, 0.32), clamp(cDist * 0.0024 + 0.34, 0.34, 1.0), cAmt);
+          ${shatter ? `localC = max(localC, vShardDamage);` : ''}
+
+          // Heavy realistic charcoal-soot charring (dark readable burnt silhouettes against roaring firelight!)
+          float sootA = 0.5 + 0.5 * sin(vAlbWorldPos.x * 0.42 + cos(vAlbWorldPos.z * 0.48 + vAlbWorldPos.y * 0.65));
+          float sootB = 0.5 + 0.5 * cos(vAlbWorldPos.z * 1.15 - vAlbWorldPos.x * 0.95 + vAlbWorldPos.y * 1.3);
+          float sootVar = sootA * 0.65 + sootB * 0.35;
+          float lumNow = dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114));
+          vec3 charredCol = mix(vec3(0.035, 0.028, 0.028), vec3(0.16, 0.11, 0.085), clamp(lumNow * 0.95 + sootVar * 0.22, 0.0, 1.0));
+          ${
+            foliageBurn
+              ? `charredCol = mix(vec3(0.025, 0.02, 0.02), vec3(0.11, 0.055, 0.04), clamp(lumNow * 0.7 + sootVar * 0.28, 0.0, 1.0));`
+              : ''
+          }
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, charredCol, localC * ${foliageBurn ? '0.96' : '0.88'});
+
+          ${
+            groundCracks
+              ? `
+          // GROUND ONLY: Sharp angular Voronoi cellular tectonic fault cracks (refined hierarchy so obsidian ponds pop!)
+          vec2 warp = vec2(sin(vAlbWorldPos.z * 0.18), cos(vAlbWorldPos.x * 0.16)) * 0.65;
+          float edgeBig = catVoronoiEdge((vAlbWorldPos.xz + warp) * 0.12);
+          float edgeFine = catVoronoiEdge((vAlbWorldPos.xz - warp * 0.5) * 0.32);
+          float faultZone = smoothstep(0.38, 0.78, 0.5 + 0.5 * sin(vAlbWorldPos.x * 0.09 + cos(vAlbWorldPos.z * 0.08) * 1.8));
+          float fissureMask = (1.0 - smoothstep(0.008, 0.048, edgeBig)) * (0.35 + 0.65 * faultZone)
+                            + (1.0 - smoothstep(0.006, 0.032, edgeFine)) * 0.42 * faultZone;
+          float scorchRim = (1.0 - smoothstep(0.03, 0.18, edgeBig)) * localC;
+          gl_FragColor.rgb *= (1.0 - scorchRim * 0.68);
+          float pulse = 0.80 + 0.20 * sin(uCataclysmTime * 3.6 + vAlbWorldPos.x * 0.22 + vAlbWorldPos.z * 0.19);
+          float lava = clamp(fissureMask, 0.0, 1.0) * localC * pulse;
+          vec3 lavaCol = mix(vec3(0.85, 0.12, 0.015), vec3(1.38, 0.58, 0.10), smoothstep(0.35, 0.92, lava));
+          gl_FragColor.rgb += lavaCol * lava * 0.88;
+              `
+              : foliageBurn
+                ? `
+          // Sparse glowing smoldering ember tips on blackened burnt cherry & pine branches
+          float pulse = 0.75 + 0.25 * sin(uCataclysmTime * 4.5 + vAlbWorldPos.x * 0.6 + vAlbWorldPos.z * 0.5);
+          float emberTip = smoothstep(0.76, 0.96, sootVar) * localC * pulse;
+          gl_FragColor.rgb += vec3(1.25, 0.30, 0.04) * emberTip * 0.85;
+                `
+                : `
+          // Buildings: NO spaghetti lines! Just hot smoldering scorched embers at lower heat zones & warm firelight rim
+          float pulse = 0.80 + 0.20 * sin(uCataclysmTime * 5.0 + vAlbWorldPos.x * 0.4 + vAlbWorldPos.y * 0.6);
+          float heatBase = smoothstep(3.8, 0.2, vAlbWorldPos.y) * smoothstep(0.58, 0.92, sootVar) * localC * pulse;
+          gl_FragColor.rgb += vec3(1.05, 0.24, 0.03) * heatBase * 0.55;
+                `
+          }
+
+          // Subtle fiery orange rim bounce from surrounding flames
+          gl_FragColor.rgb += vec3(0.95, 0.26, 0.05) * albFres * localC * 0.28;
+        }`;
+
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <dithering_fragment>',
         `vec3 albN = normalize(vAlbWorldNormal);
@@ -138,16 +291,17 @@ export function createMaterialLibrary(renderer) {
         gl_FragColor.rgb += gl_FragColor.rgb * celBand;
         // Lift dark undersides subtly toward cool alpine lavender-blue (never muddy black)
         vec3 coolTint = vec3(0.42, 0.42, 0.78);
-        float shadowFactor = (1.0 - albUp) * ${(coolShadowLift * 1.55).toFixed(3)};
+        float shadowFactor = (1.0 - albUp) * ${(coolShadowLift * 1.55).toFixed(3)} * (1.0 - uCataclysm);
         gl_FragColor.rgb = mix(gl_FragColor.rgb, max(gl_FragColor.rgb, coolTint * 0.48), shadowFactor);
         // Painted violet-blue shadow pooling in deep shade
         float albShade = 1.0 - smoothstep(0.01, 0.11, albLum);
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * vec3(0.86, 0.90, 1.24) + vec3(0.010, 0.008, 0.026), albShade * 0.22);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * vec3(0.86, 0.90, 1.24) + vec3(0.010, 0.008, 0.026), albShade * 0.22 * (1.0 - uCataclysm));
         // Crisp anime silhouette rim: cool sky rim on top-facing edges, warm golden sunlight on sides
         vec3 albRimSky = vec3(${rimColor[0].toFixed(2)}, ${rimColor[1].toFixed(2)}, ${rimColor[2].toFixed(2)});
         vec3 albRimSun = vec3(1.0, 0.84, 0.58);
         vec3 albRim = mix(albRimSun, albRimSky, albUp * albUp);
-        gl_FragColor.rgb += albRim * albFres * ${(rimStrength * 1.85).toFixed(3)} * (0.45 + 0.55 * albUp);
+        gl_FragColor.rgb += albRim * albFres * ${(rimStrength * 1.85).toFixed(3)} * (0.45 + 0.55 * albUp) * (1.0 - uCataclysm * 0.85);
+        ${cataclysmFrag}
         #include <dithering_fragment>`
       );
     };
@@ -173,7 +327,7 @@ export function createMaterialLibrary(renderer) {
     emissive: new T.Color('#3a2216'),
     emissiveIntensity: 0.55
   });
-  applyStylizedShader(barkMat, { rimStrength: 0.16, coolShadowLift: 0.14 });
+  applyStylizedShader(barkMat, { rimStrength: 0.16, coolShadowLift: 0.14, foliageBurn: true });
 
   const stoneMat = new T.MeshStandardMaterial({
     map: proc.graniteColor,
@@ -186,7 +340,8 @@ export function createMaterialLibrary(renderer) {
   applyStylizedShader(stoneMat, {
     snow: { strength: 0.25, minY: 0.68, noiseScale: 1.15 },
     rimStrength: 0.18,
-    coolShadowLift: 0.14
+    coolShadowLift: 0.14,
+    shatter: true
   });
 
   // Original chiseled flat-shaded weathered granite boulder material (restored from pre-today 8b540c8)
@@ -229,7 +384,8 @@ export function createMaterialLibrary(renderer) {
   applyStylizedShader(stoneDarkMat, {
     snow: { strength: 0.34, minY: 0.60, noiseScale: 1.2 },
     rimStrength: 0.18,
-    coolShadowLift: 0.16
+    coolShadowLift: 0.16,
+    shatter: true
   });
 
   const gravelMat = new T.MeshStandardMaterial({
@@ -243,6 +399,7 @@ export function createMaterialLibrary(renderer) {
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1
   });
+  applyStylizedShader(gravelMat, { rimStrength: 0.04, coolShadowLift: 0.08, groundCracks: true });
 
   const groundMat = new T.MeshStandardMaterial({
     map: proc.grassColor,
@@ -256,7 +413,8 @@ export function createMaterialLibrary(renderer) {
   applyStylizedShader(groundMat, {
     snow: { strength: 0.12, minY: 0.86, noiseScale: 0.42 },
     rimStrength: 0.04,
-    coolShadowLift: 0.08
+    coolShadowLift: 0.08,
+    groundCracks: true
   });
 
   const woodMat = new T.MeshStandardMaterial({
@@ -268,7 +426,7 @@ export function createMaterialLibrary(renderer) {
     roughness: 0.78,
     metalness: 0.02
   });
-  applyStylizedShader(woodMat, { rimStrength: 0.16, coolShadowLift: 0.12 });
+  applyStylizedShader(woodMat, { rimStrength: 0.16, coolShadowLift: 0.12, shatter: true });
 
   const woodDarkMat = new T.MeshStandardMaterial({
     color: '#8c6652',
@@ -279,7 +437,7 @@ export function createMaterialLibrary(renderer) {
     roughness: 0.82,
     metalness: 0.02
   });
-  applyStylizedShader(woodDarkMat, { rimStrength: 0.18, coolShadowLift: 0.15 });
+  applyStylizedShader(woodDarkMat, { rimStrength: 0.18, coolShadowLift: 0.15, shatter: true });
 
   const roofTileMat = new T.MeshStandardMaterial({
     color: '#9ba8b8',
@@ -294,7 +452,8 @@ export function createMaterialLibrary(renderer) {
   applyStylizedShader(roofTileMat, {
     snow: { strength: 0.26, minY: 0.66, noiseScale: 1.05 },
     rimStrength: 0.20,
-    coolShadowLift: 0.12
+    coolShadowLift: 0.12,
+    shatter: true
   });
 
   // Deep Joseon charcoal-slate Giwa roof ceramic tiles for the Royal Palace complex (crisp dark silhouette!)
@@ -310,7 +469,8 @@ export function createMaterialLibrary(renderer) {
   });
   applyStylizedShader(palaceRoofMat, {
     rimStrength: 0.14,
-    coolShadowLift: 0.16
+    coolShadowLift: 0.16,
+    shatter: true
   });
 
   // Warm ivory Korean hanji lattice sliding doors (for lakeside tea house)
@@ -324,6 +484,7 @@ export function createMaterialLibrary(renderer) {
     roughness: 0.80,
     metalness: 0.0
   });
+  applyStylizedShader(hanjiMat, { rimStrength: 0.12, coolShadowLift: 0.08, shatter: true });
 
   // Warm glowing hanji core for granite stone lanterns
   const shojiMat = new T.MeshStandardMaterial({
@@ -332,6 +493,7 @@ export function createMaterialLibrary(renderer) {
     emissiveIntensity: 1.62,
     roughness: 0.52
   });
+  applyStylizedShader(shojiMat, { rimStrength: 0.10, coolShadowLift: 0.06, shatter: true });
 
   // Bleed-safe painterly sakura blossom-cluster alpha card (restored from pre-today 8b540c8)
   const sakuraCardMat = new T.MeshStandardMaterial({
@@ -347,7 +509,8 @@ export function createMaterialLibrary(renderer) {
     wind: { heightStart: 0.12, amp: 0.055, speed: 1.35 },
     rimStrength: 0.20,
     rimColor: [1.0, 0.90, 0.95],
-    coolShadowLift: 0.12
+    coolShadowLift: 0.12,
+    foliageBurn: true
   });
   const blossomCardMat = sakuraCardMat;
 
@@ -363,7 +526,8 @@ export function createMaterialLibrary(renderer) {
     wind: { heightStart: 0.15, amp: 0.032, speed: 1.1 },
     rimStrength: 0.10,
     rimColor: [0.76, 0.88, 0.95],
-    coolShadowLift: 0.14
+    coolShadowLift: 0.14,
+    foliageBurn: true
   });
 
   const grassCardMat = evergreenMat;
@@ -387,7 +551,8 @@ export function createMaterialLibrary(renderer) {
     snow: { strength: 0.16, minY: 0.78, noiseScale: 1.45 },
     rimStrength: 0.20,
     rimColor: [0.85, 0.96, 0.84],
-    coolShadowLift: 0.16
+    coolShadowLift: 0.16,
+    foliageBurn: true
   });
 
   // Solid faceted sakura canopy clumps (restored from pre-today 8b540c8)
@@ -403,7 +568,8 @@ export function createMaterialLibrary(renderer) {
     snow: { strength: 0.14, minY: 0.82, noiseScale: 1.6 },
     rimStrength: 0.2,
     rimColor: [1.0, 0.9, 0.95],
-    coolShadowLift: 0.1
+    coolShadowLift: 0.1,
+    foliageBurn: true
   });
 
   const dancheongSageMat = new T.MeshStandardMaterial({
@@ -426,7 +592,7 @@ export function createMaterialLibrary(renderer) {
     roughness: 0.92,
     metalness: 0.02
   });
-  applyStylizedShader(bakseokMat, { rimStrength: 0.08, coolShadowLift: 0.10 });
+  applyStylizedShader(bakseokMat, { rimStrength: 0.08, coolShadowLift: 0.10, groundCracks: true });
 
   const vermilionPillarMat = new T.MeshStandardMaterial({
     color: '#b83c30',
@@ -436,14 +602,14 @@ export function createMaterialLibrary(renderer) {
     roughness: 0.72,
     metalness: 0.04
   });
-  applyStylizedShader(vermilionPillarMat, { rimStrength: 0.20, coolShadowLift: 0.14 });
+  applyStylizedShader(vermilionPillarMat, { rimStrength: 0.20, coolShadowLift: 0.14, shatter: true });
 
   const dancheongBeamMat = new T.MeshStandardMaterial({
     map: proc.dancheongColor,
     roughness: 0.74,
     metalness: 0.04
   });
-  applyStylizedShader(dancheongBeamMat, { rimStrength: 0.18, coolShadowLift: 0.14 });
+  applyStylizedShader(dancheongBeamMat, { rimStrength: 0.18, coolShadowLift: 0.14, shatter: true });
 
   const kkotdamMat = new T.MeshStandardMaterial({
     map: proc.kkotdamColor,
@@ -455,7 +621,8 @@ export function createMaterialLibrary(renderer) {
   applyStylizedShader(kkotdamMat, {
     snow: { strength: 0.16, minY: 0.78, noiseScale: 1.2 },
     rimStrength: 0.16,
-    coolShadowLift: 0.14
+    coolShadowLift: 0.14,
+    shatter: true
   });
 
   const palacePlasterMat = new T.MeshStandardMaterial({
@@ -463,7 +630,7 @@ export function createMaterialLibrary(renderer) {
     roughness: 0.90,
     metalness: 0.0
   });
-  applyStylizedShader(palacePlasterMat, { rimStrength: 0.14, coolShadowLift: 0.12 });
+  applyStylizedShader(palacePlasterMat, { rimStrength: 0.14, coolShadowLift: 0.12, shatter: true });
 
   // Soft warm Hanji lattice for large palace walls & gatehouse (avoids twilight bloom blow-out!)
   const palaceHanjiMat = new T.MeshStandardMaterial({
@@ -476,6 +643,7 @@ export function createMaterialLibrary(renderer) {
     roughness: 0.84,
     metalness: 0.0
   });
+  applyStylizedShader(palaceHanjiMat, { rimStrength: 0.12, coolShadowLift: 0.08, shatter: true });
 
   const irworobongdoMat = new T.MeshStandardMaterial({
     map: proc.irworobongdoTex,
@@ -491,7 +659,7 @@ export function createMaterialLibrary(renderer) {
     roughness: 0.42,
     metalness: 0.72
   });
-  applyStylizedShader(palaceBronzeMat, { rimStrength: 0.24, coolShadowLift: 0.12 });
+  applyStylizedShader(palaceBronzeMat, { rimStrength: 0.24, coolShadowLift: 0.12, shatter: true });
 
   const ropeMat = new T.MeshStandardMaterial({
     color: '#a68f6c',
@@ -508,7 +676,8 @@ export function createMaterialLibrary(renderer) {
   applyStylizedShader(bakedPropsMat, {
     snow: { strength: 0.16, minY: 0.80, noiseScale: 1.6 },
     rimStrength: 0.16,
-    coolShadowLift: 0.14
+    coolShadowLift: 0.14,
+    shatter: true
   });
 
   const lilyPadMat = new T.MeshStandardMaterial({
@@ -1247,6 +1416,7 @@ export function globalBatchStaticScene(scene, roots, lib, skipObjects = []) {
     materials.woodMat,
     materials.woodDarkMat,
     materials.roofTileMat,
+    materials.palaceRoofMat,
     materials.hanjiMat,
     materials.shojiMat,
     materials.bakseokMat,
@@ -1308,6 +1478,32 @@ export function globalBatchStaticScene(scene, roots, lib, skipObjects = []) {
       }
       g.clearGroups();
       g.applyMatrix4(obj.matrixWorld);
+
+      // Tag every individual merged architectural piece with its own world centroid & chaos seed
+      // so the Cataclysm GPU shader can crack, blast, rotate, and collapse every single roof/wall/pillar independently!
+      g.computeBoundingBox();
+      const bb = g.boundingBox;
+      const scx = (bb.min.x + bb.max.x) * 0.5;
+      const scy = (bb.min.y + bb.max.y) * 0.5;
+      const scz = (bb.min.z + bb.max.z) * 0.5;
+      const vCount = g.attributes.position.count;
+      const shardCenterArr = new Float32Array(vCount * 3);
+      const shardSeedArr = new Float32Array(vCount * 4);
+      const h1 = Math.abs(Math.sin(scx * 12.9898 + scy * 78.233 + scz * 37.719) * 43758.5453) % 1;
+      const h2 = Math.abs(Math.sin(scx * 93.9898 + scy * 17.133 + scz * 61.217) * 24634.6345) % 1;
+      const h3 = Math.abs(Math.sin(scx * 41.321 + scy * 59.811 + scz * 19.473) * 19283.7465) % 1;
+      const waveDelay = Math.min(1.0, h1 * 0.55 + Math.max(0, Math.min(1, scy / 10.0)) * 0.45);
+      for (let i = 0; i < vCount; i++) {
+        shardCenterArr[i * 3] = scx;
+        shardCenterArr[i * 3 + 1] = scy;
+        shardCenterArr[i * 3 + 2] = scz;
+        shardSeedArr[i * 4] = h1;
+        shardSeedArr[i * 4 + 1] = h2;
+        shardSeedArr[i * 4 + 2] = h3;
+        shardSeedArr[i * 4 + 3] = waveDelay;
+      }
+      g.setAttribute('aShardCenter', new T.BufferAttribute(shardCenterArr, 3));
+      g.setAttribute('aShardSeed', new T.BufferAttribute(shardSeedArr, 4));
 
       if (primaryTextured.has(mat)) {
         g.deleteAttribute('color');

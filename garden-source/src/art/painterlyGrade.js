@@ -22,7 +22,9 @@ const PainterlyGradeShader = {
     uSplitStrength: { value: 0.13 },
     uSharpen: { value: 0.36 },
     uVignette: { value: 0.22 },
-    uLift: { value: 0.008 }
+    uLift: { value: 0.008 },
+    uCataclysm: { value: 0.0 },
+    uCataclysmFlash: { value: 0.0 }
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -42,6 +44,8 @@ const PainterlyGradeShader = {
     uniform float uSharpen;
     uniform float uVignette;
     uniform float uLift;
+    uniform float uCataclysm;
+    uniform float uCataclysmFlash;
     varying vec2 vUv;
 
     float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
@@ -50,6 +54,14 @@ const PainterlyGradeShader = {
       vec2 px = 1.0 / uResolution;
       vec4 src = texture2D(tDiffuse, vUv);
       vec3 c = src.rgb;
+      if (uCataclysmFlash > 0.005 || uCataclysm > 0.01) {
+        vec2 rad = (vUv - 0.5);
+        float caShift = (uCataclysmFlash * 0.011 + uCataclysm * 0.0022) * length(rad);
+        float rCh = texture2D(tDiffuse, vUv + rad * caShift).r;
+        float bCh = texture2D(tDiffuse, vUv - rad * caShift).b;
+        c.r = mix(c.r, rCh, 0.85);
+        c.b = mix(c.b, bCh, 0.85);
+      }
 
       // Edge-aware sharpen (cross kernel), clamped so it never rings on bright edges
       if (uSharpen > 0.0) {
@@ -84,11 +96,24 @@ const PainterlyGradeShader = {
       c = mix(c, clamp(sc, 0.0, 1.0), uContrast);
       c += uLift * uShadowTint;
 
-      // Soft painterly vignette, slightly warm-violet in the corners
+      // Soft painterly vignette (deepens into scorched blood-ash vignette during cataclysm!)
       vec2 d = vUv - 0.5;
       d.x *= uResolution.x / uResolution.y * 0.72;
       float vig = smoothstep(0.25, 0.95, length(d));
-      c = mix(c, c * vec3(0.62, 0.55, 0.72), vig * uVignette);
+      vec3 vigTint = mix(vec3(0.62, 0.55, 0.72), vec3(0.26, 0.08, 0.06), uCataclysm);
+      c = mix(c, c * vigTint, vig * (uVignette + uCataclysm * 0.44));
+
+      if (uCataclysm > 0.001) {
+        // Dark-fantasy inferno grade: crushed ash shadows + blazing orange-crimson highlights
+        float l2 = luma(c);
+        vec3 ashShadow = vec3(0.68, 0.50, 0.48);
+        vec3 emberHigh = vec3(1.18, 0.88, 0.70);
+        c *= mix(ashShadow, emberHigh, smoothstep(0.12, 0.68, l2));
+        c = mix(c, clamp(c * c * (3.0 - 2.0 * c), 0.0, 1.0), uCataclysm * 0.24);
+      }
+      if (uCataclysmFlash > 0.005) {
+        c += vec3(1.0, 0.36, 0.10) * uCataclysmFlash * 0.34;
+      }
 
       gl_FragColor = vec4(clamp(c, 0.0, 1.0), src.a);
     }`

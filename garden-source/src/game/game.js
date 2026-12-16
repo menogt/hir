@@ -295,6 +295,11 @@ export function createGame(ctx) {
     moonIsland.flare();
   }
 
+  function triggerCataclysm(corrupt, announce = true) {
+    ctx.setCataclysm?.(!!corrupt);
+    if (announce) net.sendEvent('cataclysm', { corrupt: !!corrupt });
+  }
+
   // Hangout RPG systems (emotes, chat bubbles, Tea & Talk deck, Starfall, Race, Boss Trial)
   const hangout = createHangout({
     scene,
@@ -316,6 +321,7 @@ export function createGame(ctx) {
     toast: ctx.toast,
     chime: ctx.chime,
     onSecretShow: (kind, announce, text) => triggerSecretShow(kind, announce, null, text),
+    onCataclysm: (corrupt, announce = true) => triggerCataclysm(corrupt, announce),
     onRefreshHud: () => refreshHud()
   });
 
@@ -692,6 +698,9 @@ export function createGame(ctx) {
         break;
       case 'secretShow':
         if (p?.kind) triggerSecretShow(p.kind, false, p.anchor || null, p.text || '');
+        break;
+      case 'cataclysm':
+        triggerCataclysm(!!p?.corrupt, false);
         break;
       default:
         break;
