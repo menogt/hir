@@ -3269,7 +3269,9 @@ function frame(now) {
 
       const nx = player.position.x + velocity.x * dt;
       const nz = player.position.z + velocity.z * dt;
-      const blocked = isPlayerBlocked(nx, nz, colliders);
+      const curY = player.position.y;
+      const stuckNow = cataclysm.getIntensity() > 0.2 && isPlayerBlocked(player.position.x, player.position.z, colliders, cataclysm, curY);
+      const blocked = stuckNow ? false : isPlayerBlocked(nx, nz, colliders, cataclysm, curY);
 
       const speed = Math.hypot(velocity.x, velocity.z);
       if (!blocked) {
@@ -3279,10 +3281,28 @@ function frame(now) {
           movedWhileWalking = true;
           seatedSpot = null;
         }
+      } else {
+        // Smooth wall & rubble sliding along open axes so weaving through shattered ruins feels crisp & natural!
+        const slideX = !isPlayerBlocked(nx, player.position.z, colliders, cataclysm, curY);
+        const slideZ = !isPlayerBlocked(player.position.x, nz, colliders, cataclysm, curY);
+        if (slideX) {
+          player.position.x = nx;
+          if (Math.abs(velocity.x) > 0.5) {
+            movedWhileWalking = true;
+            seatedSpot = null;
+          }
+        } else if (slideZ) {
+          player.position.z = nz;
+          if (Math.abs(velocity.z) > 0.5) {
+            movedWhileWalking = true;
+            seatedSpot = null;
+          }
+        }
       }
       if (currentAvatar?.activeEmote !== 'sit') seatedSpot = null;
-      // jump / glide / updraft vertical motion (falls back to ground-snapping without the game layer)
-      const groundY = getWalkableHeight(player.position.x, player.position.z, player.position.y) + (seatedSpot?.yOffset || 0);
+      // jump / glide / updraft vertical motion + climbable ruined slabs & fallen rubble height!
+      const baseWalkY = getWalkableHeight(player.position.x, player.position.z, player.position.y);
+      const groundY = cataclysm.getWalkableHeightAt(player.position.x, player.position.z, baseWalkY) + (seatedSpot?.yOffset || 0);
       player.position.y = game ? game.updateVertical(dt, t, groundY) : groundY;
       if (game?.abilities.airborne) movedWhileWalking = false;
       if (speed > 0.18) {
@@ -4007,7 +4027,7 @@ game = createGame({
   reduced,
   mobile,
   getGround: getTerrainHeight,
-  getWalkable: getWalkableHeight,
+  getWalkable: (x, z, curY) => cataclysm.getWalkableHeightAt(x, z, getWalkableHeight(x, z, curY)),
   isFree: (x, z) => !isPlayerBlocked(x, z, colliders) && pondSignedDistance(x, z) > 0.8,
   findFree: findFreeSpot,
   heroSites: HERO_SITES,
@@ -4031,7 +4051,7 @@ game = createGame({
     overrideCameraView = pos ? { pos, look } : null;
   },
   getMoodKey: () => MOOD_PRESETS[moodIndex].key,
-  isBlocked: (x, z) => isPlayerBlocked(x, z, colliders),
+  isBlocked: (x, z) => isPlayerBlocked(x, z, colliders, cataclysm, player.position.y),
   onPartnerOrganKey: (key, name) => hearPartnerOrganKey(key, name),
   setMoodByKey,
   setCataclysm: (corrupt, opts) => triggerWorldCataclysm(corrupt, opts),
@@ -4157,6 +4177,12 @@ window.gardenGame = () => game;
 window.setGardenMood = (key) => setMoodByKey(key, true);
 window.triggerCataclysm = (opts = {}) => triggerWorldCataclysm(true, opts);
 window.restoreWorld = (opts = {}) => triggerWorldCataclysm(false, opts);
+window.testRuinPhysics = (x, z, curY = 0) => ({
+  baseY: Number(getWalkableHeight(x, z, curY).toFixed(3)),
+  ruinY: Number(cataclysm.getWalkableHeightAt(x, z, getWalkableHeight(x, z, curY)).toFixed(3)),
+  blocked: isPlayerBlocked(x, z, colliders, cataclysm, curY),
+  ruinBlocked: cataclysm.isBlockedByRuins(x, z, curY)
+});
 if (new URLSearchParams(location.search).get('world') === 'ruined') {
   triggerWorldCataclysm(true, { instant: true });
 }
@@ -4169,7 +4195,7 @@ window.setQualityPreset = (level) => {
 };
 window.teleportPlayer = (x, z, targetYaw = 0, targetPitch = null) => {
   overrideCameraView = null;
-  player.position.set(x, getWalkableHeight(x, z), z);
+  player.position.set(x, cataclysm.getWalkableHeightAt(x, z, getWalkableHeight(x, z)), z);
   player.rotation.y = targetYaw + Math.PI;
   yaw = targetYaw;
   if (typeof targetPitch === 'number') {

@@ -415,6 +415,83 @@ export function createCataclysmSystem({ scene, getAudioCtx, isSoundEnabled, redu
   });
 
   // ============================================================================
+  // 4B. 38 WALKABLE COLLAPSED MASONRY SLABS & TILTED RUBBLE MOUNDS (1 InstancedMesh!)
+  //     Real solid tilted stone slabs & fallen roof sections you can actually climb OVER!
+  // ============================================================================
+  const ruinSlabSpecs = [
+    // Gwanghwamun & Outer Plaza fallen masonry ramps
+    { x: -1.8, z: 130.5, w: 3.4, d: 4.2, rot: 0.22, lowH: 0.05, highH: 0.85 },
+    { x: 3.2, z: 122.0, w: 3.0, d: 3.8, rot: -0.45, lowH: 0.05, highH: 0.92 },
+    { x: -6.5, z: 116.5, w: 3.8, d: 3.2, rot: 0.65, lowH: 0.05, highH: 0.78 },
+    // Heungnyemun & Yeongjegyo Forecourt collapsed slabs
+    { x: 2.8, z: 106.5, w: 3.2, d: 4.0, rot: -0.28, lowH: 0.05, highH: 0.82 },
+    { x: -4.2, z: 88.5, w: 3.6, d: 3.8, rot: 0.40, lowH: 0.05, highH: 0.88 },
+    { x: 5.5, z: 83.0, w: 3.0, d: 3.5, rot: -0.55, lowH: 0.05, highH: 0.76 },
+    // Jojeong Grand Courtyard & Geunjeongjeon Woldae shattered rubble climbs!
+    { x: -3.4, z: 72.0, w: 3.6, d: 4.4, rot: 0.18, lowH: 0.05, highH: 0.95 },
+    { x: 4.6, z: 66.5, w: 3.2, d: 3.8, rot: -0.35, lowH: 0.05, highH: 0.84 },
+    { x: -8.5, z: 60.0, w: 4.0, d: 3.6, rot: 0.52, lowH: 0.05, highH: 1.05 },
+    { x: 9.2, z: 58.5, w: 3.8, d: 3.4, rot: -0.62, lowH: 0.05, highH: 0.98 },
+    { x: -2.8, z: 57.5, w: 4.2, d: 4.8, rot: 0.12, lowH: 0.08, highH: 1.18 },
+    { x: 6.4, z: 50.8, w: 3.8, d: 4.2, rot: -0.25, lowH: 0.08, highH: 1.08 },
+    { x: -14.2, z: 48.0, w: 4.2, d: 3.8, rot: 0.75, lowH: 0.05, highH: 1.12 },
+    { x: 14.5, z: 47.5, w: 4.0, d: 3.6, rot: -0.78, lowH: 0.05, highH: 1.05 },
+    { x: -23.5, z: 54.0, w: 3.8, d: 4.0, rot: 0.30, lowH: 0.05, highH: 0.92 },
+    { x: 23.5, z: 54.0, w: 3.8, d: 4.0, rot: -0.30, lowH: 0.05, highH: 0.92 },
+    { x: -18.0, z: 36.5, w: 3.6, d: 3.8, rot: 0.42, lowH: 0.05, highH: 0.88 },
+    { x: 18.0, z: 36.5, w: 3.6, d: 3.8, rot: -0.42, lowH: 0.05, highH: 0.88 },
+    // Kkotdam Wall Breach Ramps (climb straight over fallen flower-wall rubble into Secret Garden!)
+    { x: -12.0, z: 26.2, w: 3.6, d: 4.6, rot: 0.08, lowH: 0.05, highH: 0.92 },
+    { x: 14.0, z: 26.2, w: 3.6, d: 4.6, rot: -0.10, lowH: 0.05, highH: 0.92 },
+    { x: 2.2, z: 29.8, w: 3.4, d: 4.2, rot: 0.24, lowH: 0.05, highH: 0.84 },
+    // Gyeonghoeru West Wing lakeside fallen stone slabs
+    { x: -30.0, z: 50.0, w: 3.2, d: 3.8, rot: 0.20, lowH: 0.05, highH: 0.78 },
+    { x: -30.2, z: 56.2, w: 3.2, d: 3.8, rot: -0.22, lowH: 0.05, highH: 0.80 },
+    // Donggung East Wing collapsed courtyard masonry
+    { x: 42.5, z: 62.0, w: 3.6, d: 3.8, rot: 0.35, lowH: 0.05, highH: 0.88 },
+    { x: 50.8, z: 48.0, w: 3.6, d: 3.8, rot: -0.40, lowH: 0.05, highH: 0.85 },
+    // Huwon Secret Garden broken masonry & fallen timber mounds
+    { x: -3.2, z: 14.8, w: 3.2, d: 3.6, rot: 0.35, lowH: 0.05, highH: 0.72 },
+    { x: 4.8, z: 12.2, w: 3.0, d: 3.4, rot: -0.48, lowH: 0.05, highH: 0.68 },
+    { x: -11.5, z: 5.5, w: 3.4, d: 3.6, rot: 0.55, lowH: 0.05, highH: 0.78 },
+    { x: 11.2, z: 4.2, w: 3.2, d: 3.6, rot: -0.38, lowH: 0.05, highH: 0.74 },
+    { x: -6.5, z: -5.2, w: 3.4, d: 3.8, rot: 0.28, lowH: 0.05, highH: 0.84 },
+    { x: 6.2, z: -4.8, w: 3.2, d: 3.6, rot: -0.32, lowH: 0.05, highH: 0.78 },
+    { x: -1.8, z: -16.2, w: 3.8, d: 4.0, rot: 0.16, lowH: 0.05, highH: 0.86 },
+    { x: 17.2, z: -1.2, w: 3.0, d: 3.4, rot: 0.12, lowH: 0.05, highH: 0.66 }
+  ];
+
+  // Sculpted jagged wedge-slab geometry (sloping from lowH at +Z to highH at -Z, walkable ramp!)
+  const slabGeo = (() => {
+    const g = new T.BoxGeometry(1.0, 1.0, 1.0, 4, 2, 4).toNonIndexed();
+    const pos = g.attributes.position;
+    const ember = new Float32Array(pos.count);
+    for (let i = 0; i < pos.count; i++) {
+      let x = pos.getX(i);
+      let y = pos.getY(i); // -0.5..+0.5
+      let z = pos.getZ(i); // -0.5..+0.5
+      const rampT = 0.5 - z; // 0 at +Z edge -> 1 at -Z crest
+      const jag = 1.0 + Math.sin(x * 9.3 + z * 7.1) * 0.08;
+      if (y > 0) {
+        y = (0.14 + rampT * 0.86) * jag;
+      } else {
+        y = -0.32;
+      }
+      pos.setXYZ(i, x * jag, y, z * jag);
+      ember[i] = Math.abs(x) > 0.42 || Math.abs(z) > 0.42 ? 0.84 : 0.25;
+    }
+    g.computeVertexNormals();
+    g.setAttribute('aEmber', new T.BufferAttribute(ember, 1));
+    return g;
+  })();
+
+  const ruinSlabsInst = new T.InstancedMesh(slabGeo, debrisMat, ruinSlabSpecs.length);
+  ruinSlabsInst.frustumCulled = false;
+  ruinSlabsInst.castShadow = true;
+  ruinSlabsInst.receiveShadow = true;
+  root.add(ruinSlabsInst);
+
+  // ============================================================================
   // 5. EXPANDING MOLTEN SHOCKWAVE RINGS + SKY-SPLITTING CRIMSON LIGHTNING RIFTS
   // ============================================================================
   const shockRings = [0, 1].map((idx) => {
@@ -792,8 +869,9 @@ export function createCataclysmSystem({ scene, getAudioCtx, isSoundEnabled, redu
     }
     smokeInst.instanceMatrix.needsUpdate = true;
 
-    // 2. Update 240 Physical Flying & Bouncing Debris Shards!
+    // 2. Update 240 Physical Flying & Bouncing Debris Shards + 33 Walkable Collapsed Masonry Slabs!
     const gravity = -19.5;
+    const activeEruptersStart = debrisCount - 24; // Keep first ~216 chunks as permanent solid/walkable rubble once settled!
     for (let i = 0; i < debrisCount; i++) {
       const d = debris[i];
       if (target === 1) {
@@ -823,11 +901,11 @@ export function createCataclysmSystem({ scene, getAudioCtx, isSoundEnabled, redu
                 d.vx = d.vy = d.vz = 0;
               }
             }
-          } else if (progress >= 0.98) {
-            // Periodic secondary fiery roof eruptions so the ruined city feels alive & chaotic!
+          } else if (progress >= 0.98 && i >= activeEruptersStart) {
+            // Only the dedicated last 24 chunks re-erupt from burning roofs so walkable rubble under your feet stays rock-solid!
             d.relaunchTimer -= dt;
             if (d.relaunchTimer <= 0) {
-              d.relaunchTimer = 8.0 + rng() * 18.0;
+              d.relaunchTimer = 6.0 + rng() * 12.0;
               launchDebrisChunk(d, false);
             }
           }
@@ -852,6 +930,24 @@ export function createCataclysmSystem({ scene, getAudioCtx, isSoundEnabled, redu
       debrisInst.setMatrixAt(i, dummy.matrix);
     }
     debrisInst.instanceMatrix.needsUpdate = true;
+
+    // Update Walkable Collapsed Masonry Slabs (emerge cleanly out of the shattering earth & retract on /restore!)
+    const slabP = T.MathUtils.smoothstep(progress, 0.14, 0.62);
+    for (let i = 0; i < ruinSlabSpecs.length; i++) {
+      const s = ruinSlabSpecs[i];
+      if (slabP <= 0.01) {
+        dummy.scale.setScalar(0.0001);
+        dummy.position.set(s.x, -50, s.z);
+      } else {
+        const baseH = getGroundHeight(s.x, s.z);
+        dummy.position.set(s.x, baseH - (1.0 - slabP) * 1.2, s.z);
+        dummy.rotation.set(0, s.rot, 0);
+        dummy.scale.set(s.w, s.highH * slabP, s.d);
+      }
+      dummy.updateMatrix();
+      ruinSlabsInst.setMatrixAt(i, dummy.matrix);
+    }
+    ruinSlabsInst.instanceMatrix.needsUpdate = true;
 
     // 3. Expanding Molten Shockwave Rings
     shockRings.forEach((sr) => {
@@ -936,11 +1032,113 @@ export function createCataclysmSystem({ scene, getAudioCtx, isSoundEnabled, redu
     return { intensity: eased, shakeOffset: quakeOffset, flash: flashPulse };
   }
 
+  // ============================================================================
+  // 10. PLAYABLE RUINED-WORLD PHYSICS (Climbable Slabs, Solid Rubble & Wall Breaches!)
+  //     Returns 0 effect when in the Uncorrupted Chill Version (progress <= 0.05).
+  // ============================================================================
+  const activeEruptersLimit = debrisCount - 24;
+
+  function getWalkableHeightAt(x, z, baseH) {
+    const cAmt = cataclysmUniforms.uCataclysm.value;
+    if (cAmt <= 0.05) return baseH;
+    let h = baseH;
+
+    // 1. Climbable tilted fallen masonry slabs & rubble ramps!
+    const slabP = T.MathUtils.smoothstep(progress, 0.14, 0.62);
+    if (slabP > 0.05) {
+      for (let i = 0; i < ruinSlabSpecs.length; i++) {
+        const s = ruinSlabSpecs[i];
+        const dx = x - s.x;
+        const dz = z - s.z;
+        const maxR = Math.max(s.w, s.d) * 0.72;
+        if (dx * dx + dz * dz > maxR * maxR) continue;
+        // Exact Three.js rotateY(s.rot) world -> local inverse
+        const cr = Math.cos(s.rot);
+        const sr = Math.sin(s.rot);
+        const lx = dx * cr - dz * sr;
+        const lz = dx * sr + dz * cr;
+        const hw = s.w * 0.56;
+        const hd = s.d * 0.56;
+        if (Math.abs(lx) <= hw && Math.abs(lz) <= hd) {
+          const rampT = T.MathUtils.clamp((hd - lz) / (hd * 2), 0, 1);
+          const jagPeak = 1.0 + Math.max(0, Math.sin((lx / s.w) * 9.3 + (lz / s.d) * 7.1)) * 0.08 + 0.06;
+          const slabTop = getGroundHeight(s.x, s.z) + (0.14 + rampT * 0.86) * jagPeak * s.highH * slabP;
+          h = Math.max(h, slabTop);
+        }
+      }
+    }
+
+    // 2. Settled small/medium rubble chunks become step-up climbable broken stones!
+    for (let i = 0; i < activeEruptersLimit; i++) {
+      const d = debris[i];
+      if (!d.settled || d.sy >= 0.76) continue;
+      const r = Math.max(d.sx, d.sz) * 0.44;
+      const dist = Math.hypot(x - d.x, z - d.z);
+      if (dist < r) {
+        const tFall = Math.cos((dist / r) * Math.PI * 0.5);
+        h = Math.max(h, d.y + d.sy * 0.34 * tFall * cAmt);
+      }
+    }
+
+    // 3. Subtle uneven seismic fracture tilt across collapsed palace stone courtyards & terraces
+    if (baseH > 0.28) {
+      const heave = (Math.sin(x * 0.38 + z * 0.27) * 0.12 + Math.cos(x * 0.65 - z * 0.52) * 0.07) * cAmt;
+      h = Math.max(0.05, h + heave);
+    }
+    return h;
+  }
+
+  function isBlockedByRuins(x, z, curY = 0) {
+    const cAmt = cataclysmUniforms.uCataclysm.value;
+    if (cAmt <= 0.25) return false;
+
+    // 1. Massive settled fallen boulders & jagged stone blocks block you (unless jumping or standing high on a slab!)
+    for (let i = 0; i < activeEruptersLimit; i++) {
+      const d = debris[i];
+      if (!d.settled || d.sy < 0.76) continue;
+      const r = Math.max(d.sx, d.sz) * 0.38;
+      if (r < 0.42) continue;
+      const topY = d.y + d.sy * 0.48;
+      if (curY >= topY - 0.32) continue; // Can jump or walk over from a higher ruin slab!
+      if (Math.hypot(x - d.x, z - d.z) < r + 0.24) return true;
+    }
+
+    // 2. Ground-level blazing fire pillar cores block walking straight through roaring flames!
+    for (let i = 0; i < fireSites.length; i++) {
+      const f = fireSites[i];
+      if (f.y > 1.8) continue; // Rooftop flames stay overhead
+      const coreR = f.w * 0.22 * cAmt;
+      if (curY > f.y + 1.8) continue;
+      if (Math.hypot(x - f.x, z - f.z) < coreR + 0.24) return true;
+    }
+    return false;
+  }
+
+  function isColliderBreached(c) {
+    const cAmt = cataclysmUniforms.uCataclysm.value;
+    if (cAmt <= 0.45 || !c) return false;
+    // Never breach the outer fortress perimeter boundary walls (x = +/-65) so player stays inside the map!
+    if (Math.abs(c.x) > 61.5) return false;
+    // Open real blown-out breaches in shattered interior palace walls, Kkotdam flower walls & Woldae railings (~38% breached!)
+    if (c.z >= 25.0) {
+      const h = Math.abs(Math.sin(c.x * 0.34 + c.z * 0.29) * 43758.5453) % 1;
+      // Guaranteed wide walkable breaches right at our Kkotdam ramp crossings (-12, 26.2) & (+14, 26.2)!
+      if (Math.abs(c.z - 26.2) < 1.2 && (Math.abs(c.x + 12.0) < 2.6 || Math.abs(c.x - 14.0) < 2.6)) {
+        return true;
+      }
+      return h < 0.38;
+    }
+    return false;
+  }
+
   return {
     root,
     trigger,
     restore,
     update,
+    getWalkableHeightAt,
+    isBlockedByRuins,
+    isColliderBreached,
     isCorrupted: () => target === 1,
     getIntensity: () => cataclysmUniforms.uCataclysm.value
   };

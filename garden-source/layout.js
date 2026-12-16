@@ -990,7 +990,7 @@ export function getWalkableHeight(x, z, currentY = null) {
  * Returns true if the player is blocked from walking to (x, z).
  * Allows smooth walking across the arched bridge while blocking open pond water & obstacles.
  */
-export function isPlayerBlocked(x, z, colliders = []) {
+export function isPlayerBlocked(x, z, colliders = [], ruinPhysics = null, curY = 0) {
   if (x < WORLD_BOUNDS.minX || x > WORLD_BOUNDS.maxX || z < WORLD_BOUNDS.minZ || z > WORLD_BOUNDS.maxZ) {
     return true;
   }
@@ -1000,6 +1000,7 @@ export function isPlayerBlocked(x, z, colliders = []) {
     if (Math.abs(z - BRIDGE_CONFIG.z) > BRIDGE_CONFIG.deckHalfWidth - 0.14 && pondSignedDistance(x, z) < 0.25) {
       return true;
     }
+    if (ruinPhysics?.isBlockedByRuins?.(x, z, curY)) return true;
     return false;
   }
 
@@ -1010,8 +1011,10 @@ export function isPlayerBlocked(x, z, colliders = []) {
     }
     for (let i = 0; i < colliders.length; i++) {
       const c = colliders[i];
+      if (ruinPhysics?.isColliderBreached?.(c)) continue;
       if (Math.hypot(x - c.x, z - c.z) < c.r + 0.28) return true;
     }
+    if (ruinPhysics?.isBlockedByRuins?.(x, z, curY)) return true;
     return false;
   }
 
@@ -1019,8 +1022,10 @@ export function isPlayerBlocked(x, z, colliders = []) {
   if (isOnYeongjegyo(x, z, -0.22, 0.15) || isOnGyeonghoeruWalkable(x, z)) {
     for (let i = 0; i < colliders.length; i++) {
       const c = colliders[i];
+      if (ruinPhysics?.isColliderBreached?.(c)) continue;
       if (Math.hypot(x - c.x, z - c.z) < c.r + 0.28) return true;
     }
+    if (ruinPhysics?.isBlockedByRuins?.(x, z, curY)) return true;
     return false;
   }
 
@@ -1029,11 +1034,13 @@ export function isPlayerBlocked(x, z, colliders = []) {
     return true;
   }
 
-  // Solid colliders (tea house walls, jeongja columns, tree trunks, large boulders)
+  // Solid colliders (tea house walls, jeongja columns, tree trunks, large boulders — with dynamic breaches during Cataclysm!)
   for (let i = 0; i < colliders.length; i++) {
     const c = colliders[i];
+    if (ruinPhysics?.isColliderBreached?.(c)) continue;
     if (Math.hypot(x - c.x, z - c.z) < c.r + 0.28) return true;
   }
+  if (ruinPhysics?.isBlockedByRuins?.(x, z, curY)) return true;
   return false;
 }
 
