@@ -71,10 +71,12 @@ function enhanceRiggedMaterial(origMat, cacheKey, faceSpec, isPrince = false) {
     uGlance: { value: new T.Vector2(0, 0) },
     uCataclysm: cataclysmUniforms.uCataclysm,
     uCataclysmTime: cataclysmUniforms.uCataclysmTime,
-    uIsPrince: { value: isPrince ? 1.0 : 0.0 }
+    uIsPrince: { value: isPrince ? 1.0 : 0.0 },
+    uPrinceChairSit: { value: 0.0 },
+    uPrinceFloorSit: { value: 0.0 }
   };
 
-  mat.customProgramCacheKey = () => `${cacheKey}-v7-${isPrince ? 'p' : 'g'}`;
+  mat.customProgramCacheKey = () => `${cacheKey}-v8-${isPrince ? 'p' : 'g'}`;
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
 
@@ -82,12 +84,58 @@ function enhanceRiggedMaterial(origMat, cacheKey, faceSpec, isPrince = false) {
       .replace(
         '#include <common>',
         `#include <common>
-        varying vec3 vBindPos;`
+        varying vec3 vBindPos;
+        uniform float uIsPrince;
+        uniform float uPrinceChairSit;
+        uniform float uPrinceFloorSit;`
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-        vBindPos = position;`
+        vBindPos = position;
+        // PRINCE-ONLY PROPORTIONAL WAIST-HINGE SIT BEND (Princess untouched!):
+        // Moves the upper/lower body bend up to his golden belt (y = 0.70) instead of his low ankle bone (y = 0.36)!
+        if (uIsPrince > 0.5 && (uPrinceChairSit > 0.002 || uPrinceFloorSit > 0.002)) {
+          float armW = 0.0;
+          #ifdef USE_SKINNING
+            if (skinIndex.x >= 4.5 && skinIndex.x <= 10.5) armW += skinWeight.x;
+            if (skinIndex.y >= 4.5 && skinIndex.y <= 10.5) armW += skinWeight.y;
+            if (skinIndex.z >= 4.5 && skinIndex.z <= 10.5) armW += skinWeight.z;
+            if (skinIndex.w >= 4.5 && skinIndex.w <= 10.5) armW += skinWeight.w;
+          #endif
+          float bodyMask = 1.0 - smoothstep(0.05, 0.35, armW);
+          float hipY = 0.70;
+          float kneeY = 0.36;
+          if (position.y < hipY && bodyMask > 0.01) {
+            float dHip = hipY - position.y;
+            float hipSmooth = smoothstep(0.0, 0.14, dHip);
+
+            // 1) Chair / Royal Throne 90-deg L-bend: horizontal thighs from belt (0.70->0.36), vertical shins & shoes below knee (0.36->0.00)
+            if (uPrinceChairSit > 0.002) {
+              float dThigh = min(dHip, hipY - kneeY);
+              float dShin = max(0.0, kneeY - position.y);
+              float uThigh = dThigh / (hipY - kneeY);
+              float k = uPrinceChairSit * bodyMask * hipSmooth;
+              vec3 chairPos = transformed;
+              chairPos.y = hipY - dThigh * 0.12 - dShin * 0.96;
+              chairPos.z += dThigh * 0.92 + dShin * 0.14;
+              chairPos.x += sign(position.x) * smoothstep(0.02, 0.12, abs(position.x)) * uThigh * 0.038;
+              transformed = mix(transformed, chairPos, k);
+            }
+
+            // 2) Floor / Cushion Sit: clean 80-deg forward swing right from his golden belt (y = 0.70)
+            if (uPrinceFloorSit > 0.002) {
+              float k = uPrinceFloorSit * bodyMask * hipSmooth;
+              float ang = 1.38 * k;
+              float ca = cos(ang);
+              float sa = sin(ang);
+              float ry = transformed.y - hipY;
+              float rz = transformed.z;
+              transformed.y = hipY + ry * ca - rz * sa;
+              transformed.z = ry * sa + rz * ca;
+            }
+          }
+        }`
       );
 
     shader.fragmentShader = shader.fragmentShader
@@ -717,6 +765,13 @@ export function createRiggedCharacterAvatar(scene, {
     thronePoseBlend = T.MathUtils.lerp(thronePoseBlend, wantThrone, 1 - Math.exp(-dt * 9));
     const elevatedW = T.MathUtils.clamp(chairPoseBlend + thronePoseBlend, 0, 1);
 
+    // Drive Prince-only proportional waist-hinge sit shader (Princess untouched!)
+    if (isPrince && charMat?.userData?.hanbokUniforms) {
+      const u = charMat.userData.hanbokUniforms;
+      u.uPrinceChairSit.value = elevatedW * sitBlend;
+      u.uPrinceFloorSit.value = (1 - elevatedW) * sitBlend;
+    }
+
     const targetNorm = vehicleSit ? 0 : T.MathUtils.clamp(speed / 3.2, 0, 1);
     smoothSpeed = T.MathUtils.lerp(smoothSpeed, targetNorm, 1 - Math.exp(-dt * 11));
     const idleW = (1 - smoothSpeed) * (1 - sitBlend);
@@ -779,10 +834,13 @@ export function createRiggedCharacterAvatar(scene, {
     const breath = Math.sin(time * 2.15);
 
     // 1. BASE WALK + IDLE POSE (with distinct Floor Sit vs Chair/Bench Sit vs Regal Royal Throne Sit!)
-    const sitDropFactor = 1.0 - chairPoseBlend * 0.10 - thronePoseBlend * 0.12;
+    // For Prince, our waist-hinge sit lifts his lap to bind y = 0.62, so drop Pelvis by ~0.52-0.56 so his seated butt lands flush on the seat!
+    const sitDropAmount = isPrince
+      ? sitBlend * (0.56 - elevatedW * 0.04)
+      : sitBlend * sitDropY * (1.0 - chairPoseBlend * 0.10 - thronePoseBlend * 0.12);
     Pelvis.position.y =
       rest.pelvisY -
-      sitBlend * sitDropY * sitDropFactor +
+      sitDropAmount +
       doubleStep * 0.038 * smoothSpeed +
       breath * 0.008 * (1 - smoothSpeed);
     Pelvis.rotation.z = s * 0.048 * smoothSpeed + Math.sin(time * 1.1) * 0.012 * idleW;
@@ -852,61 +910,64 @@ export function createRiggedCharacterAvatar(scene, {
       RightHand.rotation.x = -c * 0.10 * smoothSpeed;
     }
 
-    // Legs & Feet (including peaceful forward-bent seated legs!)
+    // Legs & Feet (Princess uses bone sit; Prince uses the proportional waist-hinge sit shader so lower bones stay clean!)
     const legSwing = 0.64 * smoothSpeed;
     const liftL = Math.max(0, c) * 0.036 * smoothSpeed;
     const liftR = Math.max(0, -c) * 0.036 * smoothSpeed;
+    const boneSit = isPrince ? 0 : sitBlend;
 
     if (LeftThigh) {
-      LeftThigh.rotation.x = -s * legSwing * (1 - sitBlend) - sitBlend * 1.18;
-      LeftThigh.rotation.z = -0.02 * smoothSpeed + sitBlend * 0.08;
+      LeftThigh.rotation.x = -s * legSwing * (1 - sitBlend) - boneSit * 1.18;
+      LeftThigh.rotation.z = -0.02 * smoothSpeed + boneSit * 0.08;
     }
     if (LeftFoot) {
-      LeftFoot.rotation.x = (-s * 0.18 + c * 0.28) * smoothSpeed * (1 - sitBlend) + sitBlend * 0.35;
+      LeftFoot.rotation.x = (-s * 0.18 + c * 0.28) * smoothSpeed * (1 - sitBlend) + boneSit * 0.35;
       LeftFoot.position.y = rest.lFootY + liftL * (1 - sitBlend);
     }
     if (RightThigh) {
-      RightThigh.rotation.x = s * legSwing * (1 - sitBlend) - sitBlend * 1.18;
-      RightThigh.rotation.z = 0.02 * smoothSpeed - sitBlend * 0.08;
+      RightThigh.rotation.x = s * legSwing * (1 - sitBlend) - boneSit * 1.18;
+      RightThigh.rotation.z = 0.02 * smoothSpeed - boneSit * 0.08;
     }
     if (RightFoot) {
-      RightFoot.rotation.x = (s * 0.18 - c * 0.28) * smoothSpeed * (1 - sitBlend) + sitBlend * 0.35;
+      RightFoot.rotation.x = (s * 0.18 - c * 0.28) * smoothSpeed * (1 - sitBlend) + boneSit * 0.35;
       RightFoot.position.y = rest.rFootY + liftR * (1 - sitBlend);
     }
 
     const breeze = Math.sin(time * 2.1) * 0.025 + Math.cos(time * 1.3) * 0.015;
     if (SkirtFront) {
-      SkirtFront.rotation.x = -0.03 - smoothSpeed * 0.14 - doubleStep * 0.075 * smoothSpeed + breeze * 0.6 - sitBlend * 0.42;
+      SkirtFront.rotation.x = -0.03 - smoothSpeed * 0.14 - doubleStep * 0.075 * smoothSpeed + breeze * 0.6 - boneSit * 0.42;
       SkirtFront.rotation.z = -s * 0.055 * smoothSpeed + breeze;
     }
     if (SkirtBack) {
-      SkirtBack.rotation.x = 0.03 + smoothSpeed * 0.18 + doubleStep * 0.085 * smoothSpeed - breeze * 0.5 + sitBlend * 0.16;
+      SkirtBack.rotation.x = 0.03 + smoothSpeed * 0.18 + doubleStep * 0.085 * smoothSpeed - breeze * 0.5 + boneSit * 0.16;
       SkirtBack.rotation.z = -s * 0.055 * smoothSpeed + breeze * 0.8;
     }
 
     // 1B. ELEVATED CHAIR / BENCH & REGAL ROYAL THRONE SIT OVERLAYS (distinct from floor sit!)
     if (chairPoseBlend > 0.005) {
       const cw = chairPoseBlend;
-      // Clearly seated with thighs forward over bench edge & feet angled naturally downward (not floor V-sit!)
-      if (LeftThigh) {
-        LeftThigh.rotation.x = T.MathUtils.lerp(LeftThigh.rotation.x, isPrince ? -0.92 : -0.96, cw);
-        LeftThigh.rotation.z = T.MathUtils.lerp(LeftThigh.rotation.z, isPrince ? 0.11 : 0.04, cw);
+      // Legs angled naturally downward (Princess uses bones; Prince legs are already cleanly bent from belt at y=0.70!)
+      if (!isPrince) {
+        if (LeftThigh) {
+          LeftThigh.rotation.x = T.MathUtils.lerp(LeftThigh.rotation.x, -0.96, cw);
+          LeftThigh.rotation.z = T.MathUtils.lerp(LeftThigh.rotation.z, 0.04, cw);
+        }
+        if (RightThigh) {
+          RightThigh.rotation.x = T.MathUtils.lerp(RightThigh.rotation.x, -0.96, cw);
+          RightThigh.rotation.z = T.MathUtils.lerp(RightThigh.rotation.z, -0.04, cw);
+        }
+        if (LeftFoot) LeftFoot.rotation.x = T.MathUtils.lerp(LeftFoot.rotation.x, 0.88, cw);
+        if (RightFoot) RightFoot.rotation.x = T.MathUtils.lerp(RightFoot.rotation.x, 0.88, cw);
+        if (SkirtFront) SkirtFront.rotation.x = T.MathUtils.lerp(SkirtFront.rotation.x, -0.34, cw);
       }
-      if (RightThigh) {
-        RightThigh.rotation.x = T.MathUtils.lerp(RightThigh.rotation.x, isPrince ? -0.92 : -0.96, cw);
-        RightThigh.rotation.z = T.MathUtils.lerp(RightThigh.rotation.z, isPrince ? -0.11 : -0.04, cw);
-      }
-      if (LeftFoot) LeftFoot.rotation.x = T.MathUtils.lerp(LeftFoot.rotation.x, 0.88, cw);
-      if (RightFoot) RightFoot.rotation.x = T.MathUtils.lerp(RightFoot.rotation.x, 0.88, cw);
-      if (SkirtFront) SkirtFront.rotation.x = T.MathUtils.lerp(SkirtFront.rotation.x, -0.34, cw);
       // Relaxed upright arms resting hands comfortably down on knees/thighs
       if (LeftUpperArm) {
-        LeftUpperArm.rotation.z = T.MathUtils.lerp(LeftUpperArm.rotation.z, isPrince ? -0.36 : -0.40, cw);
+        LeftUpperArm.rotation.z = T.MathUtils.lerp(LeftUpperArm.rotation.z, isPrince ? -0.38 : -0.40, cw);
         LeftUpperArm.rotation.x = T.MathUtils.lerp(LeftUpperArm.rotation.x, -0.24, cw);
         LeftUpperArm.rotation.y = T.MathUtils.lerp(LeftUpperArm.rotation.y, -0.18, cw);
       }
       if (RightUpperArm) {
-        RightUpperArm.rotation.z = T.MathUtils.lerp(RightUpperArm.rotation.z, isPrince ? 0.36 : 0.40, cw);
+        RightUpperArm.rotation.z = T.MathUtils.lerp(RightUpperArm.rotation.z, isPrince ? 0.38 : 0.40, cw);
         RightUpperArm.rotation.x = T.MathUtils.lerp(RightUpperArm.rotation.x, -0.24, cw);
         RightUpperArm.rotation.y = T.MathUtils.lerp(RightUpperArm.rotation.y, 0.18, cw);
       }
@@ -925,70 +986,70 @@ export function createRiggedCharacterAvatar(scene, {
     if (thronePoseBlend > 0.005) {
       const tw = thronePoseBlend;
       const outerRight = sitStyle === 'throne-left'; // facing +Z at x < 0: right arm is beside the carved dragon armrest
-      // Commanding Joseon sovereign seated stance: butt planted firmly on cushion, wide knees projecting over front edge,
-      // royal shoes hanging cleanly DOWN toward the gilded Royal Footstool!
-      if (LeftThigh) {
-        LeftThigh.rotation.x = T.MathUtils.lerp(LeftThigh.rotation.x, isPrince ? -0.90 : -0.96, tw);
-        LeftThigh.rotation.z = T.MathUtils.lerp(LeftThigh.rotation.z, isPrince ? 0.17 : 0.04, tw);
+      if (!isPrince) {
+        if (LeftThigh) {
+          LeftThigh.rotation.x = T.MathUtils.lerp(LeftThigh.rotation.x, -0.96, tw);
+          LeftThigh.rotation.z = T.MathUtils.lerp(LeftThigh.rotation.z, 0.04, tw);
+        }
+        if (RightThigh) {
+          RightThigh.rotation.x = T.MathUtils.lerp(RightThigh.rotation.x, -0.96, tw);
+          RightThigh.rotation.z = T.MathUtils.lerp(RightThigh.rotation.z, -0.04, tw);
+        }
+        if (LeftFoot) LeftFoot.rotation.x = T.MathUtils.lerp(LeftFoot.rotation.x, 0.84, tw);
+        if (RightFoot) RightFoot.rotation.x = T.MathUtils.lerp(RightFoot.rotation.x, 0.84, tw);
+        if (SkirtFront) SkirtFront.rotation.x = T.MathUtils.lerp(SkirtFront.rotation.x, -0.34, tw);
       }
-      if (RightThigh) {
-        RightThigh.rotation.x = T.MathUtils.lerp(RightThigh.rotation.x, isPrince ? -0.94 : -0.96, tw);
-        RightThigh.rotation.z = T.MathUtils.lerp(RightThigh.rotation.z, isPrince ? -0.17 : -0.04, tw);
-      }
-      if (LeftFoot) LeftFoot.rotation.x = T.MathUtils.lerp(LeftFoot.rotation.x, 0.84, tw);
-      if (RightFoot) RightFoot.rotation.x = T.MathUtils.lerp(RightFoot.rotation.x, 0.84, tw);
-      if (SkirtFront) SkirtFront.rotation.x = T.MathUtils.lerp(SkirtFront.rotation.x, -0.34, tw);
 
       if (isPrince) {
-        // Relaxed Sovereign Pose: outer arm lifted cleanly onto the carved golden dragon armrest,
-        // inner hand resting steadily on his royal knee/lap!
+        // Relaxed Sovereign Pose: outer arm resting naturally on the carved golden dragon armrest,
+        // inner hand resting calmly down on his horizontal royal lap/knee!
         const armBreath = Math.sin(time * 1.65) * 0.014;
         if (outerRight) {
           if (RightUpperArm) {
-            RightUpperArm.rotation.z = T.MathUtils.lerp(RightUpperArm.rotation.z, 0.06 + armBreath, tw);
-            RightUpperArm.rotation.x = T.MathUtils.lerp(RightUpperArm.rotation.x, -0.36, tw);
-            RightUpperArm.rotation.y = T.MathUtils.lerp(RightUpperArm.rotation.y, 0.08, tw);
+            RightUpperArm.rotation.z = T.MathUtils.lerp(RightUpperArm.rotation.z, 0.12 + armBreath, tw);
+            RightUpperArm.rotation.x = T.MathUtils.lerp(RightUpperArm.rotation.x, -0.28, tw);
+            RightUpperArm.rotation.y = T.MathUtils.lerp(RightUpperArm.rotation.y, 0.10, tw);
           }
           if (RightForearm) {
-            RightForearm.rotation.y = T.MathUtils.lerp(RightForearm.rotation.y, 0.42, tw);
-            RightForearm.rotation.x = T.MathUtils.lerp(RightForearm.rotation.x, -0.18, tw);
-            RightForearm.rotation.z = T.MathUtils.lerp(RightForearm.rotation.z, -0.06, tw);
+            RightForearm.rotation.y = T.MathUtils.lerp(RightForearm.rotation.y, 0.38, tw);
+            RightForearm.rotation.x = T.MathUtils.lerp(RightForearm.rotation.x, -0.06, tw);
+            RightForearm.rotation.z = T.MathUtils.lerp(RightForearm.rotation.z, -0.08, tw);
           }
-          if (RightHand) RightHand.rotation.x = T.MathUtils.lerp(RightHand.rotation.x, 0.24, tw);
+          if (RightHand) RightHand.rotation.x = T.MathUtils.lerp(RightHand.rotation.x, 0.22, tw);
 
           if (LeftUpperArm) {
-            LeftUpperArm.rotation.z = T.MathUtils.lerp(LeftUpperArm.rotation.z, -0.36 - armBreath, tw);
-            LeftUpperArm.rotation.x = T.MathUtils.lerp(LeftUpperArm.rotation.x, -0.24, tw);
-            LeftUpperArm.rotation.y = T.MathUtils.lerp(LeftUpperArm.rotation.y, -0.22, tw);
+            LeftUpperArm.rotation.z = T.MathUtils.lerp(LeftUpperArm.rotation.z, -0.40 - armBreath, tw);
+            LeftUpperArm.rotation.x = T.MathUtils.lerp(LeftUpperArm.rotation.x, -0.26, tw);
+            LeftUpperArm.rotation.y = T.MathUtils.lerp(LeftUpperArm.rotation.y, -0.26, tw);
           }
           if (LeftForearm) {
-            LeftForearm.rotation.y = T.MathUtils.lerp(LeftForearm.rotation.y, -0.56, tw);
-            LeftForearm.rotation.z = T.MathUtils.lerp(LeftForearm.rotation.z, 0.14, tw);
-            LeftForearm.rotation.x = T.MathUtils.lerp(LeftForearm.rotation.x, 0.14, tw);
+            LeftForearm.rotation.y = T.MathUtils.lerp(LeftForearm.rotation.y, -0.58, tw);
+            LeftForearm.rotation.z = T.MathUtils.lerp(LeftForearm.rotation.z, 0.12, tw);
+            LeftForearm.rotation.x = T.MathUtils.lerp(LeftForearm.rotation.x, 0.18, tw);
           }
           if (LeftHand) LeftHand.rotation.x = T.MathUtils.lerp(LeftHand.rotation.x, 0.14, tw);
         } else {
           if (LeftUpperArm) {
-            LeftUpperArm.rotation.z = T.MathUtils.lerp(LeftUpperArm.rotation.z, -0.06 - armBreath, tw);
-            LeftUpperArm.rotation.x = T.MathUtils.lerp(LeftUpperArm.rotation.x, -0.36, tw);
-            LeftUpperArm.rotation.y = T.MathUtils.lerp(LeftUpperArm.rotation.y, -0.08, tw);
+            LeftUpperArm.rotation.z = T.MathUtils.lerp(LeftUpperArm.rotation.z, -0.12 - armBreath, tw);
+            LeftUpperArm.rotation.x = T.MathUtils.lerp(LeftUpperArm.rotation.x, -0.28, tw);
+            LeftUpperArm.rotation.y = T.MathUtils.lerp(LeftUpperArm.rotation.y, -0.10, tw);
           }
           if (LeftForearm) {
-            LeftForearm.rotation.y = T.MathUtils.lerp(LeftForearm.rotation.y, -0.42, tw);
-            LeftForearm.rotation.x = T.MathUtils.lerp(LeftForearm.rotation.x, -0.18, tw);
-            LeftForearm.rotation.z = T.MathUtils.lerp(LeftForearm.rotation.z, 0.06, tw);
+            LeftForearm.rotation.y = T.MathUtils.lerp(LeftForearm.rotation.y, -0.38, tw);
+            LeftForearm.rotation.x = T.MathUtils.lerp(LeftForearm.rotation.x, -0.06, tw);
+            LeftForearm.rotation.z = T.MathUtils.lerp(LeftForearm.rotation.z, 0.08, tw);
           }
-          if (LeftHand) LeftHand.rotation.x = T.MathUtils.lerp(LeftHand.rotation.x, 0.24, tw);
+          if (LeftHand) LeftHand.rotation.x = T.MathUtils.lerp(LeftHand.rotation.x, 0.22, tw);
 
           if (RightUpperArm) {
-            RightUpperArm.rotation.z = T.MathUtils.lerp(RightUpperArm.rotation.z, 0.36 + armBreath, tw);
-            RightUpperArm.rotation.x = T.MathUtils.lerp(RightUpperArm.rotation.x, -0.24, tw);
-            RightUpperArm.rotation.y = T.MathUtils.lerp(RightUpperArm.rotation.y, 0.22, tw);
+            RightUpperArm.rotation.z = T.MathUtils.lerp(RightUpperArm.rotation.z, 0.40 + armBreath, tw);
+            RightUpperArm.rotation.x = T.MathUtils.lerp(RightUpperArm.rotation.x, -0.26, tw);
+            RightUpperArm.rotation.y = T.MathUtils.lerp(RightUpperArm.rotation.y, 0.26, tw);
           }
           if (RightForearm) {
-            RightForearm.rotation.y = T.MathUtils.lerp(RightForearm.rotation.y, 0.56, tw);
-            RightForearm.rotation.z = T.MathUtils.lerp(RightForearm.rotation.z, -0.14, tw);
-            RightForearm.rotation.x = T.MathUtils.lerp(RightForearm.rotation.x, 0.14, tw);
+            RightForearm.rotation.y = T.MathUtils.lerp(RightForearm.rotation.y, 0.58, tw);
+            RightForearm.rotation.z = T.MathUtils.lerp(RightForearm.rotation.z, -0.12, tw);
+            RightForearm.rotation.x = T.MathUtils.lerp(RightForearm.rotation.x, 0.18, tw);
           }
           if (RightHand) RightHand.rotation.x = T.MathUtils.lerp(RightHand.rotation.x, 0.14, tw);
         }

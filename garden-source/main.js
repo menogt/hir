@@ -3331,6 +3331,15 @@ function frame(now) {
 
       const prevSeated = seatedSpot;
       const speed = Math.hypot(velocity.x, velocity.z);
+      // Standing up cleanly via WASD even when seated on a solid throne/chair collider!
+      if (seatedSpot && Math.hypot(inputX, inputZ) > 0.18) {
+        const wasThrone = seatedSpot.id?.startsWith('throne-');
+        seatedSpot = null;
+        if (currentAvatar?.activeEmote === 'sit') currentAvatar.setEmote?.('stop');
+        if (wasThrone) {
+          player.position.z = PALACE_LAYOUT.throneHall.z + 0.35;
+        }
+      }
       if (!blocked) {
         player.position.x = nx;
         player.position.z = nz;
@@ -3362,8 +3371,8 @@ function frame(now) {
         !seatedSpot &&
         Math.hypot(player.position.x - prevSeated.x, player.position.z - prevSeated.z) < 2.2
       ) {
-        // Step cleanly forward off the Royal Throne onto the front of the dais so you never clip inside the seat when rising
-        player.position.z = Math.max(player.position.z, PALACE_LAYOUT.throneHall.z + 0.45);
+        // Step cleanly forward off the Royal Throne onto the front of the dais clear of the footstool collider
+        player.position.z = Math.max(player.position.z, PALACE_LAYOUT.throneHall.z + 0.35);
       }
       // jump / glide / updraft vertical motion + climbable ruined slabs & fallen rubble height!
       const baseWalkY = getWalkableHeight(player.position.x, player.position.z, player.position.y);

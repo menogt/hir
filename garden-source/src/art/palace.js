@@ -712,6 +712,20 @@ export function buildKoreanPalace(scene, lib) {
   addBox(hallG, 2.2, 0.16, 0.44, 0, hY + 0.46, throneZ + 0.92, woodDarkMat, true, true);
   addBox(hallG, 2.0, 0.06, 0.34, 0, hY + 0.56, throneZ + 0.92, brassMat, false, false);
 
+  // Solid colliders around the Royal Imperial Throne, dragon armrests, footstool & Irworobongdo screen
+  // so players can NEVER walk through or clip into the Throne!
+  const throneWorldZ = wd.z + throneZ;
+  for (const cx of [-1.52, -0.78, 0.0, 0.78, 1.52]) {
+    colliders.push({ x: wd.x + cx, z: throneWorldZ, r: 0.68 });
+  }
+  for (const side of [-1, 1]) {
+    colliders.push({ x: wd.x + side * 1.66, z: throneWorldZ + 0.46, r: 0.36 });
+  }
+  for (const fx of [-0.76, 0.0, 0.76]) {
+    colliders.push({ x: wd.x + fx, z: throneWorldZ + 0.92, r: 0.34 });
+  }
+  addWallColliders(colliders, wd.x - 3.3, wd.z + daisZ - 1.14, wd.x + 3.3, wd.z + daisZ - 1.14, 0.32);
+
   // Ornate Datjip (Golden Dragon Baldachin Canopy) framed cleanly inside the interior view above the Throne!
   for (const sx of [-2.85, 2.85]) {
     for (const sz of [daisZ - 1.15, daisZ + 1.15]) {

@@ -754,24 +754,24 @@ export function getCozySeats() {
     },
     {
       id: 'throne-left',
-      x: PALACE_LAYOUT.throneHall.x - 1.05,
-      z: PALACE_LAYOUT.throneHall.z - 0.62,
-      yOffset: 0.82,
+      x: PALACE_LAYOUT.throneHall.x - 1.02,
+      z: PALACE_LAYOUT.throneHall.z - 0.92,
+      yOffset: 0.44,
       sitStyle: 'throne-left',
-      radius: 2.35,
-      faceX: PALACE_LAYOUT.throneHall.x - 1.05,
+      radius: 2.65,
+      faceX: PALACE_LAYOUT.throneHall.x - 1.02,
       faceZ: PALACE_LAYOUT.throneHall.z + 5.5,
       label: 'Sit on the Royal Throne',
       place: 'GEUNJEONGJEON THRONE HALL'
     },
     {
       id: 'throne-right',
-      x: PALACE_LAYOUT.throneHall.x + 1.05,
-      z: PALACE_LAYOUT.throneHall.z - 0.62,
-      yOffset: 0.82,
+      x: PALACE_LAYOUT.throneHall.x + 1.02,
+      z: PALACE_LAYOUT.throneHall.z - 0.92,
+      yOffset: 0.44,
       sitStyle: 'throne-right',
-      radius: 2.35,
-      faceX: PALACE_LAYOUT.throneHall.x + 1.05,
+      radius: 2.65,
+      faceX: PALACE_LAYOUT.throneHall.x + 1.02,
       faceZ: PALACE_LAYOUT.throneHall.z + 5.5,
       label: 'Sit on the Royal Throne',
       place: 'GEUNJEONGJEON THRONE HALL'
@@ -886,6 +886,15 @@ export function getBuildingDeckHeight(x, z, groundY, currentY = null) {
 
   if (Math.abs(x - hall.x) <= hall.halfX && Math.abs(z - hall.z) <= hall.halfZ) {
     h = Math.max(h, hallTop);
+    // Stepped Crimson Royal Dais & front access steps inside Geunjeongjeon Throne Hall (walkable, never clip through!)
+    const daisWorldZ = hall.z - 1.15;
+    const daisTop = hallTop + 0.38;
+    if (Math.abs(x - hall.x) <= 3.25 && z >= daisWorldZ - 1.48 && z <= daisWorldZ + 1.48) {
+      h = Math.max(h, daisTop);
+    } else if (Math.abs(x - hall.x) <= 1.25 && z > daisWorldZ + 1.48 && z <= daisWorldZ + 2.02) {
+      const td = 1 - T.MathUtils.smoothstep(z, daisWorldZ + 1.48, daisWorldZ + 2.02);
+      h = Math.max(h, T.MathUtils.lerp(hallTop, daisTop, td));
+    }
   } else if (dxW <= wd.upperHalfX && absDzW <= wd.upperHalfZ) {
     h = Math.max(h, upperTop);
   } else if (dxW <= wd.lowerHalfX && absDzW <= wd.lowerHalfZ) {
