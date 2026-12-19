@@ -8,9 +8,9 @@ import { cataclysmUniforms } from '../art/materials.js';
 export const STAMINA_MAX = 100;
 const GRAVITY = 15;
 const JUMP_V = 5.4;
-const GLIDE_FALL = 1.05;
+const GLIDE_FALL = 0.95;
 const SPRINT_DRAIN = 20;
-const GLIDE_DRAIN = 8;
+const GLIDE_DRAIN = 5.5;
 const REGEN = 24;
 const REGEN_DELAY = 0.7;
 
@@ -160,6 +160,8 @@ export function createAbilities(ctx) {
   let jumpQueued = false;
   let sprinting = false;
   let usedUpdraft = false;
+  let airTime = 0;
+  let manualCloseCd = 0;
 
   const umbrella = buildUmbrella();
   umbrella.visible = false;
@@ -199,6 +201,7 @@ export function createAbilities(ctx) {
     requestJump() {
       if (gliding) {
         gliding = false;
+        manualCloseCd = 1.0;
         return;
       }
       jumpQueued = true;
@@ -216,27 +219,64 @@ export function createAbilities(ctx) {
      * @param {number} groundY walkable height under the player
      */
     update(dt, t, groundY) {
-      // stamina
+      manualCloseCd = Math.max(0, manualCloseCd - dt);
+      const y = player.position.y;
+      const updraftsActive = cataclysmUniforms.uCataclysm.value <= 0.15;
+      let activeUpdraft = null;
+      let walkUpdraft = null;
+      if (updraftsActive) {
+        for (const u of updrafts) {
+          const d = Math.hypot(player.position.x - u.x, player.position.z - u.z);
+          if (y < u.y + u.height) {
+            if (d < 2.85 && !activeUpdraft) activeUpdraft = u;
+            if (d < 1.95 && !walkUpdraft) walkUpdraft = u;
+          }
+        }
+      }
+
+      // stamina (riding a floating-petal updraft gently restores stamina!)
       if (sprinting) spend(SPRINT_DRAIN * dt);
+      else if (gliding && activeUpdraft) stamina = Math.min(STAMINA_MAX, stamina + 16 * dt);
       else if (gliding) spend(GLIDE_DRAIN * dt);
       else if (regenWait > 0) regenWait -= dt;
       else stamina = Math.min(STAMINA_MAX, stamina + REGEN * dt * (airborne ? 0 : 1));
       if (exhausted && stamina > 30) exhausted = false;
 
-      const y = player.position.y;
       if (!airborne) {
+        airTime = 0;
         if (jumpQueued) {
-          vy = JUMP_V;
+          vy = activeUpdraft ? 5.8 : JUMP_V;
           airborne = true;
           ctx.onJump?.();
+          if (activeUpdraft && stamina > 5) {
+            // Jumping anywhere inside a petal column immediately pops open the umbrella!
+            gliding = true;
+            airTime = 0.2;
+          }
+        } else if (walkUpdraft && manualCloseCd <= 0 && stamina > 5) {
+          // Stepping right into the swirling floating petals auto-lifts you with the umbrella!
+          airborne = true;
+          gliding = true;
+          vy = 5.4;
+          airTime = 0.25;
+          ctx.onJump?.();
+          if (!usedUpdraft) {
+            usedUpdraft = true;
+            ctx.onUpdraft?.();
+          }
         } else if (y > groundY + 0.25) {
           // walked off a ledge (bridge edge etc.)
           airborne = true;
           vy = 0;
         }
-      } else if (jumpQueued && !gliding && vy < 2.5 && stamina > 5) {
-        // second press mid-air opens the umbrella
-        gliding = true;
+      } else {
+        airTime += dt;
+        const holdGlide = keys.has('Space') && manualCloseCd <= 0 && airTime > 0.20 && vy <= 1.6;
+        const tapGlide = jumpQueued && airTime > 0.06;
+        const updraftCatch = !!activeUpdraft && manualCloseCd <= 0;
+        if (!gliding && stamina > 5 && (tapGlide || holdGlide || updraftCatch)) {
+          gliding = true;
+        }
       }
       jumpQueued = false;
       if (gliding && (stamina <= 0 || !airborne)) gliding = false;
@@ -246,17 +286,12 @@ export function createAbilities(ctx) {
         vy -= GRAVITY * dt;
         if (gliding) {
           vy = Math.max(vy, -GLIDE_FALL);
-          // updraft lift (disabled when world is corrupted)
-          if (cataclysmUniforms.uCataclysm.value <= 0.15) {
-            for (const u of updrafts) {
-              const d = Math.hypot(player.position.x - u.x, player.position.z - u.z);
-              if (d < 1.9 && y < u.y + u.height) {
-                vy = Math.min(vy + 16 * dt, 5.2);
-                if (!usedUpdraft) {
-                  usedUpdraft = true;
-                  ctx.onUpdraft?.();
-                }
-              }
+          // generous floating-petal updraft lift
+          if (activeUpdraft) {
+            vy = Math.min(vy + 18 * dt, 5.6);
+            if (!usedUpdraft) {
+              usedUpdraft = true;
+              ctx.onUpdraft?.();
             }
           }
         }
@@ -266,6 +301,7 @@ export function createAbilities(ctx) {
           airborne = false;
           gliding = false;
           usedUpdraft = false;
+          airTime = 0;
           vy = 0;
           ctx.onLand?.();
         }

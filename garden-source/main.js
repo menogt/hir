@@ -1490,6 +1490,7 @@ function snapCameraToPlayer() {
 function quickTravelTo(x, z, targetYaw, toastMsg) {
   stopTour();
   seatedSpot = null;
+  if (currentAvatar?.activeEmote === 'sit') currentAvatar.setEmote?.('stop');
   if (game?.isInSwanBoat?.()) game.boardOrLeaveSwanBoat();
   if (game?.isInHotBalloon?.()) game.boardOrLeaveHotBalloon();
   player.position.set(x, getWalkableHeight(x, z), z);
@@ -3328,6 +3329,7 @@ function frame(now) {
       const stuckNow = cataclysm.getIntensity() > 0.2 && isPlayerBlocked(player.position.x, player.position.z, colliders, cataclysm, curY);
       const blocked = stuckNow ? false : isPlayerBlocked(nx, nz, colliders, cataclysm, curY);
 
+      const prevSeated = seatedSpot;
       const speed = Math.hypot(velocity.x, velocity.z);
       if (!blocked) {
         player.position.x = nx;
@@ -3355,6 +3357,14 @@ function frame(now) {
         }
       }
       if (currentAvatar?.activeEmote !== 'sit') seatedSpot = null;
+      if (
+        prevSeated?.id?.startsWith('throne-') &&
+        !seatedSpot &&
+        Math.hypot(player.position.x - prevSeated.x, player.position.z - prevSeated.z) < 2.2
+      ) {
+        // Step cleanly forward off the Royal Throne onto the front of the dais so you never clip inside the seat when rising
+        player.position.z = Math.max(player.position.z, PALACE_LAYOUT.throneHall.z + 0.45);
+      }
       // jump / glide / updraft vertical motion + climbable ruined slabs & fallen rubble height!
       const baseWalkY = getWalkableHeight(player.position.x, player.position.z, player.position.y);
       const groundY = cataclysm.getWalkableHeightAt(player.position.x, player.position.z, baseWalkY) + (seatedSpot?.yOffset || 0);
@@ -3528,10 +3538,12 @@ function frame(now) {
     }
   });
 
-  let minSeatDist = 1.55;
+  let minSeatDist = 999;
   for (let i = 0; i < cozySeats.length; i++) {
     const seat = cozySeats[i];
     const sd = Math.hypot(seat.x - player.position.x, seat.z - player.position.z);
+    const maxR = seat.radius || 1.55;
+    if (sd >= maxR) continue;
     // a cushion or bench your friend is already on is taken
     const pp = game?.partner?.position;
     if (pp && Math.hypot(seat.x - pp.x, seat.z - pp.z) < 0.6) continue;
@@ -4296,6 +4308,8 @@ window.setQualityPreset = (level) => {
 };
 window.teleportPlayer = (x, z, targetYaw = 0, targetPitch = null) => {
   overrideCameraView = null;
+  seatedSpot = null;
+  if (currentAvatar?.activeEmote === 'sit') currentAvatar.setEmote?.('stop');
   player.position.set(x, cataclysm.getWalkableHeightAt(x, z, getWalkableHeight(x, z)), z);
   player.rotation.y = targetYaw + Math.PI;
   yaw = targetYaw;

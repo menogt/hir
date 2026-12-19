@@ -702,8 +702,8 @@ export function buildKoreanPalace(scene, lib) {
     finial.position.set(side * 1.68, hY + 1.54, throneZ + 0.64);
     hallG.add(finial);
   }
-  // Twin plush embroidered golden-silk seat cushions on the Royal Throne (aligned with cozySeats at x = +/-1.05!)
-  for (const sx of [-1.05, 1.05]) {
+  // Twin plush embroidered golden-silk seat cushions on the Royal Throne (aligned with cozySeats at x = +/-0.92!)
+  for (const sx of [-0.92, 0.92]) {
     const cush = new T.Mesh(new T.BoxGeometry(1.12, 0.16, 0.96), brassMat);
     cush.position.set(sx, hY + 0.80, throneZ + 0.06);
     hallG.add(cush);
