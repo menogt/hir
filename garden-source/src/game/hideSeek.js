@@ -1,19 +1,22 @@
 // ============================================================================
-// HIDE & SEEK — one hides, one seeks.
-//   count (20 s): the seeker's screen is covered while the hider runs off
-//   seek (100 s): the hider's name tag is gone; the seeker gets a warmer / colder reading and
-//                 tags them by walking right up to them. Vehicles are off-limits for the hider.
+// HIDE & SEEK — one hides, one seeks across the full Joseon Palace & Secret Garden.
+//   count (35 s): the seeker's screen is covered while the hider runs off across the 5 zones
+//   seek (210 s / 3:30): the hider's name tag is gone; the seeker gets a 7-tier palace-scale
+//                        heat reading + warmer/colder movement trend and tags them up close.
+//                        Vehicles are off-limits for the hider.
 // Each client runs its own clock from the start event; the seeker's client decides the result.
 // ============================================================================
-const COUNT_S = 20;
-const SEEK_S = 100;
-const TAG_RANGE = 1.9;
+const COUNT_S = 35;
+const SEEK_S = 210;
+const TAG_RANGE = 2.1;
 const HEAT = [
-  [4, '🔥 Burning hot!'],
-  [9, '♨ Hot'],
-  [16, '☀ Warm'],
-  [26, '❄ Cold'],
-  [1e9, '🧊 Freezing']
+  [5, '🔥 Scorching!', 'rgba(255,92,64,.72)', '#ffb4a2', 1046.5],
+  [12, '🔥 Burning hot', 'rgba(255,134,74,.62)', '#ffc8a2', 880],
+  [24, '♨ Hot', 'rgba(255,176,92,.52)', '#ffe0ad', 739.99],
+  [42, '☀ Warm', 'rgba(245,216,128,.45)', '#f8ebc2', 659.25],
+  [68, '🌤 Cool', 'rgba(168,214,242,.42)', '#d8eefc', 587.33],
+  [105, '❄ Cold', 'rgba(130,188,245,.44)', '#bfe0ff', 523.25],
+  [1e9, '🧊 Freezing', 'rgba(110,162,235,.48)', '#a8d1ff', 440]
 ];
 
 export function createHideSeek({ net, fx, player, getPartner, getPartnerName, progress, toast, banner, chime, onRefreshHud }) {
@@ -23,6 +26,9 @@ export function createHideSeek({ net, fx, player, getPartner, getPartnerName, pr
   let phaseStart = 0;
   const clock = () => performance.now() / 1000;
   let lastHeat = '';
+  let lastHeatIdx = -1;
+  let refDist = null;
+  let trendText = '';
   let nextRoleSeeker = true;
 
   const blind = document.createElement('div');
@@ -46,14 +52,19 @@ export function createHideSeek({ net, fx, player, getPartner, getPartnerName, pr
     t = 0;
     phaseStart = clock();
     lastHeat = '';
+    lastHeatIdx = -1;
+    refDist = null;
+    trendText = '';
+    pill.style.borderColor = 'rgba(242,229,201,.3)';
+    pill.style.color = '#f4ead6';
     pill.hidden = false;
     getPartner()?.setTagHidden?.(role === 'seeker');
     if (role === 'seeker') {
       blind.hidden = false;
-      blind.querySelector('#hsWho').textContent = `${getPartnerName()} is hiding somewhere in the garden…`;
+      blind.querySelector('#hsWho').textContent = `${getPartnerName()} is hiding somewhere in the palace or garden…`;
       document.exitPointerLock?.();
     } else {
-      banner?.('🙈 HIDE!', `${getPartnerName()} is counting to ${COUNT_S} — find a good spot`);
+      banner?.('🙈 HIDE!', `${getPartnerName()} is counting to ${COUNT_S} — find a hiding spot across the palace or garden`);
     }
     chime?.([523.25, 659.25, 783.99]);
     onRefreshHud?.();
@@ -71,7 +82,7 @@ export function createHideSeek({ net, fx, player, getPartner, getPartnerName, pr
     if (found) {
       banner?.(wasSeeker ? '🎉 FOUND YOU!' : '🙈 FOUND!', wasSeeker ? `You found ${getPartnerName()} in ${fmt(seconds)}` : `${getPartnerName()} found you after ${fmt(seconds)}`);
       if (p) fx.ring((p.position.x + player.position.x) / 2, player.position.y + 0.3, (p.position.z + player.position.z) / 2, 1.6, { colors: ['#ffd27a', '#ffb3d6', '#8be9fd'], count: 70 });
-      progress.addXp(wasSeeker ? 25 : 10 + Math.min(20, Math.round(seconds / 5)), 'Hide & Seek');
+      progress.addXp(wasSeeker ? 25 : 10 + Math.min(25, Math.round(seconds / 8)), 'Hide & Seek');
     } else {
       banner?.(wasSeeker ? '⌛ TIME IS UP' : '🏆 NEVER FOUND!', wasSeeker ? `${getPartnerName()} stayed hidden — your turn to hide?` : 'You stayed hidden the whole time');
       progress.addXp(wasSeeker ? 8 : 30, 'Hide & Seek');
@@ -159,21 +170,36 @@ export function createHideSeek({ net, fx, player, getPartner, getPartnerName, pr
     const left = SEEK_S - t;
     const d = Math.hypot(partner.position.x - player.position.x, partner.position.z - player.position.z);
     if (role === 'seeker') {
-      let heat = HEAT[HEAT.length - 1][1];
+      let tierIdx = HEAT.length - 1;
       for (let i = 0; i < HEAT.length; i++) {
         if (d < HEAT[i][0]) {
-          heat = HEAT[i][1];
+          tierIdx = i;
           break;
         }
       }
-      if (heat !== lastHeat) {
-        if (lastHeat) chime?.([d < 9 ? 880 : 587.33]);
-        lastHeat = heat;
+      const [, heat, borderCol, textCol, toneHz] = HEAT[tierIdx];
+      if (refDist === null) {
+        refDist = d;
+      } else if (d <= refDist - 3.2) {
+        trendText = ' · ↗ warmer';
+        refDist = d;
+      } else if (d >= refDist + 3.2) {
+        trendText = ' · ↘ colder';
+        refDist = d;
       }
-      pill.textContent = `👀 ${fmt(left)} · ${heat}`;
-      if (d < TAG_RANGE && Math.abs(partner.position.y - player.position.y) < 2.5) finish(true, t, true);
+      if (heat !== lastHeat) {
+        if (lastHeat) chime?.([tierIdx < lastHeatIdx ? toneHz : Math.max(392, toneHz * 0.85)]);
+        lastHeat = heat;
+        lastHeatIdx = tierIdx;
+      }
+      pill.style.borderColor = borderCol;
+      pill.style.color = textCol;
+      pill.textContent = `👀 ${fmt(left)} · ${heat}${d < 5 ? '' : trendText}`;
+      if (d < TAG_RANGE && Math.abs(partner.position.y - player.position.y) < 2.6) finish(true, t, true);
       else if (left <= 0) finish(false, SEEK_S, true);
     } else {
+      pill.style.borderColor = 'rgba(242,229,201,.3)';
+      pill.style.color = '#f4ead6';
       pill.textContent = `🙈 Stay hidden · ${fmt(left)}`;
       if (left <= -6) finish(false, SEEK_S, true); // failsafe if the seeker's result never arrives
     }
