@@ -830,9 +830,9 @@ export function createHangout(ctx) {
   // Load saved chat history for the initial room right away
   loadRoomChat();
 
-  function triggerEmote(id, announce = true) {
+  function triggerEmote(id, announce = true, style = null) {
     const av = ctx.getAvatarApi?.();
-    av?.setEmote?.(id);
+    av?.setEmote?.(id, undefined, style);
     if (id === 'wave') ctx.chime([523.25, 659.25]);
     else if (id === 'cheer') {
       ctx.chime([523.25, 659.25, 783.99, 1046.5]);
@@ -855,7 +855,7 @@ export function createHangout(ctx) {
     }
 
     updateEmoteButtons();
-    if (announce) net.sendEvent('emote', { id });
+    if (announce) net.sendEvent('emote', style ? { id, style } : { id });
   }
 
   // Bowing to each other: both players bow within a few seconds while close by.
@@ -1150,7 +1150,7 @@ export function createHangout(ctx) {
         }
         return true;
       case 'emote':
-        ctx.getPartner()?.setEmote(p.id);
+        ctx.getPartner()?.setEmote(p.id, p.style || null);
         if (p.id === 'bow') {
           partnerBowAt = performance.now() / 1000;
           checkMutualBow();

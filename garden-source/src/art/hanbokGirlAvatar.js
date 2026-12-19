@@ -494,15 +494,25 @@ export function createRiggedCharacterAvatar(scene, {
 
   let walkPhase = 0;
   let smoothSpeed = 0;
+  let sitStyle = 'floor'; // 'floor' | 'chair' | 'throne-left' | 'throne-right'
+  let chairPoseBlend = 0;
+  let thronePoseBlend = 0;
 
-  function setEmote(id, duration = 3.2) {
+  function setSitStyle(style) {
+    if (style === 'chair' || style === 'throne-left' || style === 'throne-right') sitStyle = style;
+    else sitStyle = 'floor';
+  }
+
+  function setEmote(id, duration = 3.2, style = null) {
     if (!id || id === 'stop') {
       activeEmote = null;
       return;
     }
     if (id === 'sit') {
-      // Toggle sitting if already sitting!
-      if (activeEmote?.id === 'sit') {
+      if (style) setSitStyle(style);
+      else if (activeEmote?.id !== 'sit') setSitStyle('floor');
+      // Toggle sitting if already sitting with same style, otherwise switch cleanly into new seat style!
+      if (activeEmote?.id === 'sit' && !style) {
         activeEmote = null;
       } else {
         activeEmote = { id: 'sit', timer: 999999, elapsed: 0, persistent: true };
@@ -701,6 +711,11 @@ export function createRiggedCharacterAvatar(scene, {
 
     const isSitting = vehicleSit || (activeEmote?.id === 'sit' && speed <= 0.35);
     sitBlend = T.MathUtils.lerp(sitBlend, isSitting ? 1 : 0, 1 - Math.exp(-dt * 9));
+    const wantChair = isSitting && !vehicleSit && sitStyle === 'chair' ? 1 : 0;
+    const wantThrone = isSitting && !vehicleSit && (sitStyle === 'throne-left' || sitStyle === 'throne-right') ? 1 : 0;
+    chairPoseBlend = T.MathUtils.lerp(chairPoseBlend, wantChair, 1 - Math.exp(-dt * 9));
+    thronePoseBlend = T.MathUtils.lerp(thronePoseBlend, wantThrone, 1 - Math.exp(-dt * 9));
+    const elevatedW = T.MathUtils.clamp(chairPoseBlend + thronePoseBlend, 0, 1);
 
     const targetNorm = vehicleSit ? 0 : T.MathUtils.clamp(speed / 3.2, 0, 1);
     smoothSpeed = T.MathUtils.lerp(smoothSpeed, targetNorm, 1 - Math.exp(-dt * 11));
@@ -763,27 +778,37 @@ export function createRiggedCharacterAvatar(scene, {
     const doubleStep = Math.abs(s);
     const breath = Math.sin(time * 2.15);
 
-    // 1. BASE WALK + IDLE POSE
+    // 1. BASE WALK + IDLE POSE (with distinct Floor Sit vs Chair/Bench Sit vs Regal Royal Throne Sit!)
+    const sitDropFactor = 1.0 - chairPoseBlend * 0.10 - thronePoseBlend * 0.12;
     Pelvis.position.y =
       rest.pelvisY -
-      sitBlend * sitDropY +
+      sitBlend * sitDropY * sitDropFactor +
       doubleStep * 0.038 * smoothSpeed +
       breath * 0.008 * (1 - smoothSpeed);
     Pelvis.rotation.z = s * 0.048 * smoothSpeed + Math.sin(time * 1.1) * 0.012 * idleW;
     Pelvis.rotation.y = s * 0.085 * smoothSpeed;
-    Pelvis.rotation.x = -sitBlend * 0.08;
+    Pelvis.rotation.x = -sitBlend * 0.08 * (1 - elevatedW) + thronePoseBlend * 0.03;
 
     if (Spine) {
-      Spine.rotation.x = 0.075 * smoothSpeed + breath * 0.016 * (1 - smoothSpeed) + sitBlend * 0.06;
+      Spine.rotation.x =
+        0.075 * smoothSpeed +
+        breath * 0.016 * (1 - smoothSpeed) +
+        sitBlend * 0.06 * (1 - elevatedW) -
+        chairPoseBlend * 0.04 -
+        thronePoseBlend * (isPrince ? 0.09 : 0.06);
       Spine.rotation.y = -s * 0.105 * smoothSpeed;
       Spine.rotation.z = -s * 0.028 * smoothSpeed;
     }
     if (Neck) {
-      Neck.rotation.x = -0.025 * smoothSpeed;
+      Neck.rotation.x = -0.025 * smoothSpeed - thronePoseBlend * (isPrince ? 0.03 : 0.015);
       Neck.rotation.y = Math.sin(time * 0.65) * 0.06 * (1 - smoothSpeed);
     }
     if (Head) {
-      Head.rotation.x = -0.045 * smoothSpeed + Math.sin(time * 1.45) * 0.028 * (1 - smoothSpeed) - doubleStep * 0.02 * smoothSpeed;
+      Head.rotation.x =
+        -0.045 * smoothSpeed +
+        Math.sin(time * 1.45) * 0.028 * (1 - smoothSpeed) -
+        doubleStep * 0.02 * smoothSpeed -
+        thronePoseBlend * (isPrince ? 0.045 : 0.02);
       Head.rotation.y = Math.sin(time * 0.72) * 0.12 * (1 - smoothSpeed) + s * 0.03 * smoothSpeed;
       Head.rotation.z = Math.cos(time * 0.92) * 0.042 * (1 - smoothSpeed) - s * 0.025 * smoothSpeed;
     }
@@ -857,6 +882,131 @@ export function createRiggedCharacterAvatar(scene, {
     if (SkirtBack) {
       SkirtBack.rotation.x = 0.03 + smoothSpeed * 0.18 + doubleStep * 0.085 * smoothSpeed - breeze * 0.5 + sitBlend * 0.16;
       SkirtBack.rotation.z = -s * 0.055 * smoothSpeed + breeze * 0.8;
+    }
+
+    // 1B. ELEVATED CHAIR / BENCH & REGAL ROYAL THRONE SIT OVERLAYS (distinct from floor sit!)
+    if (chairPoseBlend > 0.005) {
+      const cw = chairPoseBlend;
+      // Clearly seated with thighs forward over bench edge & feet angled naturally downward (not floor V-sit!)
+      if (LeftThigh) {
+        LeftThigh.rotation.x = T.MathUtils.lerp(LeftThigh.rotation.x, isPrince ? -0.92 : -0.96, cw);
+        LeftThigh.rotation.z = T.MathUtils.lerp(LeftThigh.rotation.z, isPrince ? 0.11 : 0.04, cw);
+      }
+      if (RightThigh) {
+        RightThigh.rotation.x = T.MathUtils.lerp(RightThigh.rotation.x, isPrince ? -0.92 : -0.96, cw);
+        RightThigh.rotation.z = T.MathUtils.lerp(RightThigh.rotation.z, isPrince ? -0.11 : -0.04, cw);
+      }
+      if (LeftFoot) LeftFoot.rotation.x = T.MathUtils.lerp(LeftFoot.rotation.x, 0.88, cw);
+      if (RightFoot) RightFoot.rotation.x = T.MathUtils.lerp(RightFoot.rotation.x, 0.88, cw);
+      if (SkirtFront) SkirtFront.rotation.x = T.MathUtils.lerp(SkirtFront.rotation.x, -0.34, cw);
+      // Relaxed upright arms resting hands comfortably down on knees/thighs
+      if (LeftUpperArm) {
+        LeftUpperArm.rotation.z = T.MathUtils.lerp(LeftUpperArm.rotation.z, isPrince ? -0.36 : -0.40, cw);
+        LeftUpperArm.rotation.x = T.MathUtils.lerp(LeftUpperArm.rotation.x, -0.24, cw);
+        LeftUpperArm.rotation.y = T.MathUtils.lerp(LeftUpperArm.rotation.y, -0.18, cw);
+      }
+      if (RightUpperArm) {
+        RightUpperArm.rotation.z = T.MathUtils.lerp(RightUpperArm.rotation.z, isPrince ? 0.36 : 0.40, cw);
+        RightUpperArm.rotation.x = T.MathUtils.lerp(RightUpperArm.rotation.x, -0.24, cw);
+        RightUpperArm.rotation.y = T.MathUtils.lerp(RightUpperArm.rotation.y, 0.18, cw);
+      }
+      if (LeftForearm) {
+        LeftForearm.rotation.y = T.MathUtils.lerp(LeftForearm.rotation.y, -0.44, cw);
+        LeftForearm.rotation.x = T.MathUtils.lerp(LeftForearm.rotation.x, 0.14, cw);
+      }
+      if (RightForearm) {
+        RightForearm.rotation.y = T.MathUtils.lerp(RightForearm.rotation.y, 0.44, cw);
+        RightForearm.rotation.x = T.MathUtils.lerp(RightForearm.rotation.x, 0.14, cw);
+      }
+      if (LeftHand) LeftHand.rotation.x = T.MathUtils.lerp(LeftHand.rotation.x, 0.12, cw);
+      if (RightHand) RightHand.rotation.x = T.MathUtils.lerp(RightHand.rotation.x, 0.12, cw);
+    }
+
+    if (thronePoseBlend > 0.005) {
+      const tw = thronePoseBlend;
+      const outerRight = sitStyle === 'throne-left'; // facing +Z at x < 0: right arm is beside the carved dragon armrest
+      // Commanding Joseon sovereign seated stance: butt planted firmly on cushion, wide knees projecting over front edge,
+      // royal shoes hanging cleanly DOWN toward the gilded Royal Footstool!
+      if (LeftThigh) {
+        LeftThigh.rotation.x = T.MathUtils.lerp(LeftThigh.rotation.x, isPrince ? -0.90 : -0.96, tw);
+        LeftThigh.rotation.z = T.MathUtils.lerp(LeftThigh.rotation.z, isPrince ? 0.17 : 0.04, tw);
+      }
+      if (RightThigh) {
+        RightThigh.rotation.x = T.MathUtils.lerp(RightThigh.rotation.x, isPrince ? -0.94 : -0.96, tw);
+        RightThigh.rotation.z = T.MathUtils.lerp(RightThigh.rotation.z, isPrince ? -0.17 : -0.04, tw);
+      }
+      if (LeftFoot) LeftFoot.rotation.x = T.MathUtils.lerp(LeftFoot.rotation.x, 0.84, tw);
+      if (RightFoot) RightFoot.rotation.x = T.MathUtils.lerp(RightFoot.rotation.x, 0.84, tw);
+      if (SkirtFront) SkirtFront.rotation.x = T.MathUtils.lerp(SkirtFront.rotation.x, -0.34, tw);
+
+      if (isPrince) {
+        // Relaxed Sovereign Pose: outer arm lifted cleanly onto the carved golden dragon armrest,
+        // inner hand resting steadily on his royal knee/lap!
+        const armBreath = Math.sin(time * 1.65) * 0.014;
+        if (outerRight) {
+          if (RightUpperArm) {
+            RightUpperArm.rotation.z = T.MathUtils.lerp(RightUpperArm.rotation.z, 0.06 + armBreath, tw);
+            RightUpperArm.rotation.x = T.MathUtils.lerp(RightUpperArm.rotation.x, -0.36, tw);
+            RightUpperArm.rotation.y = T.MathUtils.lerp(RightUpperArm.rotation.y, 0.08, tw);
+          }
+          if (RightForearm) {
+            RightForearm.rotation.y = T.MathUtils.lerp(RightForearm.rotation.y, 0.42, tw);
+            RightForearm.rotation.x = T.MathUtils.lerp(RightForearm.rotation.x, -0.18, tw);
+            RightForearm.rotation.z = T.MathUtils.lerp(RightForearm.rotation.z, -0.06, tw);
+          }
+          if (RightHand) RightHand.rotation.x = T.MathUtils.lerp(RightHand.rotation.x, 0.24, tw);
+
+          if (LeftUpperArm) {
+            LeftUpperArm.rotation.z = T.MathUtils.lerp(LeftUpperArm.rotation.z, -0.36 - armBreath, tw);
+            LeftUpperArm.rotation.x = T.MathUtils.lerp(LeftUpperArm.rotation.x, -0.24, tw);
+            LeftUpperArm.rotation.y = T.MathUtils.lerp(LeftUpperArm.rotation.y, -0.22, tw);
+          }
+          if (LeftForearm) {
+            LeftForearm.rotation.y = T.MathUtils.lerp(LeftForearm.rotation.y, -0.56, tw);
+            LeftForearm.rotation.z = T.MathUtils.lerp(LeftForearm.rotation.z, 0.14, tw);
+            LeftForearm.rotation.x = T.MathUtils.lerp(LeftForearm.rotation.x, 0.14, tw);
+          }
+          if (LeftHand) LeftHand.rotation.x = T.MathUtils.lerp(LeftHand.rotation.x, 0.14, tw);
+        } else {
+          if (LeftUpperArm) {
+            LeftUpperArm.rotation.z = T.MathUtils.lerp(LeftUpperArm.rotation.z, -0.06 - armBreath, tw);
+            LeftUpperArm.rotation.x = T.MathUtils.lerp(LeftUpperArm.rotation.x, -0.36, tw);
+            LeftUpperArm.rotation.y = T.MathUtils.lerp(LeftUpperArm.rotation.y, -0.08, tw);
+          }
+          if (LeftForearm) {
+            LeftForearm.rotation.y = T.MathUtils.lerp(LeftForearm.rotation.y, -0.42, tw);
+            LeftForearm.rotation.x = T.MathUtils.lerp(LeftForearm.rotation.x, -0.18, tw);
+            LeftForearm.rotation.z = T.MathUtils.lerp(LeftForearm.rotation.z, 0.06, tw);
+          }
+          if (LeftHand) LeftHand.rotation.x = T.MathUtils.lerp(LeftHand.rotation.x, 0.24, tw);
+
+          if (RightUpperArm) {
+            RightUpperArm.rotation.z = T.MathUtils.lerp(RightUpperArm.rotation.z, 0.36 + armBreath, tw);
+            RightUpperArm.rotation.x = T.MathUtils.lerp(RightUpperArm.rotation.x, -0.24, tw);
+            RightUpperArm.rotation.y = T.MathUtils.lerp(RightUpperArm.rotation.y, 0.22, tw);
+          }
+          if (RightForearm) {
+            RightForearm.rotation.y = T.MathUtils.lerp(RightForearm.rotation.y, 0.56, tw);
+            RightForearm.rotation.z = T.MathUtils.lerp(RightForearm.rotation.z, -0.14, tw);
+            RightForearm.rotation.x = T.MathUtils.lerp(RightForearm.rotation.x, 0.14, tw);
+          }
+          if (RightHand) RightHand.rotation.x = T.MathUtils.lerp(RightHand.rotation.x, 0.14, tw);
+        }
+      } else {
+        // Graceful poised Queen/Princess throne pose (hands folded neatly together in lap)
+        if (LeftUpperArm) {
+          LeftUpperArm.rotation.z = T.MathUtils.lerp(LeftUpperArm.rotation.z, -0.34, tw);
+          LeftUpperArm.rotation.x = T.MathUtils.lerp(LeftUpperArm.rotation.x, -0.30, tw);
+          LeftUpperArm.rotation.y = T.MathUtils.lerp(LeftUpperArm.rotation.y, -0.34, tw);
+        }
+        if (RightUpperArm) {
+          RightUpperArm.rotation.z = T.MathUtils.lerp(RightUpperArm.rotation.z, 0.34, tw);
+          RightUpperArm.rotation.x = T.MathUtils.lerp(RightUpperArm.rotation.x, -0.30, tw);
+          RightUpperArm.rotation.y = T.MathUtils.lerp(RightUpperArm.rotation.y, 0.34, tw);
+        }
+        if (LeftForearm) LeftForearm.rotation.y = T.MathUtils.lerp(LeftForearm.rotation.y, -0.78, tw);
+        if (RightForearm) RightForearm.rotation.y = T.MathUtils.lerp(RightForearm.rotation.y, 0.78, tw);
+      }
     }
 
     // 2. EXPRESSIVE EMOTE OVERLAYS
@@ -1045,6 +1195,7 @@ export function createRiggedCharacterAvatar(scene, {
     applyWardrobe,
     getWardrobe: () => ({ ...currentWardrobe }),
     setEmote,
+    setSitStyle,
     setExpression,
     setVehicleSit(on) {
       const next = !!on;

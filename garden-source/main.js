@@ -2465,9 +2465,9 @@ function interact() {
     if (isInsideTeaHouse(nearSeat.x, nearSeat.z)) {
       yaw = player.rotation.y + 0.55;
     }
-    if (currentAvatar?.activeEmote !== 'sit') {
-      game?.hangout?.triggerEmote?.('sit', true);
-    }
+    const style = nearSeat.sitStyle || 'floor';
+    currentAvatar?.setSitStyle?.(style);
+    game?.hangout?.triggerEmote?.('sit', true, style);
     chime([392.0, 493.88, 587.33]);
     showStatusToast(
       nearSeat.id.startsWith('campfire')

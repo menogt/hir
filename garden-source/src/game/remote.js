@@ -79,8 +79,9 @@ export function createRemotePlayer(scene, camera, factories, role, { reduced = f
       bubble.hidden = false;
       bubbleTimer = duration;
     },
-    setEmote(id) {
-      avatar.setEmote?.(id);
+    setEmote(id, style = null) {
+      if (style) avatar.setSitStyle?.(style);
+      avatar.setEmote?.(id, undefined, style);
     },
     setAnimSpeedOverride(speed) {
       animSpeedOverride = typeof speed === 'number' ? speed : null;
