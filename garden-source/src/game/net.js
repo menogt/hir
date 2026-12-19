@@ -294,7 +294,7 @@ export function createNet(handlers) {
     const sharedRef = db.child(roomRef, 'shared');
     const onShared = (snap) => {
       const v = snap.val();
-      if (v && v.from !== uid) h.onShared(snap.key, v.v, v.from);
+      if (v && (v.from !== uid || snap.key === 'chatLog')) h.onShared(snap.key, v.v, v.from);
     };
     unsubs.push(db.onChildAdded(sharedRef, onShared));
     unsubs.push(db.onChildChanged(sharedRef, onShared));

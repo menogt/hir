@@ -261,6 +261,7 @@ export function createGame(ctx) {
       if (key === 'campfire') moonIsland.applyShared(v);
       if (key === 'xmas') christmas?.applyShared(v);
       if (key === 'snowman') snowman?.applyShared(v);
+      if (key === 'chatLog') hangout?.applySharedChat?.(v);
       if (key === 'cataclysm' && v && typeof v.corrupt === 'boolean') {
         lastGlobalCorrupt = v.corrupt;
         ctx.setCataclysm?.(v.corrupt, { instant: false });
@@ -354,6 +355,7 @@ export function createGame(ctx) {
     combat,
     progress,
     net,
+    initialRoomCode: activeProfile || '',
     getWalkable: ctx.getWalkable,
     findFree: ctx.findFree,
     isGuest,
@@ -827,6 +829,7 @@ export function createGame(ctx) {
         await net.connect(code, { role }, { create: true });
         room.code = net.roomCode;
         room.mode = net.mode;
+        hangout.setRoom(room.code);
         history.replaceState(null, '', `${location.pathname}?room=${room.code}`);
       } catch (e) {
         hud.setError(e.message || 'Could not create the room');
@@ -865,6 +868,7 @@ export function createGame(ctx) {
       partnerId = null;
       remote?.dispose();
       remote = null;
+      hangout.setRoom('');
       if (activeProfile) {
         // back to the normal save slot
         location.href = location.pathname;
@@ -921,6 +925,7 @@ export function createGame(ctx) {
       room.code = net.roomCode;
       room.mode = net.mode;
       room.shared = net.isSharedRoom;
+      hangout.setRoom(room.code);
       history.replaceState(null, '', `${location.pathname}?room=${room.code}`);
     } catch (e) {
       hud.setError(e.message || 'Could not join that room');

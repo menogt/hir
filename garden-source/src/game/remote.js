@@ -3,6 +3,7 @@
 // ============================================================================
 import * as T from 'three';
 import { buildUmbrella, UMBRELLA_COLORS } from './abilities.js';
+import { getStickerById } from './chatStickers.js';
 
 /**
  * factories: { girl(scene) => avatarApi, boy(scene) => avatarApi }
@@ -65,7 +66,16 @@ export function createRemotePlayer(scene, camera, factories, role, { reduced = f
     showBubble(text, duration = 7.5) {
       const clean = String(text || '').trim().slice(0, 140);
       if (!clean) return;
+      bubble.classList.remove('sticker-bubble');
       bubble.textContent = clean;
+      bubble.hidden = false;
+      bubbleTimer = duration;
+    },
+    showSticker(stickerId, duration = 6.5) {
+      const st = getStickerById(stickerId);
+      if (!st) return;
+      bubble.classList.add('sticker-bubble');
+      bubble.innerHTML = `<span class="chat-sticker-wrap" style="width:74px;height:74px">${st.svg}<span class="chat-sticker-cap">${st.label}</span></span>`;
       bubble.hidden = false;
       bubbleTimer = duration;
     },

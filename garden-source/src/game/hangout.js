@@ -9,6 +9,7 @@
 // ============================================================================
 import * as T from 'three';
 import { PATH_SAMPLES, HERO_SITES } from '../../layout.js';
+import { GENERAL_EMOJIS, CHAT_STICKERS, getStickerById, renderStickerHtml } from './chatStickers.js';
 
 export const EMOTES = [
   { id: 'wave', key: '1', icon: '👋', label: 'Wave' },
@@ -133,31 +134,159 @@ const HANGOUT_CSS = `
   width: 10px; height: 10px; background: rgba(24, 19, 38, 0.9);
   border-right: 1px solid rgba(245, 210, 146, 0.55); border-bottom: 1px solid rgba(245, 210, 146, 0.55);
 }
+.rpg-chat-bubble.sticker-bubble {
+  padding: 6px 8px 4px; border-radius: 18px;
+  background: rgba(24, 19, 38, 0.92);
+}
 @keyframes rpgPop { from { opacity: 0; transform: translate(-50%, -88%) scale(0.86); } }
 
 #rpgChatBox {
   position: fixed; left: 18px; bottom: 16px; z-index: 34;
-  width: min(306px, calc(100vw - 260px)); display: flex; flex-direction: column; gap: 6px;
+  width: min(372px, calc(100vw - 240px)); display: flex; flex-direction: column; gap: 6px;
   pointer-events: none; font-family: 'DM Sans', system-ui, sans-serif;
+  transition: width .22s ease;
+}
+#rpgChatBox.expanded {
+  width: min(424px, calc(100vw - 180px));
 }
 body:not(.playing) #rpgChatBox { visibility: hidden; }
 body.capturing-postcard #rpgChatBox { visibility: hidden !important; }
 
+#rpgChatWrap {
+  display: flex; flex-direction: column;
+  border-radius: 14px; overflow: hidden;
+  background: linear-gradient(180deg, rgba(16, 20, 32, 0.62), rgba(14, 18, 28, 0.84));
+  border: 1px solid rgba(242, 229, 201, 0.24);
+  backdrop-filter: blur(10px);
+  pointer-events: auto;
+  transition: opacity .35s ease, border-color .2s ease;
+  opacity: 0.94;
+}
+#rpgChatWrap[hidden] { display: none !important; }
+#rpgChatWrap.dimmed { opacity: 0.58; }
+#rpgChatBox:hover #rpgChatWrap,
+#rpgChatBox.typing #rpgChatWrap,
+#rpgChatBox.expanded #rpgChatWrap {
+  opacity: 1;
+  border-color: rgba(245, 210, 146, 0.42);
+}
+
+#rpgChatHead {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 5px 10px 4px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase;
+  color: rgba(245, 210, 146, 0.88);
+}
+#rpgChatHead .chat-meta { display: flex; align-items: center; gap: 6px; }
+#rpgChatHead .chat-count {
+  padding: 1px 6px; border-radius: 999px;
+  background: rgba(245, 210, 146, 0.14); color: #f5d292;
+  font-weight: 700; letter-spacing: 0; text-transform: none;
+}
+#rpgChatHead button {
+  border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.06);
+  color: #f4ead6; border-radius: 6px; padding: 1px 7px; font: 600 11px 'DM Sans', sans-serif;
+  cursor: pointer;
+}
+#rpgChatHead button:hover { border-color: #f5d292; color: #f5d292; }
+
 #rpgChatFeed {
-  display: flex; flex-direction: column; gap: 3px; padding: 6px 10px;
-  border-radius: 10px; background: linear-gradient(180deg, rgba(16, 20, 30, 0.08), rgba(16, 20, 30, 0.46));
-  transition: opacity .4s ease; opacity: 0.92;
+  display: flex; flex-direction: column; gap: 5px;
+  padding: 8px 10px;
+  max-height: 205px; overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: rgba(245, 210, 146, 0.42) transparent;
 }
-#rpgChatFeed:empty { display: none; }
-#rpgChatFeed.dimmed { opacity: 0.48; }
-#rpgChatBox:hover #rpgChatFeed,
-#rpgChatBox.typing #rpgChatFeed { opacity: 1; }
+#rpgChatBox.expanded #rpgChatFeed {
+  max-height: 385px;
+}
+#rpgChatBox.picker-open #rpgChatFeed {
+  max-height: 128px;
+}
+#rpgChatFeed::-webkit-scrollbar { width: 6px; }
+#rpgChatFeed::-webkit-scrollbar-track { background: transparent; }
+#rpgChatFeed::-webkit-scrollbar-thumb { background: rgba(245, 210, 146, 0.36); border-radius: 99px; }
+#rpgChatFeed::-webkit-scrollbar-thumb:hover { background: rgba(245, 210, 146, 0.62); }
+
 #rpgChatFeed .chat-line {
-  font-size: 12px; line-height: 1.35; color: #f8f4ee;
-  text-shadow: 0 1px 4px rgba(8, 12, 22, 0.92); word-break: break-word;
+  font-size: 12.5px; line-height: 1.38; color: #f8f4ee;
+  text-shadow: 0 1px 3px rgba(8, 12, 22, 0.88); word-break: break-word;
 }
-#rpgChatFeed .chat-line b { color: #f5d292; font-weight: 600; margin-right: 4px; }
+#rpgChatFeed .chat-line .chat-ts {
+  font-size: 10px; color: rgba(232, 224, 210, 0.5); margin-right: 5px; font-variant-numeric: tabular-nums;
+}
+#rpgChatFeed .chat-line b { color: #f5d292; font-weight: 600; margin-right: 5px; }
 #rpgChatFeed .chat-line.partner b { color: #9eeaff; }
+#rpgChatFeed .chat-line.is-sticker {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
+}
+#rpgChatFeed .chat-line.is-sticker .chat-st-head { font-size: 11.5px; }
+
+.chat-sticker-wrap {
+  display: inline-flex; flex-direction: column; align-items: center; gap: 2px;
+  position: relative; vertical-align: middle;
+}
+.chat-sticker-wrap svg {
+  width: 100%; height: 100%; display: block;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.34));
+}
+.chat-sticker-cap {
+  font: 700 9.5px/1 'DM Sans', sans-serif; color: #fff7e6;
+  background: rgba(18, 22, 36, 0.82); border: 1px solid rgba(245, 210, 146, 0.35);
+  padding: 2px 6px; border-radius: 999px; margin-top: -6px; z-index: 1;
+}
+
+#chatPicker {
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 8px; border-radius: 14px;
+  background: rgba(18, 22, 36, 0.93);
+  border: 1px solid rgba(245, 210, 146, 0.42);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  pointer-events: auto;
+}
+#chatPicker[hidden] { display: none !important; }
+#chatPicker .cp-tabs {
+  display: flex; align-items: center; gap: 6px;
+}
+#chatPicker .cp-tab {
+  flex: 1; padding: 5px 10px; border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.05);
+  color: #e4dcca; font: 600 11.5px 'DM Sans', sans-serif; cursor: pointer;
+}
+#chatPicker .cp-tab.active {
+  border-color: rgba(245, 210, 146, 0.65); background: rgba(245, 210, 146, 0.2); color: #fff5df;
+}
+#chatPicker .cp-grid {
+  max-height: 176px; overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: rgba(245, 210, 146, 0.38) transparent;
+}
+#chatPicker .cp-emoji-grid {
+  display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px;
+}
+#chatPicker .cp-emoji-btn {
+  height: 32px; border: 0; border-radius: 8px; background: transparent;
+  font-size: 18px; cursor: pointer; display: grid; place-items: center;
+  transition: background .12s, transform .12s;
+}
+#chatPicker .cp-emoji-btn:hover {
+  background: rgba(245, 210, 146, 0.22); transform: scale(1.16);
+}
+#chatPicker .cp-sticker-grid {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
+}
+#chatPicker .cp-sticker-btn {
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  padding: 6px 4px 5px; border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.1); background: rgba(255, 255, 255, 0.05);
+  color: #f6efe2; font: 600 10px 'DM Sans', sans-serif; cursor: pointer;
+  transition: transform .14s, border-color .14s, background .14s;
+}
+#chatPicker .cp-sticker-btn:hover {
+  transform: translateY(-2px) scale(1.04);
+  border-color: rgba(245, 210, 146, 0.62); background: rgba(245, 210, 146, 0.16);
+}
+#chatPicker .cp-sticker-btn svg { width: 46px; height: 46px; display: block; }
 
 #emoteBar {
   display: flex; gap: 5px; width: fit-content; padding: 5px 7px; border-radius: 999px;
@@ -203,11 +332,15 @@ body.capturing-postcard #rpgChatBox { visibility: hidden !important; }
   border: 1px solid rgba(245,210,146,0.38); background: rgba(245,210,146,0.14);
   color: #f5d292; font: 600 11.5px 'DM Sans', sans-serif; cursor: pointer; flex-shrink: 0;
 }
-#chatDock #toggleEmotesBtn {
+#chatDock #toggleEmotesBtn,
+#chatDock #togglePickerBtn,
+#chatDock #expandChatBtn {
   width: 28px; padding: 0; display: grid; place-items: center; font-size: 14px;
   border-color: rgba(255,255,255,0.2); background: rgba(255,255,255,0.06); color: #fff;
 }
-#chatDock #toggleEmotesBtn.open { border-color: #f5d292; background: rgba(245,210,146,0.22); }
+#chatDock #toggleEmotesBtn.open,
+#chatDock #togglePickerBtn.open,
+#chatDock #expandChatBtn.open { border-color: #f5d292; background: rgba(245,210,146,0.22); color: #f5d292; }
 
 #minigameHud {
   position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 33;
@@ -241,10 +374,13 @@ body.capturing-postcard #rpgChatBox { visibility: hidden !important; }
 #teaCardBanner .tc-btn.ghost { border-color: rgba(255,255,255,0.2); color: #d8ccee; background: transparent; }
 
 @media (max-width: 720px) {
-  #rpgChatBox { left: 10px; bottom: 10px; width: min(172px, calc(100vw - 150px)); }
+  #rpgChatBox { left: 10px; bottom: 10px; width: min(230px, calc(100vw - 135px)); }
+  #rpgChatBox.typing, #rpgChatBox.expanded { width: min(330px, calc(100vw - 20px)); }
   #chatDock .chat-key { display: none; }
-  #rpgChatBox:not(.typing) #rpgChatFeed { display: none; }
-  #rpgChatFeed { max-height: 62px; overflow: hidden; }
+  #rpgChatBox:not(.typing):not(.expanded) #rpgChatWrap { display: none; }
+  #rpgChatFeed { max-height: 175px; }
+  #rpgChatBox.expanded #rpgChatFeed { max-height: 260px; }
+  #chatPicker .cp-emoji-grid { grid-template-columns: repeat(7, 1fr); }
   #emoteBar button { width: 28px; height: 28px; min-height: 28px; font-size: 13px; }
   #emoteBar button small { display: none; }
 }
@@ -278,15 +414,47 @@ export function createHangout(ctx) {
   localBubble.hidden = true;
   document.body.appendChild(localBubble);
   let localBubbleTimer = 0;
-  const chatHistory = []; // [{ from, text, self }]
+  const MAX_CHAT_HISTORY = 200;
+  const MAX_SHARED_CHAT = 120;
+  const chatHistory = []; // [{ id, from, text, sticker, ts, self }]
+  let roomKey = String(ctx.initialRoomCode || '').trim().toUpperCase() || 'SOLO';
+  const storageKeyFor = (rk) => `hir_chat_v1_${rk || 'SOLO'}`;
 
-  // 2. Genshin-Style Bottom-Left RPG Chat Box + Collapsible Emote Pill Bar
+  // 2. Bigger Scrollable Bottom-Left RPG Chat Box + Emoji/Sticker Picker + Emote Pill Bar
   const chatBox = document.createElement('div');
   chatBox.id = 'rpgChatBox';
 
+  const chatWrap = document.createElement('div');
+  chatWrap.id = 'rpgChatWrap';
+  chatWrap.hidden = true;
+
+  const chatHead = document.createElement('div');
+  chatHead.id = 'rpgChatHead';
+  chatHead.innerHTML = `
+    <span class="chat-meta"><span id="rpgChatRoomLabel">Room Chat</span><span class="chat-count" id="rpgChatCount">0</span></span>
+    <button type="button" id="rpgChatHeadToggle" title="Expand / Collapse chat history">⤢ Bigger</button>`;
+  chatWrap.appendChild(chatHead);
+
   const chatFeed = document.createElement('div');
   chatFeed.id = 'rpgChatFeed';
-  chatBox.appendChild(chatFeed);
+  chatWrap.appendChild(chatFeed);
+  chatBox.appendChild(chatWrap);
+
+  const chatPicker = document.createElement('div');
+  chatPicker.id = 'chatPicker';
+  chatPicker.hidden = true;
+  chatPicker.innerHTML = `
+    <div class="cp-tabs">
+      <button type="button" class="cp-tab active" data-cp-tab="emoji">😊 Emojis</button>
+      <button type="button" class="cp-tab" data-cp-tab="sticker">🌸 Cute Stickers</button>
+    </div>
+    <div class="cp-grid cp-emoji-grid" id="cpEmojiGrid">
+      ${GENERAL_EMOJIS.map((em) => `<button type="button" class="cp-emoji-btn" data-emoji="${em}">${em}</button>`).join('')}
+    </div>
+    <div class="cp-grid cp-sticker-grid" id="cpStickerGrid" hidden>
+      ${CHAT_STICKERS.map((s) => `<button type="button" class="cp-sticker-btn" data-sticker="${s.id}" title="${s.label}">${s.svg}<span>${s.label}</span></button>`).join('')}
+    </div>`;
+  chatBox.appendChild(chatPicker);
 
   const emoteBar = document.createElement('div');
   emoteBar.id = 'emoteBar';
@@ -300,14 +468,23 @@ export function createHangout(ctx) {
   chatDock.id = 'chatDock';
   chatDock.innerHTML = `
     <span class="chat-key">↵</span>
-    <input id="chatInput" type="text" maxlength="120" placeholder="Press Enter to chat…" autocomplete="off" />
-    <button type="button" id="toggleEmotesBtn" title="Emotes & Sit (1–6, N to bow)">😊</button>`;
+    <input id="chatInput" type="text" maxlength="160" placeholder="Press Enter to chat…" autocomplete="off" />
+    <button type="button" id="togglePickerBtn" title="Emojis &amp; Cute Stickers">😊</button>
+    <button type="button" id="toggleEmotesBtn" title="3D Character Emotes &amp; Sit (1–6, N)">✨</button>
+    <button type="button" id="expandChatBtn" title="Expand / Collapse chat history">⤢</button>`;
   chatBox.appendChild(chatDock);
   document.body.appendChild(chatBox);
+
+  // Keep mouse wheel scrolling & clicking inside chat/picker from zooming or rotating the 3D camera
+  [chatWrap, chatPicker, emoteBar, chatDock].forEach((el) => {
+    el.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
+    el.addEventListener('pointerdown', (e) => e.stopPropagation());
+  });
 
   let chatDimTimer = null;
   let chatFocusTimer = null;
   let chatFocused = false;
+  let chatExpanded = false;
 
   // 3. Mini-game & Boss HUD banner
   const mgHud = document.createElement('div');
@@ -330,32 +507,177 @@ export function createHangout(ctx) {
   const _tmpCol = new T.Color();
 
   function showLocalBubble(text, duration = 7.5) {
-    const clean = String(text || '').trim().slice(0, 140);
+    const clean = String(text || '').trim().slice(0, 160);
     if (!clean) return;
+    localBubble.classList.remove('sticker-bubble');
     localBubble.textContent = clean;
     localBubble.hidden = false;
     localBubbleTimer = duration;
   }
 
-  function renderChatFeed() {
-    const recent = chatHistory.slice(-4);
-    chatFeed.innerHTML = recent
-      .map((m) => `<div class="chat-line ${m.self ? 'self' : 'partner'}"><b>${escapeHtml(m.from)}:</b>${escapeHtml(m.text)}</div>`)
-      .join('');
-    chatFeed.classList.remove('dimmed');
-    clearTimeout(chatDimTimer);
-    chatDimTimer = setTimeout(() => chatFeed.classList.add('dimmed'), 9000);
+  function showLocalSticker(stickerId, duration = 6.5) {
+    const st = getStickerById(stickerId);
+    if (!st) return;
+    localBubble.classList.add('sticker-bubble');
+    localBubble.innerHTML = renderStickerHtml(st.id, 74);
+    localBubble.hidden = false;
+    localBubbleTimer = duration;
   }
 
-  function pushChat(from, text, self = false) {
-    chatHistory.push({ from, text, self });
-    if (chatHistory.length > 24) chatHistory.shift();
-    renderChatFeed();
+  function formatTs(ts) {
+    if (!ts) return '';
+    const d = new Date(ts);
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+
+  function saveRoomChat() {
+    try {
+      const compact = chatHistory.slice(-MAX_CHAT_HISTORY).map((m) => ({
+        id: m.id,
+        from: m.from,
+        text: m.text || '',
+        sticker: m.sticker || '',
+        ts: m.ts || 0,
+        self: !!m.self
+      }));
+      localStorage.setItem(storageKeyFor(roomKey), JSON.stringify(compact));
+    } catch {
+      // storage full or unavailable
+    }
+  }
+
+  function syncRoomChatToNet() {
+    if (!net?.connected) return;
+    const compact = chatHistory.slice(-MAX_SHARED_CHAT).map((m) => ({
+      id: m.id,
+      from: m.from,
+      text: m.text || '',
+      sticker: m.sticker || '',
+      ts: m.ts || 0
+    }));
+    net.sendShared?.('chatLog', compact);
+  }
+
+  function loadRoomChat() {
+    chatHistory.length = 0;
+    try {
+      const raw = JSON.parse(localStorage.getItem(storageKeyFor(roomKey)) || '[]');
+      if (Array.isArray(raw)) {
+        raw.slice(-MAX_CHAT_HISTORY).forEach((m) => {
+          if (!m || (!m.text && !m.sticker)) return;
+          chatHistory.push({
+            id: m.id || `${m.ts || 0}_${Math.random().toString(36).slice(2, 6)}`,
+            from: String(m.from || 'Traveler').slice(0, 24),
+            text: String(m.text || '').slice(0, 160),
+            sticker: m.sticker && getStickerById(m.sticker) ? m.sticker : '',
+            ts: Number(m.ts) || 0,
+            self: !!m.self
+          });
+        });
+      }
+    } catch {
+      // fresh room chat
+    }
+    renderChatFeed(true);
+  }
+
+  function renderChatFeed(forceBottom = false) {
+    const nearBottom = forceBottom || chatFeed.scrollHeight - chatFeed.scrollTop - chatFeed.clientHeight < 48;
+    const roomLabelEl = chatHead.querySelector('#rpgChatRoomLabel');
+    const countEl = chatHead.querySelector('#rpgChatCount');
+    if (roomLabelEl) roomLabelEl.textContent = roomKey === 'SOLO' ? 'Garden Chat' : `Room ${roomKey}`;
+    if (countEl) countEl.textContent = `${chatHistory.length}`;
+
+    chatWrap.hidden = chatHistory.length === 0 && !chatExpanded;
+    chatFeed.innerHTML = chatHistory
+      .map((m) => {
+        const tsHtml = m.ts ? `<span class="chat-ts">${formatTs(m.ts)}</span>` : '';
+        if (m.sticker && getStickerById(m.sticker)) {
+          return `<div class="chat-line is-sticker ${m.self ? 'self' : 'partner'}"><span class="chat-st-head">${tsHtml}<b>${escapeHtml(m.from)}</b></span>${renderStickerHtml(m.sticker, 64)}</div>`;
+        }
+        return `<div class="chat-line ${m.self ? 'self' : 'partner'}">${tsHtml}<b>${escapeHtml(m.from)}:</b>${escapeHtml(m.text)}</div>`;
+      })
+      .join('');
+
+    if (nearBottom) {
+      chatFeed.scrollTop = chatFeed.scrollHeight;
+    }
+    chatWrap.classList.remove('dimmed');
+    clearTimeout(chatDimTimer);
+    chatDimTimer = setTimeout(() => {
+      if (!chatExpanded && !chatFocused) chatWrap.classList.add('dimmed');
+    }, 12000);
+  }
+
+  function pushChat(from, text, self = false, { sticker = '', id = '', ts = Date.now(), sync = false } = {}) {
+    const cleanId = id || `${ts}_${Math.random().toString(36).slice(2, 7)}`;
+    if (chatHistory.some((m) => m.id === cleanId)) return;
+    chatHistory.push({
+      id: cleanId,
+      from: String(from || 'Traveler').slice(0, 24),
+      text: String(text || '').slice(0, 160),
+      sticker: sticker && getStickerById(sticker) ? sticker : '',
+      ts,
+      self
+    });
+    while (chatHistory.length > MAX_CHAT_HISTORY) chatHistory.shift();
+    saveRoomChat();
+    renderChatFeed(self);
+    if (sync) syncRoomChatToNet();
     ctx.onRefreshHud?.();
   }
 
+  function applySharedChat(list) {
+    if (!Array.isArray(list) || !list.length) return;
+    const myName = (ctx.getMyName?.() || '').toLowerCase();
+    let changed = false;
+    for (const m of list) {
+      if (!m || (!m.text && !m.sticker)) continue;
+      const cid = m.id || `${m.ts || 0}_${m.from || ''}_${(m.text || m.sticker || '').slice(0, 16)}`;
+      if (chatHistory.some((e) => e.id === cid)) continue;
+      const stId = m.sticker && getStickerById(m.sticker) ? m.sticker : '';
+      if (!stId && !m.text) continue;
+      chatHistory.push({
+        id: cid,
+        from: String(m.from || 'Traveler').slice(0, 24),
+        text: String(m.text || '').slice(0, 160),
+        sticker: stId,
+        ts: Number(m.ts) || Date.now(),
+        self: !!myName && String(m.from || '').toLowerCase() === myName
+      });
+      changed = true;
+    }
+    if (!changed) return;
+    chatHistory.sort((a, b) => (a.ts || 0) - (b.ts || 0));
+    while (chatHistory.length > MAX_CHAT_HISTORY) chatHistory.shift();
+    saveRoomChat();
+    renderChatFeed(false);
+    ctx.onRefreshHud?.();
+  }
+
+  function setRoom(code) {
+    const next = String(code || '').trim().toUpperCase() || 'SOLO';
+    if (next === roomKey) return;
+    roomKey = next;
+    loadRoomChat();
+    ctx.onRefreshHud?.();
+  }
+
+  function sendSticker(stickerId) {
+    const st = getStickerById(stickerId);
+    if (!st) return;
+    const myName = ctx.getMyName();
+    const ts = Date.now();
+    const id = `${ts}_${Math.random().toString(36).slice(2, 7)}`;
+    showLocalSticker(st.id);
+    pushChat(myName, '', true, { sticker: st.id, id, ts, sync: true });
+    ctx.getAvatarApi?.()?.setExpression?.('happy', 2.4);
+    ctx.chime([659.25, 880]);
+    net.sendEvent('chat', { sticker: st.id, name: myName, id, ts });
+  }
+
   function sendChatMessage(raw) {
-    const text = String(raw || '').trim().slice(0, 120);
+    const text = String(raw || '').trim().slice(0, 160);
     if (!text) return;
     const cmd = text.toLowerCase();
     // Hidden sky-show & world-cataclysm commands: never shown in chat history or bubbles
@@ -379,11 +701,27 @@ export function createHangout(ctx) {
       }
     }
     const myName = ctx.getMyName();
+    const ts = Date.now();
+    const id = `${ts}_${Math.random().toString(36).slice(2, 7)}`;
     showLocalBubble(text);
-    pushChat(myName, text, true);
+    pushChat(myName, text, true, { id, ts, sync: true });
     ctx.getAvatarApi?.()?.setExpression?.('happy', 2.4);
     ctx.chime([587.33, 783.99]);
-    net.sendEvent('chat', { text, name: myName });
+    net.sendEvent('chat', { text, name: myName, id, ts });
+  }
+
+  function setChatExpanded(exp) {
+    chatExpanded = !!exp;
+    chatBox.classList.toggle('expanded', chatExpanded);
+    expandChatBtn.classList.toggle('open', chatExpanded);
+    expandChatBtn.textContent = chatExpanded ? '⤡' : '⤢';
+    const headBtn = chatHead.querySelector('#rpgChatHeadToggle');
+    if (headBtn) headBtn.textContent = chatExpanded ? '⤡ Compact' : '⤢ Bigger';
+    chatWrap.hidden = chatHistory.length === 0 && !chatExpanded;
+    if (chatExpanded) {
+      chatWrap.classList.remove('dimmed');
+      requestAnimationFrame(() => { chatFeed.scrollTop = chatFeed.scrollHeight; });
+    }
   }
 
   function openChat() {
@@ -392,7 +730,7 @@ export function createHangout(ctx) {
     }
     chatFocused = true;
     chatBox.classList.add('typing');
-    chatFeed.classList.remove('dimmed');
+    chatWrap.classList.remove('dimmed');
     clearTimeout(chatFocusTimer);
     chatFocusTimer = setTimeout(() => {
       if (chatFocused) chatInput.focus();
@@ -402,17 +740,23 @@ export function createHangout(ctx) {
     clearTimeout(chatFocusTimer);
     chatFocused = false;
     chatBox.classList.remove('typing');
+    chatBox.classList.remove('picker-open');
+    chatPicker.hidden = true;
+    togglePickerBtn.classList.remove('open');
     chatInput.blur();
   }
 
   chatInput.addEventListener('focus', () => {
     chatFocused = true;
     chatBox.classList.add('typing');
-    chatFeed.classList.remove('dimmed');
+    chatWrap.classList.remove('dimmed');
   });
   chatInput.addEventListener('blur', () => {
-    chatFocused = false;
-    chatBox.classList.remove('typing');
+    setTimeout(() => {
+      if (document.activeElement === chatInput) return;
+      chatFocused = false;
+      chatBox.classList.remove('typing');
+    }, 120);
   });
 
   chatDock.addEventListener('submit', (e) => {
@@ -421,11 +765,70 @@ export function createHangout(ctx) {
     chatInput.value = '';
     closeChat();
   });
+
+  const togglePickerBtn = chatDock.querySelector('#togglePickerBtn');
   const toggleEmotesBtn = chatDock.querySelector('#toggleEmotesBtn');
-  toggleEmotesBtn.onclick = () => {
-    emoteBar.hidden = !emoteBar.hidden;
-    toggleEmotesBtn.classList.toggle('open', !emoteBar.hidden);
+  const expandChatBtn = chatDock.querySelector('#expandChatBtn');
+  const cpEmojiGrid = chatPicker.querySelector('#cpEmojiGrid');
+  const cpStickerGrid = chatPicker.querySelector('#cpStickerGrid');
+
+  togglePickerBtn.onclick = () => {
+    const opening = chatPicker.hidden;
+    chatPicker.hidden = !opening;
+    chatBox.classList.toggle('picker-open', opening);
+    togglePickerBtn.classList.toggle('open', opening);
+    if (opening) {
+      emoteBar.hidden = true;
+      toggleEmotesBtn.classList.remove('open');
+      if (document.pointerLockElement) document.exitPointerLock?.();
+    }
   };
+  toggleEmotesBtn.onclick = () => {
+    const opening = emoteBar.hidden;
+    emoteBar.hidden = !opening;
+    toggleEmotesBtn.classList.toggle('open', opening);
+    if (opening) {
+      chatPicker.hidden = true;
+      chatBox.classList.remove('picker-open');
+      togglePickerBtn.classList.remove('open');
+    }
+  };
+  expandChatBtn.onclick = () => setChatExpanded(!chatExpanded);
+  chatHead.querySelector('#rpgChatHeadToggle').onclick = () => setChatExpanded(!chatExpanded);
+
+  chatPicker.querySelectorAll('[data-cp-tab]').forEach((tabBtn) => {
+    tabBtn.addEventListener('click', () => {
+      const which = tabBtn.dataset.cpTab;
+      chatPicker.querySelectorAll('[data-cp-tab]').forEach((b) => b.classList.toggle('active', b === tabBtn));
+      cpEmojiGrid.hidden = which !== 'emoji';
+      cpStickerGrid.hidden = which !== 'sticker';
+    });
+  });
+
+  cpEmojiGrid.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-emoji]');
+    if (!btn) return;
+    const em = btn.dataset.emoji;
+    const start = chatInput.selectionStart ?? chatInput.value.length;
+    const end = chatInput.selectionEnd ?? chatInput.value.length;
+    const nextVal = (chatInput.value.slice(0, start) + em + chatInput.value.slice(end)).slice(0, 160);
+    chatInput.value = nextVal;
+    chatInput.focus();
+    const pos = Math.min(nextVal.length, start + em.length);
+    chatInput.setSelectionRange?.(pos, pos);
+  });
+
+  cpStickerGrid.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-sticker]');
+    if (!btn) return;
+    sendSticker(btn.dataset.sticker);
+    chatPicker.hidden = true;
+    chatBox.classList.remove('picker-open');
+    togglePickerBtn.classList.remove('open');
+  });
+
+  // Load saved chat history for the initial room right away
+  loadRoomChat();
 
   function triggerEmote(id, announce = true) {
     const av = ctx.getAvatarApi?.();
@@ -729,9 +1132,22 @@ export function createHangout(ctx) {
     switch (type) {
       case 'chat':
         ctx.getPartner()?.setName(p.name);
-        ctx.getPartner()?.showBubble(p.text);
-        pushChat(p.name || ctx.getPartnerName(), p.text, false);
-        ctx.chime([523.25, 659.25]);
+        if (p.sticker && getStickerById(p.sticker)) {
+          ctx.getPartner()?.showSticker?.(p.sticker);
+          pushChat(p.name || ctx.getPartnerName(), '', false, {
+            sticker: p.sticker,
+            id: p.id || '',
+            ts: Number(p.ts) || Date.now()
+          });
+          ctx.chime([659.25, 880]);
+        } else {
+          ctx.getPartner()?.showBubble(p.text);
+          pushChat(p.name || ctx.getPartnerName(), p.text, false, {
+            id: p.id || '',
+            ts: Number(p.ts) || Date.now()
+          });
+          ctx.chime([523.25, 659.25]);
+        }
         return true;
       case 'emote':
         ctx.getPartner()?.setEmote(p.id);
@@ -982,6 +1398,9 @@ export function createHangout(ctx) {
     openChat,
     closeChat,
     sendChatMessage,
+    sendSticker,
+    setRoom,
+    applySharedChat,
     triggerEmote,
     drawTeaCard,
     startStarfall,
