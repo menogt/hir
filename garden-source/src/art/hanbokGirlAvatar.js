@@ -123,16 +123,20 @@ function enhanceRiggedMaterial(origMat, cacheKey, faceSpec, isPrince = false) {
               transformed = mix(transformed, chairPos, k);
             }
 
-            // 2) Floor / Cushion Sit: clean 80-deg forward swing right from his golden belt (y = 0.70)
+            // 2) Proper Korean Royal Knee Sit (Jeongjwa / Seiza): thighs angle down-forward onto knees on the cushion,
+            //    shins & feet fold neatly BACKWARD tucked right underneath his seat (never sticking straight out behind!)
             if (uPrinceFloorSit > 0.002) {
+              float dThigh = min(dHip, hipY - kneeY);
+              float dShin = max(0.0, kneeY - position.y);
+              float uThigh = dThigh / (hipY - kneeY);
               float k = uPrinceFloorSit * bodyMask * hipSmooth;
-              float ang = 1.38 * k;
-              float ca = cos(ang);
-              float sa = sin(ang);
-              float ry = transformed.y - hipY;
-              float rz = transformed.z;
-              transformed.y = hipY + ry * ca - rz * sa;
-              transformed.z = ry * sa + rz * ca;
+              vec3 kneePos = transformed;
+              // Upper leg & robe lap slope down-forward to bent knees resting on the front of the cushion (+Z = +0.21, y = 0.44)
+              kneePos.y = hipY - dThigh * 0.76 - dShin * 0.16;
+              // Shins & shoes tuck cleanly back underneath his seat (from knee z=+0.21 back to z=-0.10 directly under hips!)
+              kneePos.z += dThigh * 0.62 - dShin * 0.88;
+              kneePos.x += sign(position.x) * smoothstep(0.02, 0.12, abs(position.x)) * uThigh * 0.035;
+              transformed = mix(transformed, kneePos, k);
             }
           }
         }`
@@ -759,7 +763,7 @@ export function createRiggedCharacterAvatar(scene, {
 
     const isSitting = vehicleSit || (activeEmote?.id === 'sit' && speed <= 0.35);
     sitBlend = T.MathUtils.lerp(sitBlend, isSitting ? 1 : 0, 1 - Math.exp(-dt * 9));
-    const wantChair = isSitting && !vehicleSit && sitStyle === 'chair' ? 1 : 0;
+    const wantChair = isSitting && (vehicleSit || sitStyle === 'chair') ? 1 : 0;
     const wantThrone = isSitting && !vehicleSit && (sitStyle === 'throne-left' || sitStyle === 'throne-right') ? 1 : 0;
     chairPoseBlend = T.MathUtils.lerp(chairPoseBlend, wantChair, 1 - Math.exp(-dt * 9));
     thronePoseBlend = T.MathUtils.lerp(thronePoseBlend, wantThrone, 1 - Math.exp(-dt * 9));
@@ -833,10 +837,10 @@ export function createRiggedCharacterAvatar(scene, {
     const doubleStep = Math.abs(s);
     const breath = Math.sin(time * 2.15);
 
-    // 1. BASE WALK + IDLE POSE (with distinct Floor Sit vs Chair/Bench Sit vs Regal Royal Throne Sit!)
-    // For Prince, our waist-hinge sit lifts his lap to bind y = 0.62, so drop Pelvis by ~0.52-0.56 so his seated butt lands flush on the seat!
+    // 1. BASE WALK + IDLE POSE (with distinct Korean Royal Knee Sit vs Chair/Bench Sit vs Regal Royal Throne Sit!)
+    // For Prince: chair/throne lap rests at bind y=0.62 (drop ~0.52); Korean royal knee sit rests knees/feet at bind y=0.38 (drop ~0.34)!
     const sitDropAmount = isPrince
-      ? sitBlend * (0.56 - elevatedW * 0.04)
+      ? sitBlend * (0.34 + elevatedW * 0.18)
       : sitBlend * sitDropY * (1.0 - chairPoseBlend * 0.10 - thronePoseBlend * 0.12);
     Pelvis.position.y =
       rest.pelvisY -
@@ -845,13 +849,15 @@ export function createRiggedCharacterAvatar(scene, {
       breath * 0.008 * (1 - smoothSpeed);
     Pelvis.rotation.z = s * 0.048 * smoothSpeed + Math.sin(time * 1.1) * 0.012 * idleW;
     Pelvis.rotation.y = s * 0.085 * smoothSpeed;
-    Pelvis.rotation.x = -sitBlend * 0.08 * (1 - elevatedW) + thronePoseBlend * 0.03;
+    Pelvis.rotation.x = isPrince
+      ? thronePoseBlend * 0.03
+      : -sitBlend * 0.08 * (1 - elevatedW) + thronePoseBlend * 0.03;
 
     if (Spine) {
       Spine.rotation.x =
         0.075 * smoothSpeed +
         breath * 0.016 * (1 - smoothSpeed) +
-        sitBlend * 0.06 * (1 - elevatedW) -
+        (isPrince ? 0.0 : sitBlend * 0.06 * (1 - elevatedW)) -
         chairPoseBlend * 0.04 -
         thronePoseBlend * (isPrince ? 0.09 : 0.06);
       Spine.rotation.y = -s * 0.105 * smoothSpeed;
@@ -943,7 +949,32 @@ export function createRiggedCharacterAvatar(scene, {
       SkirtBack.rotation.z = -s * 0.055 * smoothSpeed + breeze * 0.8;
     }
 
-    // 1B. ELEVATED CHAIR / BENCH & REGAL ROYAL THRONE SIT OVERLAYS (distinct from floor sit!)
+    // 1B. KOREAN ROYAL KNEE SIT (Floor/Cushion), ELEVATED CHAIR / BENCH & REGAL ROYAL THRONE SIT OVERLAYS
+    const kneeSitW = isPrince ? sitBlend * (1 - elevatedW) : 0;
+    if (kneeSitW > 0.005) {
+      // Poised Joseon prince kneeling etiquette: upright back, hands resting neatly on front knees/thighs!
+      if (LeftUpperArm) {
+        LeftUpperArm.rotation.z = T.MathUtils.lerp(LeftUpperArm.rotation.z, -0.36, kneeSitW);
+        LeftUpperArm.rotation.x = T.MathUtils.lerp(LeftUpperArm.rotation.x, -0.22, kneeSitW);
+        LeftUpperArm.rotation.y = T.MathUtils.lerp(LeftUpperArm.rotation.y, -0.20, kneeSitW);
+      }
+      if (RightUpperArm) {
+        RightUpperArm.rotation.z = T.MathUtils.lerp(RightUpperArm.rotation.z, 0.36, kneeSitW);
+        RightUpperArm.rotation.x = T.MathUtils.lerp(RightUpperArm.rotation.x, -0.22, kneeSitW);
+        RightUpperArm.rotation.y = T.MathUtils.lerp(RightUpperArm.rotation.y, 0.20, kneeSitW);
+      }
+      if (LeftForearm) {
+        LeftForearm.rotation.y = T.MathUtils.lerp(LeftForearm.rotation.y, -0.52, kneeSitW);
+        LeftForearm.rotation.x = T.MathUtils.lerp(LeftForearm.rotation.x, 0.14, kneeSitW);
+      }
+      if (RightForearm) {
+        RightForearm.rotation.y = T.MathUtils.lerp(RightForearm.rotation.y, 0.52, kneeSitW);
+        RightForearm.rotation.x = T.MathUtils.lerp(RightForearm.rotation.x, 0.14, kneeSitW);
+      }
+      if (LeftHand) LeftHand.rotation.x = T.MathUtils.lerp(LeftHand.rotation.x, 0.14, kneeSitW);
+      if (RightHand) RightHand.rotation.x = T.MathUtils.lerp(RightHand.rotation.x, 0.14, kneeSitW);
+    }
+
     if (chairPoseBlend > 0.005) {
       const cw = chairPoseBlend;
       // Legs angled naturally downward (Princess uses bones; Prince legs are already cleanly bent from belt at y=0.70!)
