@@ -49,6 +49,7 @@ import { buildSakuraTrees } from './src/art/trees.js';
 import { buildGardenPavilion, placeGardenLanterns } from './src/art/architecture.js';
 import { buildKoreanPalace } from './src/art/palace.js';
 import { buildReflectivePond } from './src/art/pond.js';
+import { buildSwanLakeArchipelago } from './src/art/swanLakeWorld.js';
 import { buildGardenAtmosphere } from './src/art/atmosphere.js';
 import { createCataclysmSystem } from './src/art/cataclysm.js';
 import { createSnowfallSystem } from './src/art/snowfall.js';
@@ -240,6 +241,7 @@ const palace = buildKoreanPalace(scene, lib);
 colliders.push(...palace.colliders);
 const lanterns = placeGardenLanterns(scene, lib);
 const pond = buildReflectivePond(scene, lib, sun.position);
+const swanLakeWorld = buildSwanLakeArchipelago(scene, lib);
 const atmosphere = buildGardenAtmosphere(scene, lib);
 const cataclysm = createCataclysmSystem({
   scene,
@@ -293,7 +295,8 @@ const virtualLights = [
   ...pavilion.lights,
   ...palace.lights,
   ...lanterns.primaryLights,
-  ...lanterns.secondaryLights
+  ...lanterns.secondaryLights,
+  ...(swanLakeWorld.virtualLights || [])
 ].filter(Boolean);
 
 publicMemories.forEach((m, idx) => {
@@ -320,7 +323,7 @@ const {
 colliders.push({ x: HERO_SITES.blossomGrove.x, z: HERO_SITES.blossomGrove.z, r: 1.72 });
 if (shrineLight) virtualLights.push(shrineLight);
 
-// Globally merge static architecture, bridge, lanterns, rope fences, shrine dais & all 10 Memory Trail bases/props
+// Globally merge static architecture, bridge, lanterns, rope fences, shrine dais & all Memory Trail bases/props
 const dynamicSkipList = [
   shrineBloom,
   animatedProps.photoStandArt,
@@ -331,11 +334,21 @@ const dynamicSkipList = [
   animatedProps.firstTextPhone?.halo,
   animatedProps.duskLantern?.core,
   animatedProps.secretEnvelope?.group,
+  animatedProps.dec17Bench?.cardGroup,
+  animatedProps.pianoHands?.handsPivot,
+  ...(animatedProps.pianoHands?.noteMotes?.map((m) => m.mesh) || []),
+  animatedProps.purpleBusStop?.swayPivot,
+  animatedProps.redPanda?.pandaRoot,
+  ...(animatedProps.redPanda?.burstPetals?.map((p) => p.mesh) || []),
+  animatedProps.progressBoard?.boardGroup,
+  animatedProps.badmintonSnacks?.shuttle,
+  animatedProps.lateNightBell?.bellPivot,
+  ...(animatedProps.lateNightBell?.msgOrbs?.map((o) => o.mesh) || []),
   ...(palace.dynamicMeshes || []),
   ...(animatedProps.movieNight?.motes?.map((m) => m.mesh) || [])
 ].filter(Boolean);
 
-globalBatchStaticScene(
+const staticArchBatch = globalBatchStaticScene(
   scene,
   [
     terrainRes.ropeGroup,
@@ -350,6 +363,16 @@ globalBatchStaticScene(
   lib,
   dynamicSkipList
 );
+
+// Solid architectural surfaces used by the 3D camera obstruction raycaster (walls, ceilings, roofs, arches)
+const camOccludeMeshes = [
+  ...(staticArchBatch?.children?.filter((m) => m.isMesh && m.material !== lib.materials.bakedPropsMat) || []),
+  ...(swanLakeWorld.occludeMeshes || [])
+];
+const camRaycaster = new T.Raycaster();
+const camPivotVec = new T.Vector3();
+const camRayDir = new T.Vector3();
+let camClearDist = 4.6;
 
 // Keep small dynamic landmark sub-props on Layer 1 so planar Reflector focuses cleanly on hero architecture & foliage
 dynamicSkipList.forEach((o) => {
@@ -1834,6 +1857,63 @@ function toggleTour() {
 }
 $('tourButton')?.addEventListener('click', toggleTour);
 
+// Interactive "48% Unlocked" Progress Board Modal Controller (memory-18)
+let progressBoardPct = 45.0;
+let progressBoardLockedHit = false;
+
+function renderProgressBoardWidget(node) {
+  const wrap = $('progressBoardWrap');
+  if (!wrap) return;
+  const isBoard = node?.id === 'memory-18';
+  wrap.hidden = !isBoard;
+  if (!isBoard) return;
+  const cfg = node.progressConfig || {
+    start: 45.0,
+    step: 0.5,
+    max: 48.0,
+    lockedFootnote: '🔒 48.0% max for now!'
+  };
+  if (progressBoardPct < cfg.start) progressBoardPct = cfg.start;
+  const pctStr = `${progressBoardPct.toFixed(1)}%`;
+  if ($('pbPercentText')) $('pbPercentText').textContent = pctStr;
+  if ($('pbFill')) $('pbFill').style.width = `${Math.min(100, progressBoardPct)}%`;
+  if ($('pbTrack')) $('pbTrack').setAttribute('aria-valuenow', progressBoardPct.toFixed(1));
+  if ($('pbUnlockBtn')) {
+    $('pbUnlockBtn').textContent =
+      progressBoardPct >= cfg.max ? `Unlock +${cfg.step.toFixed(1)}% 🔒` : `Unlock +${cfg.step.toFixed(1)}%`;
+  }
+  const fn = $('pbFootnote');
+  if (fn) {
+    fn.hidden = !progressBoardLockedHit;
+    fn.textContent = cfg.lockedFootnote || '';
+  }
+  animatedProps.progressBoard?.redraw?.(progressBoardPct, progressBoardLockedHit);
+}
+
+$('pbUnlockBtn')?.addEventListener('click', () => {
+  if (activeNode?.id !== 'memory-18') return;
+  const cfg = activeNode.progressConfig || { start: 45.0, step: 0.5, max: 48.0, lockedFootnote: '🔒 48.0% max for now!' };
+  const wrap = $('progressBoardWrap');
+  if (progressBoardPct < cfg.max - 0.001) {
+    progressBoardPct = Math.min(cfg.max, Number((progressBoardPct + cfg.step).toFixed(1)));
+    const pitchRatio = (progressBoardPct - cfg.start) / Math.max(0.5, cfg.max - cfg.start);
+    chime([440 + pitchRatio * 180, 587.33 + pitchRatio * 200]);
+    renderProgressBoardWidget(activeNode);
+  } else {
+    progressBoardLockedHit = true;
+    renderProgressBoardWidget(activeNode);
+    if (wrap) {
+      wrap.classList.remove('pb-shaking');
+      void wrap.offsetWidth;
+      wrap.classList.add('pb-shaking');
+    }
+    if (animatedProps.progressBoard) {
+      animatedProps.progressBoard.shakeTimer = 0.65;
+    }
+    chime([311.13, 277.18]);
+  }
+});
+
 function updateMemoryActionBar(node) {
   const bar = $('memoryActionBar');
   const label = $('memoryActionLabel');
@@ -1841,6 +1921,7 @@ function updateMemoryActionBar(node) {
   if ($('organKeyboardWrap')) {
     $('organKeyboardWrap').hidden = node?.id !== 'memory-07';
   }
+  renderProgressBoardWidget(node);
   if (!bar || !label || !btn) return;
   if (node?.id === 'memory-05' && animatedProps.cupcake) {
     bar.hidden = false;
@@ -1850,6 +1931,14 @@ function updateMemoryActionBar(node) {
     bar.hidden = false;
     label.textContent = 'Choir organ:';
     btn.textContent = '♪ play organ melody';
+  } else if (node?.id === 'memory-15') {
+    bar.hidden = false;
+    label.textContent = 'Piano Hands:';
+    btn.textContent = '🎹 compare hands & chord';
+  } else if (node?.id === 'memory-17') {
+    bar.hidden = false;
+    label.textContent = 'Tiny Red Panda:';
+    btn.textContent = '🐾 pet red panda';
   } else if (node?.id === 'discovery-04') {
     bar.hidden = false;
     label.textContent = 'Blossom sanctuary:';
@@ -1881,6 +1970,19 @@ $('memoryActionBtn')?.addEventListener('click', () => {
   } else if (activeNode?.id === 'memory-07') {
     playOrganMelody();
     showStatusToast('♪ Playing a quiet organ melody…', 4400);
+  } else if (activeNode?.id === 'memory-15') {
+    if (animatedProps.pianoHands) animatedProps.pianoHands.alignTimer = 3.2;
+    playOrganChord([261.63, 329.63, 392.0, 493.88, 523.25], 0, 2.6);
+    showStatusToast('🎹 Hand over hand — a warm piano chord rings out', 3200);
+  } else if (activeNode?.id === 'memory-17') {
+    if (animatedProps.redPanda) animatedProps.redPanda.bounceTimer = 1.6;
+    triggerDiscoveryBurst(
+      activeNode.location.x,
+      getTerrainHeight(activeNode.location.x, activeNode.location.z) + 0.55,
+      activeNode.location.z
+    );
+    chime([587.33, 739.99, 880.0]);
+    showStatusToast('🐾 The tiny red panda does a happy hop!', 2600);
   } else if (activeNode?.id === 'discovery-04') {
     releaseWishLanternAtPlayer();
   }
@@ -1910,6 +2012,7 @@ function closeMessage() {
   $('message').classList.remove('inspecting-detail', 'memory-theme-scrapbook', 'memory-theme-dusk', 'memory-theme-cottage');
   if ($('memoryActionBar')) $('memoryActionBar').hidden = true;
   if ($('organKeyboardWrap')) $('organKeyboardWrap').hidden = true;
+  if ($('progressBoardWrap')) $('progressBoardWrap').hidden = true;
   if ($('memorySpecialStage')) $('memorySpecialStage').hidden = true;
   detailCameraView = null;
   activeNode = null;
@@ -2138,6 +2241,24 @@ function openNodePanel(node, nodeIdx) {
   $('closeMessage').focus();
   if (node.id === 'memory-07') {
     playOrganChord([261.63, 329.63, 392.0, 523.25]);
+  } else if (node.id === 'memory-14') {
+    if (animatedProps.dec17Bench) animatedProps.dec17Bench.pulseTimer = 3.5;
+    chime([440.0, 554.37, 659.25]);
+  } else if (node.id === 'memory-15') {
+    if (animatedProps.pianoHands) animatedProps.pianoHands.alignTimer = 3.4;
+    playOrganChord([261.63, 329.63, 392.0, 493.88, 523.25], 0, 2.8);
+  } else if (node.id === 'memory-16') {
+    if (animatedProps.purpleBusStop) animatedProps.purpleBusStop.swayTimer = 2.6;
+    chime([523.25, 659.25, 783.99]);
+  } else if (node.id === 'memory-17') {
+    if (animatedProps.redPanda) animatedProps.redPanda.bounceTimer = 1.8;
+    chime([587.33, 739.99, 880.0]);
+  } else if (node.id === 'memory-19') {
+    if (animatedProps.badmintonSnacks) animatedProps.badmintonSnacks.bounceTimer = 1.6;
+    chime([523.25, 698.46, 880.0]);
+  } else if (node.id === 'memory-20') {
+    if (animatedProps.lateNightBell) animatedProps.lateNightBell.ringTimer = 2.8;
+    chime([659.25, 880.0, 1046.5]);
   } else {
     chime([392 + (nodeIdx % 6) * 45, 523.25, 659.25]);
   }
@@ -2781,7 +2902,12 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
 });
 renderer.domElement.addEventListener('pointermove', (e) => {
   if (drag && drag.id === e.pointerId && !isPointerLocked) {
-    const inIndoor = !game?.isInVehicle?.() && isInsideTeaHouse(player.position.x, player.position.z);
+    const inIndoor =
+    !game?.isInVehicle?.() &&
+    (isInsideTeaHouse(player.position.x, player.position.z) ||
+      isInsideThroneHall(player.position.x, player.position.z) ||
+      isInsideDonggungHall(player.position.x, player.position.z) ||
+      isInHaenggakCorridor(player.position.x, player.position.z));
     yaw -= (e.clientX - drag.x) * 0.005;
     pitch = clampPitch(pitch + (e.clientY - drag.y) * 0.0042, inIndoor);
     drag.x = e.clientX;
@@ -2793,7 +2919,12 @@ addEventListener('mousemove', (e) => {
   if (!$('message').hidden || $('note').open || !$('map').hidden || !$('journal').hidden) return;
   if (game?.hud?.adventureOpen || game?.chatOpen) return;
   if (Math.abs(e.movementX) > 350 || Math.abs(e.movementY) > 350) return;
-  const inIndoor = !game?.isInVehicle?.() && isInsideTeaHouse(player.position.x, player.position.z);
+  const inIndoor =
+    !game?.isInVehicle?.() &&
+    (isInsideTeaHouse(player.position.x, player.position.z) ||
+      isInsideThroneHall(player.position.x, player.position.z) ||
+      isInsideDonggungHall(player.position.x, player.position.z) ||
+      isInHaenggakCorridor(player.position.x, player.position.z));
   yaw -= e.movementX * 0.0026;
   pitch = clampPitch(pitch + e.movementY * 0.0022, inIndoor);
 });
@@ -2977,15 +3108,20 @@ function drawMinimap(t, nextRingIdx) {
   minimapCtx.ellipse(toMapX(0.25), toMapY(5.1), 5.35 * scale, 4.95 * scale, 0, 0, Math.PI * 2);
   minimapCtx.fill();
 
-  // Moonlight Swan Lake (East) + central Moon Island
+  // 10x Moonlight Swan Lake Archipelago (East & Northeast) + all 6 scenic islands
   minimapCtx.fillStyle = 'rgba(118, 172, 218, 0.44)';
   minimapCtx.beginPath();
   minimapCtx.ellipse(toMapX(SWAN_LAKE.cx), toMapY(SWAN_LAKE.cz), SWAN_LAKE.rx * scale, SWAN_LAKE.rz * scale, 0, 0, Math.PI * 2);
+  minimapCtx.ellipse(toMapX(82.0), toMapY(-16.0), 40.0 * scale, 32.0 * scale, 0, 0, Math.PI * 2);
+  minimapCtx.ellipse(toMapX(66.0), toMapY(-52.0), 30.0 * scale, 23.0 * scale, 0, 0, Math.PI * 2);
+  minimapCtx.ellipse(toMapX(118.0), toMapY(-44.0), 26.0 * scale, 27.0 * scale, 0, 0, Math.PI * 2);
   minimapCtx.fill();
   minimapCtx.fillStyle = '#3a6648';
-  minimapCtx.beginPath();
-  minimapCtx.arc(toMapX(SWAN_LAKE.islandX), toMapY(SWAN_LAKE.islandZ), SWAN_LAKE.islandR * scale, 0, Math.PI * 2);
-  minimapCtx.fill();
+  for (const isl of SWAN_LAKE.islands) {
+    minimapCtx.beginPath();
+    minimapCtx.arc(toMapX(isl.x), toMapY(isl.z), isl.r * scale, 0, Math.PI * 2);
+    minimapCtx.fill();
+  }
 
   // Joseon Royal Palace Complex (All 5 Zones) on Minimap
   const pc = PALACE_LAYOUT.courtyard;
@@ -3088,7 +3224,15 @@ function drawMinimap(t, nextRingIdx) {
   minimapCtx.strokeStyle = 'rgba(235, 224, 200, 0.5)';
   minimapCtx.lineWidth = 2.6;
   minimapCtx.lineCap = 'round';
-  for (const curve of [PATH_CURVES.left, PATH_CURVES.right, PATH_CURVES.bridge, PATH_CURVES.pierSpur, PATH_CURVES.balloonSpur, PATH_CURVES.palaceAxis].filter(Boolean)) {
+  for (const curve of [
+    PATH_CURVES.left,
+    PATH_CURVES.right,
+    PATH_CURVES.bridge,
+    PATH_CURVES.pierSpur,
+    PATH_CURVES.balloonSpur,
+    PATH_CURVES.palaceAxis,
+    PATH_CURVES.northGardenLoop
+  ].filter(Boolean)) {
     const pts = curve.getPoints(32);
     minimapCtx.beginPath();
     pts.forEach((p, idx) => {
@@ -3483,6 +3627,13 @@ function frame(now) {
     if (animatedProps.childhoodPhotoArt) animatedProps.childhoodPhotoArt.visible = !hidePastel;
     if (animatedProps.firstTextPhone?.ring) animatedProps.firstTextPhone.ring.visible = !hidePastel;
     if (animatedProps.firstTextPhone?.halo) animatedProps.firstTextPhone.halo.visible = !hidePastel;
+    if (animatedProps.dec17Bench?.cardGroup) animatedProps.dec17Bench.cardGroup.visible = !hidePastel;
+    if (animatedProps.pianoHands?.handsPivot) animatedProps.pianoHands.handsPivot.visible = !hidePastel;
+    if (animatedProps.purpleBusStop?.swayPivot) animatedProps.purpleBusStop.swayPivot.visible = !hidePastel;
+    if (animatedProps.redPanda?.pandaRoot) animatedProps.redPanda.pandaRoot.visible = !hidePastel;
+    if (animatedProps.progressBoard?.boardGroup) animatedProps.progressBoard.boardGroup.visible = !hidePastel;
+    if (animatedProps.badmintonSnacks?.shuttle) animatedProps.badmintonSnacks.shuttle.visible = !hidePastel;
+    if (animatedProps.lateNightBell?.bellPivot) animatedProps.lateNightBell.bellPivot.visible = !hidePastel;
     if (animatedProps.movieNight?.motes) {
       animatedProps.movieNight.motes.forEach((m) => { if (m?.mesh) m.mesh.visible = !hidePastel; });
     }
@@ -3520,6 +3671,13 @@ function frame(now) {
     if (animatedProps.childhoodPhotoArt) animatedProps.childhoodPhotoArt.visible = true;
     if (animatedProps.firstTextPhone?.ring) animatedProps.firstTextPhone.ring.visible = true;
     if (animatedProps.firstTextPhone?.halo) animatedProps.firstTextPhone.halo.visible = true;
+    if (animatedProps.dec17Bench?.cardGroup) animatedProps.dec17Bench.cardGroup.visible = true;
+    if (animatedProps.pianoHands?.handsPivot) animatedProps.pianoHands.handsPivot.visible = true;
+    if (animatedProps.purpleBusStop?.swayPivot) animatedProps.purpleBusStop.swayPivot.visible = true;
+    if (animatedProps.redPanda?.pandaRoot) animatedProps.redPanda.pandaRoot.visible = true;
+    if (animatedProps.progressBoard?.boardGroup) animatedProps.progressBoard.boardGroup.visible = true;
+    if (animatedProps.badmintonSnacks?.shuttle) animatedProps.badmintonSnacks.shuttle.visible = true;
+    if (animatedProps.lateNightBell?.bellPivot) animatedProps.lateNightBell.bellPivot.visible = true;
     if (animatedProps.movieNight?.motes) {
       animatedProps.movieNight.motes.forEach((m) => { if (m?.mesh) m.mesh.visible = true; });
     }
@@ -3707,83 +3865,140 @@ function frame(now) {
   } else {
     const inBoat = game?.isInSwanBoat?.();
     const inBalloon = game?.isInHotBalloon?.();
-    const inTea = !inBoat && !inBalloon && isInsideTeaHouse(player.position.x, player.position.z);
-    const inThrone = !inBoat && !inBalloon && isInsideThroneHall(player.position.x, player.position.z);
-    const inDonggung = !inBoat && !inBalloon && isInsideDonggungHall(player.position.x, player.position.z);
-    const inIndoor = inTea || inThrone || inDonggung;
-    indoorCamBlend = T.MathUtils.lerp(indoorCamBlend, inIndoor ? 1 : 0, reduced ? 1 : 1 - Math.exp(-dt * 4.8));
-    let camDist = T.MathUtils.lerp(4.6 * camZoom, inThrone ? 3.85 : inDonggung ? 3.15 : 2.35, indoorCamBlend);
-    let lookY = T.MathUtils.lerp(1.42, inThrone ? 1.45 : inDonggung ? 1.18 : 0.96, indoorCamBlend);
-    let lookFwd = T.MathUtils.lerp(3.8, inThrone ? 2.6 : inDonggung ? 2.0 : 1.45, indoorCamBlend);
-    updateSunShadowCenter(player.position.x, player.position.z);
+    const pxNow = player.position.x;
+    const pyNow = player.position.y;
+    const pzNow = player.position.z;
+    const inTea = !inBoat && !inBalloon && isInsideTeaHouse(pxNow, pzNow);
+    const inThrone = !inBoat && !inBalloon && isInsideThroneHall(pxNow, pzNow);
+    const inDonggung = !inBoat && !inBalloon && isInsideDonggungHall(pxNow, pzNow);
+    const ghC = PALACE_LAYOUT.gyeonghoeru;
+    const ghF1Y = 0.06 + ghC.floor1Y;
+    const ghF2Y = 0.06 + ghC.floor2Y;
+    const inGhFootprint =
+      !inBoat &&
+      !inBalloon &&
+      Math.abs(pxNow - ghC.hallCx) <= ghC.hallHalfX + 0.85 &&
+      Math.abs(pzNow - ghC.hallCz) <= ghC.hallHalfZ + 0.85;
+    const inGhUnder = inGhFootprint && pyNow < ghF2Y - 0.55;
+    const inGhUpper = inGhFootprint && pyNow >= ghF2Y - 0.55;
+    const inHaenggak = !inBoat && !inBalloon && isInHaenggakCorridor(pxNow, pzNow);
+    const inJeongja =
+      !inBoat &&
+      !inBalloon &&
+      Math.hypot(pxNow - HERO_SITES.jeongja.x, pzNow - HERO_SITES.jeongja.z) <= 2.45;
+    const inGateArch =
+      !inBoat &&
+      !inBalloon &&
+      Math.abs(pxNow) <= 10.5 &&
+      (Math.abs(pzNow - PALACE_LAYOUT.fortress.wallZ) <= 4.2 ||
+        Math.abs(pzNow - PALACE_LAYOUT.heungnyemun.z) <= 3.2 ||
+        Math.abs(pzNow - PALACE_LAYOUT.geunjeongmun.z) <= 3.1);
+    const inCovered = inTea || inThrone || inDonggung || inGhUnder || inGhUpper || inHaenggak || inJeongja || inGateArch;
+    const inIndoor = inTea || inThrone || inDonggung || inGhUnder || inHaenggak;
+    indoorCamBlend = T.MathUtils.lerp(indoorCamBlend, inIndoor ? 1 : 0, reduced ? 1 : 1 - Math.exp(-dt * 5.2));
+    const indoorTargetDist = inThrone ? 3.85 : inDonggung ? 3.15 : inGhUnder ? 2.95 : inHaenggak ? 2.75 : 2.35;
+    let camDist = T.MathUtils.lerp(4.6 * camZoom, indoorTargetDist, indoorCamBlend);
+    let lookY = T.MathUtils.lerp(1.42, inThrone ? 1.45 : inDonggung || inGhUnder ? 1.15 : 0.96, indoorCamBlend);
+    let lookFwd = T.MathUtils.lerp(3.8, inThrone ? 2.6 : inDonggung || inGhUnder ? 2.0 : 1.45, indoorCamBlend);
+    updateSunShadowCenter(pxNow, pzNow);
     if (inBoat) {
-      camDist = 5.9 * camZoom;
+      camDist = 6.2 * camZoom;
       lookY = 1.25;
-      lookFwd = 4.5;
+      lookFwd = 4.6;
     } else if (inBalloon) {
       camDist = 11.4 * camZoom;
       lookY = 2.8;
       lookFwd = 6.5;
     }
-    const effPitch = clampPitch(pitch, inIndoor);
-    const pivotY = player.position.y + lookY;
+    const effPitch = clampPitch(pitch, inIndoor || inGhUpper || inGateArch);
+    const pivotY = pyNow + lookY;
     const horizDist = camDist * Math.cos(effPitch);
     const vertOff = camDist * Math.sin(effPitch);
     camTarget.set(
-      player.position.x + Math.sin(yaw) * horizDist,
+      pxNow + Math.sin(yaw) * horizDist,
       pivotY + vertOff,
-      player.position.z + Math.cos(yaw) * horizDist
+      pzNow + Math.cos(yaw) * horizDist
     );
     if (!inIndoor && !inBalloon) {
       const floorCamY = Math.max(getWalkableHeight(camTarget.x, camTarget.z), WATER_LEVEL) + 0.35;
       if (camTarget.y < floorCamY) camTarget.y = floorCamY;
     }
-    if (indoorCamBlend > 0.05 && inTea) {
-      const thSite = HERO_SITES.teaHouse;
-      const thFloor = getTerrainHeight(thSite.x, thSite.z) + 0.785;
-      const localCam = worldToBuildingLocal(camTarget.x, camTarget.z, thSite);
-      localCam.lx = T.MathUtils.clamp(localCam.lx, -2.52, 1.98);
-      localCam.lz = T.MathUtils.clamp(localCam.lz, -1.82, 1.82);
-      const clampedWorld = buildingLocalToWorld(localCam.lx, localCam.lz, thSite);
-      camTarget.x = T.MathUtils.lerp(camTarget.x, clampedWorld.x, indoorCamBlend);
-      camTarget.z = T.MathUtils.lerp(camTarget.z, clampedWorld.z, indoorCamBlend);
-      camTarget.y = T.MathUtils.clamp(camTarget.y, thFloor + 0.92, thFloor + 2.48);
-    } else if (indoorCamBlend > 0.05 && inThrone) {
-      const th = PALACE_LAYOUT.throneHall;
-      const hFloor = 0.06 + th.floorY;
-      camTarget.x = T.MathUtils.clamp(camTarget.x, th.x - th.halfX + 0.85, th.x + th.halfX - 0.85);
-      camTarget.z = T.MathUtils.clamp(camTarget.z, th.z - th.halfZ + 0.85, th.z + th.halfZ - 0.85);
-      camTarget.y = T.MathUtils.clamp(camTarget.y, hFloor + 1.05, hFloor + 4.85);
-    } else if (indoorCamBlend > 0.05 && inDonggung) {
-      const dg = PALACE_LAYOUT.donggung;
-      const dFloor = 0.06 + dg.hallFloorY;
-      camTarget.x = T.MathUtils.clamp(camTarget.x, dg.hallX - dg.hallHalfX + 0.75, dg.hallX + dg.hallHalfX - 0.75);
-      camTarget.z = T.MathUtils.clamp(camTarget.z, dg.hallZ - dg.hallHalfZ + 0.75, dg.hallZ + dg.hallHalfZ - 0.75);
-      camTarget.y = T.MathUtils.clamp(camTarget.y, dFloor + 0.95, dFloor + 3.05);
+
+    // Helper: enforce explicit architectural room/ceiling/undercroft bounds so camera never clips outside walls or above upper floors!
+    const clampCameraToCoveredZone = (posVec, blendAmt) => {
+      if (inTea) {
+        const thSite = HERO_SITES.teaHouse;
+        const thFloor = getTerrainHeight(thSite.x, thSite.z) + 0.785;
+        const lc = worldToBuildingLocal(posVec.x, posVec.z, thSite);
+        lc.lx = T.MathUtils.clamp(lc.lx, -2.52, 1.98);
+        lc.lz = T.MathUtils.clamp(lc.lz, -1.82, 1.82);
+        const cw = buildingLocalToWorld(lc.lx, lc.lz, thSite);
+        posVec.x = T.MathUtils.lerp(posVec.x, cw.x, blendAmt);
+        posVec.z = T.MathUtils.lerp(posVec.z, cw.z, blendAmt);
+        posVec.y = T.MathUtils.clamp(posVec.y, thFloor + 0.88, thFloor + 2.42);
+      } else if (inThrone) {
+        const th = PALACE_LAYOUT.throneHall;
+        const hFloor = 0.06 + th.floorY;
+        posVec.x = T.MathUtils.clamp(posVec.x, th.x - th.halfX + 0.85, th.x + th.halfX - 0.85);
+        posVec.z = T.MathUtils.clamp(posVec.z, th.z - th.halfZ + 0.85, th.z + th.halfZ - 0.85);
+        posVec.y = T.MathUtils.clamp(posVec.y, hFloor + 1.05, hFloor + 4.75);
+      } else if (inDonggung) {
+        const dg = PALACE_LAYOUT.donggung;
+        const dFloor = 0.06 + dg.hallFloorY;
+        posVec.x = T.MathUtils.clamp(posVec.x, dg.hallX - dg.hallHalfX + 0.75, dg.hallX + dg.hallHalfX - 0.75);
+        posVec.z = T.MathUtils.clamp(posVec.z, dg.hallZ - dg.hallHalfZ + 0.75, dg.hallZ + dg.hallHalfZ - 0.75);
+        posVec.y = T.MathUtils.clamp(posVec.y, dFloor + 0.95, dFloor + 2.98);
+      } else if (inGhUnder) {
+        // Strictly keep camera UNDER Gyeonghoeru's 2nd-floor underside ceiling slab (ghF2Y - 0.34)!
+        posVec.y = T.MathUtils.clamp(posVec.y, ghF1Y + 0.72, ghF2Y - 0.62);
+      } else if (inGhUpper) {
+        // Strictly keep camera below Gyeonghoeru's 2nd-floor Dancheong roof ceiling!
+        posVec.y = T.MathUtils.clamp(posVec.y, ghF2Y + 0.85, ghF2Y + 3.12);
+      } else if (inHaenggak) {
+        posVec.y = T.MathUtils.clamp(posVec.y, 0.95, 2.88);
+      } else if (inJeongja) {
+        const jjFloor = getTerrainHeight(HERO_SITES.jeongja.x, HERO_SITES.jeongja.z) + 0.52;
+        posVec.y = T.MathUtils.clamp(posVec.y, jjFloor + 0.82, jjFloor + 2.38);
+      } else if (inGateArch) {
+        posVec.y = T.MathUtils.clamp(posVec.y, 0.95, 3.05);
+      }
+    };
+
+    if (inCovered) {
+      clampCameraToCoveredZone(camTarget, inIndoor ? Math.max(0.65, indoorCamBlend) : 1.0);
     }
-    camera.position.lerp(camTarget, reduced ? 1 : 1 - Math.exp(-dt * 5.2));
-    if (indoorCamBlend > 0.5 && inTea) {
-      const thSite = HERO_SITES.teaHouse;
-      const thFloor = getTerrainHeight(thSite.x, thSite.z) + 0.785;
-      const lc = worldToBuildingLocal(camera.position.x, camera.position.z, thSite);
-      lc.lx = T.MathUtils.clamp(lc.lx, -2.52, 1.98);
-      lc.lz = T.MathUtils.clamp(lc.lz, -1.82, 1.82);
-      const cw = buildingLocalToWorld(lc.lx, lc.lz, thSite);
-      camera.position.x = cw.x;
-      camera.position.z = cw.z;
-      camera.position.y = T.MathUtils.clamp(camera.position.y, thFloor + 0.92, thFloor + 2.48);
-    } else if (indoorCamBlend > 0.5 && inThrone) {
-      const th = PALACE_LAYOUT.throneHall;
-      const hFloor = 0.06 + th.floorY;
-      camera.position.x = T.MathUtils.clamp(camera.position.x, th.x - th.halfX + 0.85, th.x + th.halfX - 0.85);
-      camera.position.z = T.MathUtils.clamp(camera.position.z, th.z - th.halfZ + 0.85, th.z + th.halfZ - 0.85);
-      camera.position.y = T.MathUtils.clamp(camera.position.y, hFloor + 1.05, hFloor + 4.85);
-    } else if (indoorCamBlend > 0.5 && inDonggung) {
-      const dg = PALACE_LAYOUT.donggung;
-      const dFloor = 0.06 + dg.hallFloorY;
-      camera.position.x = T.MathUtils.clamp(camera.position.x, dg.hallX - dg.hallHalfX + 0.75, dg.hallX + dg.hallHalfX - 0.75);
-      camera.position.z = T.MathUtils.clamp(camera.position.z, dg.hallZ - dg.hallHalfZ + 0.75, dg.hallZ + dg.hallHalfZ - 0.75);
-      camera.position.y = T.MathUtils.clamp(camera.position.y, dFloor + 0.95, dFloor + 3.05);
+
+    // 3D Camera Obstruction Raycaster: prevents camera from clipping behind ANY solid wall, pillar, arch, or ceiling!
+    if (!inBalloon && cAmt < 0.25 && camOccludeMeshes.length) {
+      camPivotVec.set(pxNow, pyNow + 1.22, pzNow);
+      camRayDir.subVectors(camTarget, camPivotVec);
+      const desiredDist = camRayDir.length();
+      if (desiredDist > 0.75) {
+        camRayDir.divideScalar(desiredDist);
+        camRaycaster.near = 0.22;
+        camRaycaster.far = desiredDist + 0.12;
+        camRaycaster.set(camPivotVec, camRayDir);
+        const hits = camRaycaster.intersectObjects(camOccludeMeshes, false);
+        let safeDist = desiredDist;
+        for (let hi = 0; hi < hits.length; hi++) {
+          if (hits[hi].distance >= 0.32) {
+            safeDist = Math.max(0.82, hits[hi].distance - 0.34);
+            break;
+          }
+        }
+        // Pull in fast on obstruction; release smoothly when sightline clears!
+        const rate = safeDist < camClearDist ? 20.0 : 6.0;
+        camClearDist = reduced ? safeDist : T.MathUtils.lerp(camClearDist, safeDist, 1 - Math.exp(-dt * rate));
+        const effDist = Math.min(desiredDist, camClearDist);
+        camTarget.copy(camPivotVec).addScaledVector(camRayDir, effDist);
+      }
+    } else {
+      camClearDist = camDist;
+    }
+
+    camera.position.lerp(camTarget, reduced ? 1 : 1 - Math.exp(-dt * 8.5));
+    if (inCovered) {
+      clampCameraToCoveredZone(camera.position, 1.0);
     }
     const lookVertOff = -Math.sin(effPitch) * (lookFwd * 0.65);
     const fwBonus = game?.secretFireworks?.isActive && !inIndoor ? (inBalloon ? 3.0 : 3.4) : 0;
@@ -3840,11 +4055,12 @@ function frame(now) {
     const m = publicMemories[i];
     if (!lg || !m) continue;
     const d = Math.hypot(m.location.x - refCamX, m.location.z - refCamZ);
-    lg.visible = !hideCuteNow && d < 15.5;
+    lg.visible = !hideCuteNow && d < 24.0;
   }
 
-  // Pond & bespoke memory prop subtle life
+  // Pond, 10x Swan Lake Archipelago & bespoke memory prop subtle life
   pond.update(dt, t);
+  swanLakeWorld.update(dt, t);
   if (animatedProps.cupcake) {
     const c = animatedProps.cupcake;
     if (c.lit && !hideCuteNow) {
@@ -3904,6 +4120,111 @@ function frame(now) {
       se.group.rotation.y = 0.24 + Math.sin(se.pulseTimer * 3.5) * 0.16;
     } else {
       se.group.position.y = T.MathUtils.lerp(se.group.position.y, se.baseY, dt * 5);
+    }
+  }
+  // Animations for the 7 new interactive memory landmarks (memory-14..20)
+  if (animatedProps.dec17Bench) {
+    const db = animatedProps.dec17Bench;
+    if (db.pulseTimer > 0) db.pulseTimer = Math.max(0, db.pulseTimer - dt);
+    const boost = db.pulseTimer > 0 ? Math.sin(db.pulseTimer * 4.5) * 0.5 + 0.5 : 0;
+    db.cardMat.emissiveIntensity = 0.45 + boost * 1.45;
+    db.cardHaloMat.opacity = 0.34 + boost * 0.52 + (reduced ? 0 : Math.sin(t * 2.6) * 0.08);
+    db.cardHalo.scale.setScalar(1.0 + boost * 0.38);
+    db.cardGroup.position.z = T.MathUtils.lerp(db.cardGroup.position.z, db.baseZ + boost * 0.09, dt * 6);
+    if (db.light) db.light.intensity = 2.1 + boost * 1.6;
+  }
+  if (animatedProps.pianoHands) {
+    const ph = animatedProps.pianoHands;
+    if (ph.alignTimer > 0) ph.alignTimer = Math.max(0, ph.alignTimer - dt);
+    const align = ph.alignTimer > 0 ? Math.sin(Math.min(1, ph.alignTimer / 1.2) * Math.PI * 0.5) : 0;
+    const hover = reduced ? 0 : Math.sin(t * 2.1) * 0.028;
+    // Small hand glides gently over the larger hand when clicked, with a warm pulse (calibrated emissive — zero white blow-out!)
+    ph.bigHand.position.set(T.MathUtils.lerp(-0.20, 0.0, align), 0.18 + hover, -0.06);
+    ph.smallHand.position.set(T.MathUtils.lerp(0.22, 0.0, align), T.MathUtils.lerp(0.26, 0.28, align) + hover * 1.2, -0.04);
+    ph.bigHandMat.emissiveIntensity = 0.36 + align * 0.45;
+    ph.smallHandMat.emissiveIntensity = 0.42 + align * 0.52;
+    if (ph.light) ph.light.intensity = 1.35 + align * 1.1;
+    for (let i = 0; i < ph.noteMotes.length; i++) {
+      const m = ph.noteMotes[i];
+      m.mesh.position.y = m.by + (reduced ? 0 : Math.sin(t * 2.4 + m.phase) * 0.06 + align * 0.12);
+      m.mesh.rotation.y = t * 1.5 + m.phase;
+    }
+  }
+  if (animatedProps.purpleBusStop) {
+    const pb = animatedProps.purpleBusStop;
+    if (pb.swayTimer > 0) {
+      pb.swayTimer = Math.max(0, pb.swayTimer - dt);
+      const decay = pb.swayTimer / 2.6;
+      pb.swayPivot.rotation.z = Math.sin(pb.swayTimer * 10.5) * 0.13 * decay;
+    } else {
+      pb.swayPivot.rotation.z = T.MathUtils.lerp(pb.swayPivot.rotation.z, 0, dt * 6);
+    }
+    pb.halo.rotation.z = t * 0.8;
+    pb.haloMat.opacity = 0.36 + Math.sin(t * 2.5) * 0.10;
+  }
+  if (animatedProps.redPanda) {
+    const rp = animatedProps.redPanda;
+    const breath = reduced ? 0 : Math.sin(t * 2.4) * 0.032;
+    rp.bodyGroup.scale.set(1 + breath * 0.6, 1 + breath, 1 + breath * 0.6);
+    rp.tailPivot.rotation.y = reduced ? 0 : Math.sin(t * 1.9) * 0.22;
+    rp.headGroup.rotation.z = reduced ? 0 : Math.sin(t * 1.2) * 0.06;
+    if (rp.bounceTimer > 0 && !reduced) {
+      rp.bounceTimer = Math.max(0, rp.bounceTimer - dt);
+      const u = 1 - rp.bounceTimer / 1.8;
+      rp.pandaRoot.position.y = 0.12 + Math.abs(Math.sin(u * Math.PI * 3)) * 0.28 * (1 - u);
+      for (let i = 0; i < rp.burstPetals.length; i++) {
+        const bp = rp.burstPetals[i];
+        bp.mesh.position.set(bp.vx * u * 0.9, 0.52 + bp.vy * u - u * u * 1.3, bp.vz * u * 0.9);
+        bp.mesh.rotation.set(t * 4 + i, t * 3 + i, 0);
+        bp.mesh.material.opacity = Math.max(0, 1 - u * 1.25);
+      }
+    } else {
+      rp.pandaRoot.position.y = T.MathUtils.lerp(rp.pandaRoot.position.y, 0.12, dt * 8);
+      for (let i = 0; i < rp.burstPetals.length; i++) {
+        rp.burstPetals[i].mesh.material.opacity = 0;
+      }
+    }
+  }
+  if (animatedProps.progressBoard) {
+    const pbr = animatedProps.progressBoard;
+    if (pbr.shakeTimer > 0) {
+      pbr.shakeTimer = Math.max(0, pbr.shakeTimer - dt);
+      pbr.boardGroup.rotation.z = Math.sin(pbr.shakeTimer * 44) * 0.065 * (pbr.shakeTimer / 0.65);
+    } else {
+      pbr.boardGroup.rotation.z = T.MathUtils.lerp(pbr.boardGroup.rotation.z, 0, dt * 10);
+    }
+  }
+  if (animatedProps.badmintonSnacks) {
+    const bs = animatedProps.badmintonSnacks;
+    if (bs.bounceTimer > 0 && !reduced) {
+      bs.bounceTimer = Math.max(0, bs.bounceTimer - dt);
+      const u = 1 - bs.bounceTimer / 1.6;
+      bs.shuttle.position.y = bs.baseY + Math.abs(Math.sin(u * Math.PI * 2.5)) * 0.62 * (1 - u * 0.7);
+      bs.shuttle.rotation.z = Math.sin(u * Math.PI * 4) * 0.45 * (1 - u);
+    } else {
+      bs.shuttle.position.y = T.MathUtils.lerp(bs.shuttle.position.y, bs.baseY, dt * 8);
+      bs.shuttle.rotation.z = T.MathUtils.lerp(bs.shuttle.rotation.z, 0, dt * 8);
+    }
+  }
+  if (animatedProps.lateNightBell) {
+    const lb = animatedProps.lateNightBell;
+    if (lb.ringTimer > 0 && !reduced) {
+      lb.ringTimer = Math.max(0, lb.ringTimer - dt);
+      const decay = lb.ringTimer / 2.8;
+      lb.bellPivot.rotation.z = Math.sin(lb.ringTimer * 15) * 0.34 * decay;
+      lb.bellGoldMat.emissiveIntensity = 0.75 + decay * 1.4;
+      lb.lampShadeMat.emissiveIntensity = 1.25 + decay * 1.1;
+      if (lb.light) lb.light.intensity = 2.4 + decay * 1.9;
+    } else {
+      lb.bellPivot.rotation.z = reduced ? 0 : Math.sin(t * 1.4) * 0.04;
+      lb.bellGoldMat.emissiveIntensity = 0.75;
+      lb.lampShadeMat.emissiveIntensity = 1.25;
+      if (lb.light) lb.light.intensity = 2.4;
+    }
+    for (let i = 0; i < lb.msgOrbs.length; i++) {
+      const o = lb.msgOrbs[i];
+      const a = o.ang + t * 0.55;
+      o.mesh.position.set(Math.cos(a) * o.rad, o.baseY + Math.sin(t * 2.2 + i) * 0.08, Math.sin(a) * o.rad);
     }
   }
 

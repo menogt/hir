@@ -424,14 +424,14 @@ export function createHotBalloon({ scene, net, toast, chime }) {
       if (state.y <= minTerrainY + 0.01 && state.vy < 0) state.vy = 0;
 
       const altRatio = T.MathUtils.clamp(altitude() / 1.5, 0.15, 1.0);
-      const maxHoriz = 5.4 * altRatio;
+      const maxHoriz = 7.4 * altRatio;
       const vxT = (flightInput.vx || 0) * maxHoriz;
       const vzT = (flightInput.vz || 0) * maxHoriz;
       state.vx += (vxT - state.vx) * Math.min(1, dt * 2.6);
       state.vz += (vzT - state.vz) * Math.min(1, dt * 2.6);
 
-      state.x = T.MathUtils.clamp(state.x + state.vx * dt, -26.0, 52.0);
-      state.z = T.MathUtils.clamp(state.z + state.vz * dt, -26.0, 22.0);
+      state.x = T.MathUtils.clamp(state.x + state.vx * dt, -62.0, 146.0);
+      state.z = T.MathUtils.clamp(state.z + state.vz * dt, -84.0, 136.0);
 
       if (Math.hypot(state.vx, state.vz) > 0.45) {
         const tgtYaw = Math.atan2(state.vx, state.vz);

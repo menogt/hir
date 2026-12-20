@@ -367,9 +367,10 @@ function createShrubCushionGeometry(rng) {
  * pale-blue snow-dusted peaks behind the cherry blossoms in the reference photo).
  */
 function buildDistantMountainRidge(scene) {
-  const segs = 128;
+  const segs = 160;
   const rows = 14;
-  const span = 210;
+  const span = 440;
+  const xOffset = 38;
   const positions = [];
   const colors = [];
   const indices = [];
@@ -384,19 +385,21 @@ function buildDistantMountainRidge(scene) {
     const v = r / rows; // 0 = base, 1 = ridge crest
     for (let i = 0; i <= segs; i++) {
       const u = i / segs;
-      const x = -span * 0.5 + u * span;
-      // Graceful snow-capped distant Korean ridge shifted gently center-right (exact reference photo scale!)
-      const peak1 = Math.exp(-Math.pow((x - 14) / 22, 2)) * 18.2;
-      const peak2 = Math.exp(-Math.pow((x - 38) / 18, 2)) * 12.0;
-      const peak3 = Math.exp(-Math.pow((x + 26) / 28, 2)) * 10.5;
+      const x = xOffset - span * 0.5 + u * span;
+      // Smooth edge taper so mountain skirts sink gently below horizon on both ends (zero floating wedge!)
+      const edgeTaper = T.MathUtils.smoothstep(u, 0.0, 0.08) * T.MathUtils.smoothstep(1.0 - u, 0.0, 0.08);
+      const peak1 = Math.exp(-Math.pow((x - 14) / 26, 2)) * 21.0;
+      const peak2 = Math.exp(-Math.pow((x - 76) / 30, 2)) * 24.5;
+      const peak3 = Math.exp(-Math.pow((x + 32) / 32, 2)) * 16.5;
+      const peak4 = Math.exp(-Math.pow((x - 138) / 28, 2)) * 19.0;
       const ridgeNoise =
-        Math.sin(x * 0.095 + 0.4) * 2.1 +
-        Math.cos(x * 0.22 - 0.9) * 1.15 +
-        Math.sin(x * 0.45 + 1.1) * 0.45;
-      const crestH = Math.max(3.8, 4.8 + peak1 + peak2 + peak3 + ridgeNoise);
+        Math.sin(x * 0.085 + 0.4) * 2.4 +
+        Math.cos(x * 0.19 - 0.9) * 1.35 +
+        Math.sin(x * 0.41 + 1.1) * 0.55;
+      const crestH = Math.max(0.0, (5.4 + peak1 + peak2 + peak3 + peak4 + ridgeNoise) * edgeTaper);
 
-      const y = -2.0 + v * (crestH + 2.0);
-      const z = -98 - (1 - v) * 10 + Math.sin(x * 0.14) * 2.0 * v;
+      const y = -2.6 + v * (crestH + 2.6);
+      const z = -126 - (1 - v) * 12 + Math.sin(x * 0.11) * 2.5 * v;
       positions.push(x, y, z);
 
       // Snow line on higher peaks & ridges
@@ -440,8 +443,8 @@ export function buildTerrainAndFoliage(scene, lib) {
   const { materials } = lib;
   const dummy = new T.Object3D();
 
-  // 1. Sculpted mossy Korean spring terrain mesh (expanded to support the full 5-zone Joseon Palace + Secret Garden + Swan Lake)
-  const gGeo = new T.PlaneGeometry(208, 236, 200, 220);
+  // 1. Sculpted mossy Korean spring terrain mesh (expanded to support the full 5-zone Joseon Palace + Expanded Secret Garden + 10x Swan Lake Archipelago)
+  const gGeo = new T.PlaneGeometry(292, 292, 232, 232);
   gGeo.rotateX(-Math.PI / 2);
   const pos = gGeo.attributes.position;
   const col = new Float32Array(pos.count * 3);
@@ -453,8 +456,8 @@ export function buildTerrainAndFoliage(scene, lib) {
   const tmp = new T.Color();
 
   for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i) + 0.0;
-    const z = pos.getZ(i) + 56.0;
+    const x = pos.getX(i) + 38.0;
+    const z = pos.getZ(i) + 26.0;
     pos.setX(i, x);
     pos.setZ(i, z);
     const y = getGroundHeight(x, z);
@@ -530,12 +533,13 @@ export function buildTerrainAndFoliage(scene, lib) {
   const pierRibbon = buildPathRibbonGeometry(PATH_CURVES.pierSpur, 22, 1.16, 0.036);
   const balloonRibbon = buildPathRibbonGeometry(PATH_CURVES.balloonSpur, 18, 1.12, 0.036);
   const palaceAxisRibbon = buildPathRibbonGeometry(PATH_CURVES.palaceAxis, 24, 1.38, 0.036);
+  const northLoopRibbon = buildPathRibbonGeometry(PATH_CURVES.northGardenLoop, 110, 1.24, 0.036);
 
   const gravelGeo = mergeGeometries(
-    [leftRibbon, rightRibbon, westApproach, eastApproach, northRibbon, pierRibbon, balloonRibbon, palaceAxisRibbon],
+    [leftRibbon, rightRibbon, westApproach, eastApproach, northRibbon, pierRibbon, balloonRibbon, palaceAxisRibbon, northLoopRibbon],
     false
   );
-  [leftRibbon, rightRibbon, westApproach, eastApproach, northRibbon, pierRibbon, balloonRibbon, palaceAxisRibbon].forEach((g) => g.dispose());
+  [leftRibbon, rightRibbon, westApproach, eastApproach, northRibbon, pierRibbon, balloonRibbon, palaceAxisRibbon, northLoopRibbon].forEach((g) => g.dispose());
   const gravelMat = materials.gravelMat || materials.stoneMat;
   const gravelMesh = new T.Mesh(gravelGeo, gravelMat);
   gravelMesh.receiveShadow = true;
@@ -717,10 +721,10 @@ export function buildTerrainAndFoliage(scene, lib) {
       });
     }
   }
-  // A few natural accent garden rocks along outer lawn clearings
-  for (let i = 0; i < 40; i++) {
-    const bx = (rng() - 0.5) * 38;
-    const bz = -20 + rng() * 36;
+  // Natural accent garden rocks across the outer lawn & expanded North-West Blossom Promenade
+  for (let i = 0; i < 64; i++) {
+    const bx = -44 + rng() * 68;
+    const bz = -46 + rng() * 62;
     const rad = 0.55 + rng() * 0.38;
     if (registerPlacement(bx, bz, rad, 'boulder')) {
       const by = getGroundHeight(bx, bz);
@@ -734,6 +738,30 @@ export function buildTerrainAndFoliage(scene, lib) {
         sx: rad * 1.1,
         sy: rad * 0.58,
         sz: rad * 0.98
+      });
+    }
+  }
+  // Shoreline boulders ringing the new Swan Lake Archipelago islands
+  for (let ii = 1; ii < SWAN_LAKE.islands.length; ii++) {
+    const isl = SWAN_LAKE.islands[ii];
+    const count = isl.id === 'waterfall-bluff' ? 10 : 7;
+    for (let j = 0; j < count; j++) {
+      const th = (j / count) * Math.PI * 2 + rng() * 0.45;
+      const dist = isl.r * (0.72 + rng() * 0.22);
+      const bx = isl.x + Math.cos(th) * dist;
+      const bz = isl.z + Math.sin(th) * dist;
+      const rad = isl.id === 'waterfall-bluff' ? 0.95 + rng() * 0.65 : 0.48 + rng() * 0.32;
+      const by = getGroundHeight(bx, bz);
+      boulderData.push({
+        x: bx,
+        y: by + rad * 0.14,
+        z: bz,
+        rx: (rng() - 0.5) * 0.24,
+        ry: rng() * Math.PI * 2,
+        rz: (rng() - 0.5) * 0.24,
+        sx: rad * 1.18,
+        sy: rad * 0.68,
+        sz: rad * 1.04
       });
     }
   }
@@ -805,10 +833,10 @@ export function buildTerrainAndFoliage(scene, lib) {
     }
   });
 
-  // Additional outer garden rounded cushions passing strict canPlace()
-  for (let i = 0; i < 95; i++) {
-    const sx = -22 + rng() * 76;
-    const sz = -23 + rng() * 41;
+  // Additional outer garden & expanded North-West Blossom Promenade rounded cushions passing strict canPlace()
+  for (let i = 0; i < 145; i++) {
+    const sx = -44 + rng() * 98;
+    const sz = -46 + rng() * 64;
     const srad = 0.78 + rng() * 0.42;
     if (registerPlacement(sx, sz, srad, 'shrub')) {
       shrubData.push({

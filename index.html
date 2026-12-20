@@ -7,9 +7,9 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='24' font-size='24'>✿</text></svg>">
   <title>A Little Place — The Memory Garden</title>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-  <script type="module" crossorigin src="./assets/index-RSH-mH8K.js"></script>
-  <link rel="modulepreload" crossorigin href="./assets/three-vendor-M_Vp-TVo.js">
-  <link rel="stylesheet" crossorigin href="./assets/index-VogxERg8.css">
+  <script type="module" crossorigin src="./assets/index-DkTQk5T-.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/three-vendor-DODePH9b.js">
+  <link rel="stylesheet" crossorigin href="./assets/index-Kk6AIbsq.css">
 </head>
 <body>
   <div id="world" aria-label="Interactive 3D Memory Garden"></div>
@@ -292,6 +292,21 @@
       <div class="focus-actions">
         <button id="memoryActionBtn" type="button" class="small-btn"></button>
       </div>
+    </div>
+
+    <!-- Interactive "48% Unlocked" Progress Bar (shown on memory-18) -->
+    <div id="progressBoardWrap" class="progress-board-wrap" hidden>
+      <div class="pb-header">
+        <span class="focus-label">Unlocking Progress</span>
+        <span id="pbPercentText" class="pb-percent">45.0%</span>
+      </div>
+      <div id="pbTrack" class="pb-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="45">
+        <div id="pbFill" class="pb-fill" style="width: 45%"></div>
+      </div>
+      <div class="pb-actions">
+        <button id="pbUnlockBtn" type="button" class="small-btn pb-btn">Unlock +0.5%</button>
+      </div>
+      <p id="pbFootnote" class="pb-footnote" hidden></p>
     </div>
 
     <!-- Playable 1-Octave Organ Mini-Keyboard (shown on memory-07) -->

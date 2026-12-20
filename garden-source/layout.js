@@ -16,9 +16,9 @@ export const PATH_CORRIDOR_WIDTH = 2.6;
 export const PATH_HALF_WIDTH = PATH_CORRIDOR_WIDTH * 0.5; // 1.30 units clear half-width
 
 export const WORLD_BOUNDS = {
-  minX: -68.0,
-  maxX: 66.0,
-  minZ: -28.0,
+  minX: -72.0,
+  maxX: 160.0,
+  minZ: -92.0,
   maxZ: 144.0
 };
 
@@ -166,13 +166,29 @@ export const PALACE_LAYOUT = {
 };
 
 export const SWAN_LAKE = {
-  cx: 37.5,
+  cx: 38.5,
   cz: -2.5,
-  rx: 14.6,
-  rz: 16.4,
+  rx: 15.5,
+  rz: 17.0,
+  // 10x Expanded Grand Archipelago bounds (multiple scenic channels, bridges & waterfall cove)
+  archCx: 84.0,
+  archCz: -28.0,
+  archHalfX: 68.0,
+  archHalfZ: 56.0,
   islandX: 39.0,
   islandZ: -3.5,
   islandR: 4.6,
+  islands: [
+    { id: 'moon-island', name: 'Moon Island', x: 39.0, z: -3.5, r: 4.6, height: 0.84, walkable: true },
+    { id: 'blossom-islet', name: 'Blossom Islet', x: 68.0, z: -10.5, r: 8.4, height: 1.25, walkable: false },
+    { id: 'starlight-isle', name: 'Starlight Pavilion Isle', x: 98.0, z: -15.0, r: 7.8, height: 1.18, walkable: false },
+    { id: 'wishing-rock', name: 'Wishing Lantern Rock', x: 58.0, z: -52.0, r: 5.8, height: 1.42, walkable: false },
+    { id: 'waterfall-bluff', name: 'Emerald Waterfall Bluff', x: 126.0, z: -52.0, r: 9.6, height: 1.15, walkable: false },
+    { id: 'koi-sandbar', name: 'Koi Lagoon Sandbar', x: 84.0, z: 7.5, r: 5.0, height: 0.78, walkable: false }
+  ],
+  // Boat-navigable Stone Arch Water-Gate Bridge & Crescent Moon Water-Arch (piers collide; wide center arch is open water!)
+  waterBridge: { cx: 73.0, cz: -29.5, spanHalfX: 7.6, pierR: 1.85 },
+  moonArch: { cx: 52.5, cz: -39.5, spanHalfX: 6.4, pierR: 1.45 },
   // Moon Island mooring (west shore, facing the Pier) where the Swan Boat parks when called to the island
   islandDockX: 32.0,
   islandDockZ: -3.5,
@@ -262,7 +278,15 @@ export const STATION_LAYOUT = {
   'memory-10': { x: 13.8, z: 3.8, footprintRadius: 3.0, kind: 'memory', label: '10 Afternoon' },
   'memory-11': { x: 13.2, z: 10.6, footprintRadius: 3.0, kind: 'memory', label: '11 Childhood Self' },
   'memory-12': { x: 7.6, z: 16.2, footprintRadius: 3.0, kind: 'memory', label: '12 When She Noticed' },
-  'memory-13': { x: 1.4, z: 20.2, footprintRadius: 3.2, kind: 'memory', label: '13 Little Secret' }
+  'memory-13': { x: 1.4, z: 20.2, footprintRadius: 3.2, kind: 'memory', label: '13 Little Secret' },
+  // Expanded North-West Blossom Promenade — 7 New Personal Memory Landmarks
+  'memory-14': { x: -17.5, z: -34.0, footprintRadius: 3.0, kind: 'memory', label: '14 Dec 17 Bench' },
+  'memory-15': { x: -10.8, z: -33.2, footprintRadius: 3.0, kind: 'memory', label: '15 Piano Hands' },
+  'memory-16': { x: -34.8, z: -22.5, footprintRadius: 3.0, kind: 'memory', label: '16 5:07 Purple Bus' },
+  'memory-17': { x: -32.8, z: -33.8, footprintRadius: 3.0, kind: 'memory', label: '17 Red Panda Corner' },
+  'memory-18': { x: 0.2, z: -33.5, footprintRadius: 3.0, kind: 'memory', label: '18 48% Unlocked' },
+  'memory-19': { x: 11.4, z: -33.2, footprintRadius: 3.0, kind: 'memory', label: '19 Badminton & Snacks' },
+  'memory-20': { x: 18.6, z: -24.8, footprintRadius: 3.0, kind: 'memory', label: '20 11 PM Bell' }
 };
 
 export const KEEP_OUT_ZONES = [
@@ -351,6 +375,21 @@ const PALACE_AXIS_CONTROL_PTS = [
   new T.Vector3(0.0, 0, 29.0)
 ];
 
+// Expanded North-West Blossom Promenade looping gently past the 7 new memory clearings
+const NORTH_GARDEN_LOOP_PTS = [
+  new T.Vector3(-16.6, 0, -14.6),
+  new T.Vector3(-25.8, 0, -18.5),
+  new T.Vector3(-30.5, 0, -25.8),
+  new T.Vector3(-28.4, 0, -35.8),
+  new T.Vector3(-20.2, 0, -39.2),
+  new T.Vector3(-10.5, 0, -38.4),
+  new T.Vector3(0.4, 0, -38.0),
+  new T.Vector3(11.8, 0, -37.2),
+  new T.Vector3(16.2, 0, -29.2),
+  new T.Vector3(14.6, 0, -20.5),
+  new T.Vector3(12.8, 0, -12.6)
+];
+
 export const PATH_CURVES = {
   left: new T.CatmullRomCurve3(LEFT_PATH_CONTROL_PTS, false, 'catmullrom', 0.45),
   right: new T.CatmullRomCurve3(RIGHT_PATH_CONTROL_PTS, false, 'catmullrom', 0.45),
@@ -358,7 +397,8 @@ export const PATH_CURVES = {
   northSpur: new T.CatmullRomCurve3(NORTH_SPUR_CONTROL_PTS, false, 'catmullrom', 0.25),
   pierSpur: new T.CatmullRomCurve3(PIER_SPUR_CONTROL_PTS, false, 'catmullrom', 0.25),
   balloonSpur: new T.CatmullRomCurve3(BALLOON_SPUR_CONTROL_PTS, false, 'catmullrom', 0.25),
-  palaceAxis: new T.CatmullRomCurve3(PALACE_AXIS_CONTROL_PTS, false, 'catmullrom', 0.35)
+  palaceAxis: new T.CatmullRomCurve3(PALACE_AXIS_CONTROL_PTS, false, 'catmullrom', 0.35),
+  northGardenLoop: new T.CatmullRomCurve3(NORTH_GARDEN_LOOP_PTS, false, 'catmullrom', 0.42)
 };
 
 // Pre-sampled dense polyline segments for fast exact point-to-path distance queries
@@ -384,7 +424,8 @@ export const PATH_SAMPLES = {
   northSpur: sampleCurveSegments(PATH_CURVES.northSpur, 12, 1.15),
   pierSpur: sampleCurveSegments(PATH_CURVES.pierSpur, 18, 1.15),
   balloonSpur: sampleCurveSegments(PATH_CURVES.balloonSpur, 16, 1.12),
-  palaceAxis: sampleCurveSegments(PATH_CURVES.palaceAxis, 24, 1.45)
+  palaceAxis: sampleCurveSegments(PATH_CURVES.palaceAxis, 24, 1.45),
+  northGardenLoop: sampleCurveSegments(PATH_CURVES.northGardenLoop, 110, 1.24)
 };
 
 const ALL_PATH_SEGMENTS = [
@@ -394,7 +435,8 @@ const ALL_PATH_SEGMENTS = [
   ...PATH_SAMPLES.northSpur.segs,
   ...PATH_SAMPLES.pierSpur.segs,
   ...PATH_SAMPLES.balloonSpur.segs,
-  ...PATH_SAMPLES.palaceAxis.segs
+  ...PATH_SAMPLES.palaceAxis.segs,
+  ...PATH_SAMPLES.northGardenLoop.segs
 ];
 
 function pointToSegmentDistSq(px, pz, ax, az, bx, bz) {
@@ -472,22 +514,39 @@ export function isInPondWater(x, z, margin = 0.0) {
 }
 
 /**
- * Korean Royal Moonlight Swan Lake (Wolji) on the eastern side of the garden,
- * featuring an organic curved cove shoreline and central Moon Island (Samsin-do).
+ * 10x Expanded Korean Royal Moonlight Swan Lake Archipelago (Grand Wolji):
+ * 4 blended scenic lake basins carved into winding navigable channels around 6 islands
+ * (Moon Island, Blossom Islet, Starlight Pavilion Isle, Wishing Rock, Emerald Waterfall Bluff, Koi Sandbar).
  *  < 0 => navigable open water
- *  > 0 => dry outer bank OR central Moon Island land
+ *  > 0 => dry outer bank OR island land
  */
 export function lakeSignedDistance(x, z) {
-  const lx = x - SWAN_LAKE.cx;
-  const lz = z - SWAN_LAKE.cz;
-  const dMain = (Math.hypot(lx / SWAN_LAKE.rx, lz / SWAN_LAKE.rz) - 1.0) * 14.5;
+  // 1. Original Moonlight Bay (keeps Pier at 24.8,-1.2 and Moon Island at 39,-3.5 intact!)
+  const dWestBay = (Math.hypot((x - SWAN_LAKE.cx) / SWAN_LAKE.rx, (z - SWAN_LAKE.cz) / SWAN_LAKE.rz) - 1.0) * 15.0;
   const dSouthBay = (Math.hypot((x - 41.5) / 9.2, (z - 8.2) / 7.8) - 1.0) * 8.2;
-  const dOuter = smin(dMain, dSouthBay, 3.2);
-  const ang = Math.atan2(lz, lx);
-  const wave = Math.sin(ang * 3 + 0.5) * 0.65 + Math.cos(ang * 5 - 0.3) * 0.35;
-  const dOuterShore = dOuter + wave;
-  const dIsland = Math.hypot(x - SWAN_LAKE.islandX, z - SWAN_LAKE.islandZ) - SWAN_LAKE.islandR;
-  return Math.max(dOuterShore, -dIsland);
+  // 2. Central Grand Archipelago Basin (wide open water framing Blossom Islet, Starlight Isle & Koi Sandbar)
+  const dGrandCentral = (Math.hypot((x - 82.0) / 40.0, (z + 16.0) / 32.0) - 1.0) * 32.0;
+  // 3. Northern Wishing Star & Crescent Moon Bay (well east of memory-20 at x=18.6, z=-24.8)
+  const dNorthBay = (Math.hypot((x - 66.0) / 30.0, (z + 52.0) / 23.0) - 1.0) * 23.0;
+  // 4. Eastern Emerald Waterfall Gorge Cove
+  const dEastGorge = (Math.hypot((x - 118.0) / 26.0, (z + 44.0) / 27.0) - 1.0) * 25.0;
+
+  let dOuter = smin(dWestBay, dSouthBay, 3.2);
+  dOuter = smin(dOuter, dGrandCentral, 8.5);
+  dOuter = smin(dOuter, dNorthBay, 7.5);
+  dOuter = smin(dOuter, dEastGorge, 8.0);
+
+  const ang = Math.atan2(z + 24.0, x - 80.0);
+  const wave = Math.sin(ang * 5 + 0.5) * 0.95 + Math.cos(ang * 8 - 0.3) * 0.45;
+  let d = dOuter + wave;
+
+  // Subtract all 6 archipelago islands so each island rises cleanly as dry land surrounded by channels
+  for (let i = 0; i < SWAN_LAKE.islands.length; i++) {
+    const isl = SWAN_LAKE.islands[i];
+    const dIsl = Math.hypot(x - isl.x, z - isl.z) - isl.r;
+    if (-dIsl > d) d = -dIsl;
+  }
+  return d;
 }
 
 export function waterSignedDistance(x, z) {
@@ -549,6 +608,22 @@ export function isOnSwanPier(x, z, padX = 0.0, padZ = 0.0) {
 export function isSwanBoatWaterValid(x, z) {
   if (lakeSignedDistance(x, z) >= -1.42) return false;
   if (isOnSwanPier(x, z, 1.35, 1.35)) return false;
+  // Keep boat hull clear of the Stone Arch Water-Gate Bridge piers (wide 12m center span stays navigable!)
+  const wb = SWAN_LAKE.waterBridge;
+  if (
+    Math.hypot(x - (wb.cx - wb.spanHalfX), z - wb.cz) < wb.pierR + 1.15 ||
+    Math.hypot(x - (wb.cx + wb.spanHalfX), z - wb.cz) < wb.pierR + 1.15
+  ) {
+    return false;
+  }
+  // Keep boat hull clear of the Crescent Moon Water-Arch stone pillars (wide center opening stays navigable!)
+  const ma = SWAN_LAKE.moonArch;
+  if (
+    Math.hypot(x - (ma.cx - ma.spanHalfX), z - ma.cz) < ma.pierR + 1.05 ||
+    Math.hypot(x - (ma.cx + ma.spanHalfX), z - ma.cz) < ma.pierR + 1.05
+  ) {
+    return false;
+  }
   return true;
 }
 
@@ -577,10 +652,16 @@ export function getBridgeDeckHeight(x) {
  * Pond & Swan Lake basins dip smoothly to -0.72 below water level; Moon Island rises warmly in the lake center.
  */
 export function getGroundHeight(x, z) {
-  const dIsland = Math.hypot(x - SWAN_LAKE.islandX, z - SWAN_LAKE.islandZ) - SWAN_LAKE.islandR;
-  if (dIsland < 1.15) {
-    const islT = 1 - T.MathUtils.smoothstep(dIsland, -1.6, 1.15);
-    return T.MathUtils.lerp(-0.70, 0.84, islT);
+  // Rise all 6 Swan Lake Archipelago islands smoothly out of the lake basin
+  for (let i = 0; i < SWAN_LAKE.islands.length; i++) {
+    const isl = SWAN_LAKE.islands[i];
+    const dIsl = Math.hypot(x - isl.x, z - isl.z) - isl.r;
+    if (dIsl < 1.35) {
+      const islT = 1 - T.MathUtils.smoothstep(dIsl, -2.0, 1.35);
+      // Tall dramatic basalt waterfall bluff rises steeper toward its peak
+      const shaped = isl.height > 2.5 ? Math.pow(islT, 1.25) : islT;
+      return T.MathUtils.lerp(-0.70, isl.height, shaped);
+    }
   }
 
   const dWater = waterSignedDistance(x, z);
@@ -615,11 +696,11 @@ export function getGroundHeight(x, z) {
     Math.sin(x * 0.14 + 0.5) * Math.cos(z * 0.12 - 0.3) * 0.42 +
     Math.sin((x + z) * 0.08) * 0.24;
 
-  // Distant soft perimeter berms outside the Secret Garden, Swan Lake, and Grand Royal Palace
-  const edgeXLeft = Math.max(0, -66.0 - x);
-  const edgeXRight = Math.max(0, x - 64.0);
+  // Distant soft perimeter berms outside the Expanded Secret Garden, 10x Swan Lake, and Grand Royal Palace
+  const edgeXLeft = Math.max(0, -68.0 - x);
+  const edgeXRight = Math.max(0, x - 152.0);
   const edgeX = edgeXLeft + edgeXRight;
-  const edgeNorth = Math.max(0, -23.5 - z);
+  const edgeNorth = Math.max(0, -82.0 - z);
   const edgeSouth = Math.max(0, z - 140.5);
   const perimeterRise = Math.min(
     2.4,

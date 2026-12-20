@@ -291,6 +291,21 @@
       </div>
     </div>
 
+    <!-- Interactive "48% Unlocked" Progress Bar (shown on memory-18) -->
+    <div id="progressBoardWrap" class="progress-board-wrap" hidden>
+      <div class="pb-header">
+        <span class="focus-label">Unlocking Progress</span>
+        <span id="pbPercentText" class="pb-percent">45.0%</span>
+      </div>
+      <div id="pbTrack" class="pb-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="45">
+        <div id="pbFill" class="pb-fill" style="width: 45%"></div>
+      </div>
+      <div class="pb-actions">
+        <button id="pbUnlockBtn" type="button" class="small-btn pb-btn">Unlock +0.5%</button>
+      </div>
+      <p id="pbFootnote" class="pb-footnote" hidden></p>
+    </div>
+
     <!-- Playable 1-Octave Organ Mini-Keyboard (shown on memory-07) -->
     <div id="organKeyboardWrap" class="organ-keyboard-wrap" hidden>
       <div class="organ-kb-head">

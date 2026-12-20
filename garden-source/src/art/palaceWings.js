@@ -88,7 +88,9 @@ export function buildGyeonghoeruWing(parent, baseY, materials, colliders, lights
       if (iz === 5 && (ix === 1 || ix === 2)) continue;
       const pz = gh.hallCz - gh.hallHalfZ + 0.62 + (iz / 5) * (hD - 1.24);
       addBox(wg, 0.78, 0.26, 0.78, px, f1Y + 0.13, pz, stoneDarkMat, true, true);
-      addBox(wg, 0.54, pillarH - 0.24, 0.54, px, f1Y + 0.24 + (pillarH - 0.24) * 0.5, pz, stoneMat, true, true);
+      // Terminate 1F granite shafts cleanly at the UNDERSIDE of the 2F wooden slab (f2Y - 0.34) — zero deck Z-fighting!
+      const shaftH = Math.max(0.5, pillarH - 0.58);
+      addBox(wg, 0.54, shaftH, 0.54, px, f1Y + 0.24 + shaftH * 0.5, pz, stoneMat, true, true);
     }
   }
 
@@ -113,12 +115,14 @@ export function buildGyeonghoeruWing(parent, baseY, materials, colliders, lights
     wg.add(rail);
   }
 
-  // 2ND-FLOOR OPEN-AIR ROYAL BANQUET HALL DECK (y = f2Y, leaving south-east stairwell completely open!)
+  // 2ND-FLOOR OPEN-AIR ROYAL BANQUET HALL DECK (y = f2Y, zero overlap between main deck & west landing apron!)
   const mainDeckD = hD - 3.6;
   const mainDeckCz = gh.hallCz - 1.8;
   addBox(wg, hW + 0.4, 0.34, mainDeckD, gh.hallCx, f2Y - 0.17, mainDeckCz, woodMat, true, true);
-  // West landing apron beside top of stairs (x: -55.4..-46.2)
-  addBox(wg, 9.2, 0.34, 3.8, gh.hallCx - gh.hallHalfX + 4.6, f2Y - 0.17, gh.stairZ + 0.4, woodMat, true, true);
+  // West landing apron strictly south of mainDeck (zero coplanar Z-fighting!)
+  const apronD = 3.6;
+  const apronCz = gh.hallCz + gh.hallHalfZ - apronD * 0.5;
+  addBox(wg, 9.2, 0.34, apronD, gh.hallCx - gh.hallHalfX + 4.6, f2Y - 0.17, apronCz, woodMat, true, true);
 
   // Ornate Crimson Wooden Balcony Railings (Gyeran-nangan) — cleanly split around the stairwell opening!
   const railY = f2Y + 0.46;
@@ -165,9 +169,9 @@ export function buildGyeonghoeruWing(parent, baseY, materials, colliders, lights
   wg.add(ghSign);
   dynamicMeshes.push(ghSign);
 
-  // Royal Banquet Hall Furnishings: Hwamunseok woven rush mat + Soban tea table + celadon vessels + silk cushions!
-  addBox(wg, 6.2, 0.04, 8.4, gh.hallCx + 1.8, f2Y + 0.02, gh.hallCz - 0.6, materials.palacePlasterMat, false, true);
-  addBox(wg, 5.8, 0.05, 8.0, gh.hallCx + 1.8, f2Y + 0.03, gh.hallCz - 0.6, dancheongVermilionMat, false, true);
+  // Royal Banquet Hall Furnishings: Hwamunseok woven rush mat + Soban tea table + celadon vessels + silk cushions (cleanly stacked heights, zero Z-fighting!)
+  addBox(wg, 6.2, 0.04, 8.4, gh.hallCx + 1.8, f2Y + 0.04, gh.hallCz - 0.6, materials.palacePlasterMat, false, true);
+  addBox(wg, 5.8, 0.04, 8.0, gh.hallCx + 1.8, f2Y + 0.085, gh.hallCz - 0.6, dancheongVermilionMat, false, true);
   const tableX = gh.hallCx + 4.35;
   addBox(wg, 1.15, 0.36, 2.8, tableX, f2Y + 0.20, gh.hallCz - 0.4, woodDarkMat, true, true);
   // Brass kettle & celadon tea bowls atop the banquet table

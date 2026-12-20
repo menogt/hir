@@ -639,7 +639,7 @@ export function buildKoreanTeaHouse(scene, lib) {
   }
   addThCol(2.25, -1.62, 0.34);
   addThCol(2.25, 1.62, 0.34);
-  addThCol(-0.30, 0, 0.44); // Low interior Soban tea table
+  addThCol(-0.30, 0, 0.78); // Low interior Soban tea table (prevents character clipping through tabletop)
   addThCol(-2.42, 1.62, 0.36); // Corner tea cabinet
 
   return {

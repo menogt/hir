@@ -56,6 +56,11 @@ export function buildReflectivePond(scene, lib) {
     vertexShader: /* glsl */ `
       varying vec3 vWorldPos;
       varying vec2 vUv;
+      float lSmin(float a, float b, float k) {
+        float h = max(k - abs(a - b), 0.0) / k;
+        return min(a, b) - h * h * k * 0.25;
+      }
+
       void main() {
         vUv = uv;
         vec4 wp = modelMatrix * vec4(position, 1.0);
@@ -92,6 +97,11 @@ export function buildReflectivePond(scene, lib) {
           }
         }
         return sqrt(d2) - sqrt(d1);
+      }
+
+      float lSmin(float a, float b, float k) {
+        float h = max(k - abs(a - b), 0.0) / k;
+        return min(a, b) - h * h * k * 0.25;
       }
 
       void main() {
@@ -151,6 +161,11 @@ export function buildReflectivePond(scene, lib) {
     },
     vertexShader: /* glsl */ `
       varying vec3 vWorldPos;
+      float lSmin(float a, float b, float k) {
+        float h = max(k - abs(a - b), 0.0) / k;
+        return min(a, b) - h * h * k * 0.25;
+      }
+
       void main() {
         vec4 wp = modelMatrix * vec4(position, 1.0);
         vWorldPos = wp.xyz;
@@ -196,6 +211,11 @@ export function buildReflectivePond(scene, lib) {
         return sqrt(d2) - sqrt(d1);
       }
 
+      float lSmin(float a, float b, float k) {
+        float h = max(k - abs(a - b), 0.0) / k;
+        return min(a, b) - h * h * k * 0.25;
+      }
+
       void main() {
         vec3 viewDir = normalize(cameraPosition - vWorldPos);
         float d1 = dot(vWorldPos.xz, vec2(0.82, 0.57));
@@ -215,17 +235,31 @@ export function buildReflectivePond(scene, lib) {
         float lakeBlossom = smoothstep(12.0, 2.0, length(vWorldPos.xz - vec2(37.5, -2.5)));
         skyRefl = mix(skyRefl, uBlossomRefl, max(blossomBand * 0.24, lakeBlossom * 0.20));
 
-        // Stylized Genshin shallow turquoise tint & animated white-aqua shoreline foam across Swan Lake, Gyeonghoeru & Geumcheon!
-        float dIsland = length(vWorldPos.xz - uIslandPos) - uIslandR;
-        vec2 lakeRel = (vWorldPos.xz - uLakeCenter) / uLakeRadii;
-        float dLakeRim = (1.0 - length(lakeRel)) * 13.5;
-        float inLake = step(14.0, vWorldPos.x) * step(vWorldPos.z, 24.0);
+        // Stylized Genshin shallow turquoise tint & animated white-aqua shoreline foam across 10x Swan Lake Archipelago, Gyeonghoeru & Geumcheon!
+        float inLake = step(18.0, vWorldPos.x) * step(vWorldPos.z, 24.0);
         float inGh = step(vWorldPos.x, -28.0) * step(30.0, vWorldPos.z) * step(vWorldPos.z, 76.0);
         float inCanal = step(89.0, vWorldPos.z) * step(vWorldPos.z, 103.0);
 
         float shoreDist = 5.0;
         if (inLake > 0.5) {
-          shoreDist = min(max(dIsland, 0.0), max(dLakeRim, 0.0));
+          // Distance to all 6 Archipelago Islands
+          float dIsl = length(vWorldPos.xz - uIslandPos) - uIslandR;
+          dIsl = min(dIsl, length(vWorldPos.xz - vec2(68.0, -10.5)) - 8.4);
+          dIsl = min(dIsl, length(vWorldPos.xz - vec2(98.0, -15.0)) - 7.8);
+          dIsl = min(dIsl, length(vWorldPos.xz - vec2(58.0, -52.0)) - 5.8);
+          dIsl = min(dIsl, length(vWorldPos.xz - vec2(126.0, -52.0)) - 9.6);
+          dIsl = min(dIsl, length(vWorldPos.xz - vec2(84.0, 7.5)) - 5.0);
+          // Smooth smin-blended outer 4 basins (matches layout.js lakeSignedDistance seamlessly — zero circle seams!)
+          float b1 = (length((vWorldPos.xz - uLakeCenter) / uLakeRadii) - 1.0) * 15.0;
+          float b1s = (length((vWorldPos.xz - vec2(41.5, 8.2)) / vec2(9.2, 7.8)) - 1.0) * 8.2;
+          float b2 = (length((vWorldPos.xz - vec2(82.0, -16.0)) / vec2(40.0, 32.0)) - 1.0) * 32.0;
+          float b3 = (length((vWorldPos.xz - vec2(66.0, -52.0)) / vec2(30.0, 23.0)) - 1.0) * 23.0;
+          float b4 = (length((vWorldPos.xz - vec2(118.0, -44.0)) / vec2(26.0, 27.0)) - 1.0) * 25.0;
+          float dOuter = lSmin(b1, b1s, 3.2);
+          dOuter = lSmin(dOuter, b2, 8.5);
+          dOuter = lSmin(dOuter, b3, 7.5);
+          dOuter = lSmin(dOuter, b4, 8.0);
+          shoreDist = min(max(dIsl, 0.0), max(-dOuter, 0.0));
         } else if (inGh > 0.5) {
           // Gyeonghoeru outer granite quay walls & central 24-pillar island plinth
           vec2 qOuter = vec2(15.8, 18.8) - abs(vWorldPos.xz - vec2(-47.5, 53.0));
@@ -287,11 +321,11 @@ export function buildReflectivePond(scene, lib) {
   waterFallback.visible = false;
   pondGroup.add(waterFallback);
 
-  // Moonlight Swan Lake (East) sharing the Fresnel sky-ripple shader across all presets
-  const lakeGeo = new T.PlaneGeometry(36, 40);
+  // 10x Expanded Moonlight Swan Lake Archipelago (East & Northeast) sharing the Fresnel sky-ripple shader
+  const lakeGeo = new T.PlaneGeometry(148, 122);
   const lakeMesh = new T.Mesh(lakeGeo, fallbackMat);
   lakeMesh.rotation.x = -Math.PI / 2;
-  lakeMesh.position.set(SWAN_LAKE.cx, WATER_LEVEL, SWAN_LAKE.cz);
+  lakeMesh.position.set(SWAN_LAKE.archCx, WATER_LEVEL, SWAN_LAKE.archCz);
   pondGroup.add(lakeMesh);
 
   // Geumcheon Royal Canal (Zone 2) & Gyeonghoeru Square Lotus Lake (Zone 4A) sharing the stylized water shader
@@ -323,12 +357,12 @@ export function buildReflectivePond(scene, lib) {
       padSpots.push([px, pz, 0.78 + rng() * 0.45]);
     }
   }
-  for (let i = 0; i < 60; i++) {
-    const lx = SWAN_LAKE.cx + (rng() - 0.5) * 28.0;
-    const lz = SWAN_LAKE.cz + (rng() - 0.5) * 32.0;
+  for (let i = 0; i < 180; i++) {
+    const lx = SWAN_LAKE.archCx + (rng() - 0.5) * 124.0;
+    const lz = SWAN_LAKE.archCz + (rng() - 0.5) * 96.0;
     const dl = lakeSignedDistance(lx, lz);
-    if (dl < -0.55 && dl > -2.35 && Math.hypot(lx - SWAN_LAKE.pierX1, lz - SWAN_LAKE.pierZ) > 3.6) {
-      padSpots.push([lx, lz, 0.86 + rng() * 0.5]);
+    if (dl < -0.55 && dl > -2.85 && Math.hypot(lx - SWAN_LAKE.pierX1, lz - SWAN_LAKE.pierZ) > 3.6) {
+      padSpots.push([lx, lz, 0.88 + rng() * 0.55]);
     }
   }
   // Floating Royal Lotus Pads adorning Gyeonghoeru Square Lotus Lake (outside the island plinth & bridges)
@@ -364,11 +398,11 @@ export function buildReflectivePond(scene, lib) {
       floatSpots.push([fx, fz, 0.75 + rng() * 0.65, rng() * Math.PI * 2]);
     }
   }
-  for (let i = 0; i < 72; i++) {
-    const fx = SWAN_LAKE.cx + (rng() - 0.5) * 28.0;
-    const fz = SWAN_LAKE.cz + (rng() - 0.5) * 32.0;
+  for (let i = 0; i < 190; i++) {
+    const fx = SWAN_LAKE.archCx + (rng() - 0.5) * 124.0;
+    const fz = SWAN_LAKE.archCz + (rng() - 0.5) * 96.0;
     if (lakeSignedDistance(fx, fz) < -0.55) {
-      floatSpots.push([fx, fz, 0.85 + rng() * 0.7, rng() * Math.PI * 2]);
+      floatSpots.push([fx, fz, 0.85 + rng() * 0.72, rng() * Math.PI * 2]);
     }
   }
   const floatPetals = new T.InstancedMesh(floatPetalGeo, materials.cherryPetalMat, Math.max(1, floatSpots.length));

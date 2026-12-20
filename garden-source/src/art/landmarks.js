@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PALETTE, addContactShadow, createRng, batchStaticGroup } from './materials.js';
 import { getTerrainHeight } from './terrain.js';
 import { buildDetailedGirlAvatar } from './characterGirl.js';
+import { buildExtraMemoryLandmark } from './landmarksExtra.js';
 
 /**
  * Rounded-corner, softly beveled box geometry (horizontal slab by default, or vertical for screens/phones).
@@ -2254,6 +2255,10 @@ export function buildMemoryLandmark(scene, lib, memory) {
       animated.secretEnvelope = { group: envGroup, baseY: 0.12, pulseTimer: 0 };
       break;
     }
+    default: {
+      buildExtraMemoryLandmark({ g, memory, lib, x, y, z, animated, addVirtualLight, fairyLights });
+      break;
+    }
   }
 
   // Ground flower & stone accent around each landmark pad
@@ -2276,7 +2281,17 @@ export function buildMemoryLandmark(scene, lib, memory) {
       animated.firstTextPhone?.ring,
       animated.movieNight?.moteGroup,
       animated.duskLantern?.core,
-      animated.secretEnvelope?.group
+      animated.secretEnvelope?.group,
+      animated.dec17Bench?.cardGroup,
+      animated.pianoHands?.handsPivot,
+      ...(animated.pianoHands?.noteMotes?.map((m) => m.mesh) || []),
+      animated.purpleBusStop?.swayPivot,
+      animated.redPanda?.pandaRoot,
+      ...(animated.redPanda?.burstPetals?.map((p) => p.mesh) || []),
+      animated.progressBoard?.boardGroup,
+      animated.badmintonSnacks?.shuttle,
+      animated.lateNightBell?.bellPivot,
+      ...(animated.lateNightBell?.msgOrbs?.map((o) => o.mesh) || [])
     ].filter(Boolean)
   );
 

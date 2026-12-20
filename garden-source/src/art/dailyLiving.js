@@ -8,7 +8,18 @@ const STAMPS_KEY = 'hir_garden_daily_stamps_v1';
 const MOODS_KEY = 'hir_garden_mood_jar_v1';
 const SEEN_NEW_KEY = 'hir_garden_seen_new_v1';
 
-export const NEW_FEATURE_MEMORY_IDS = ['memory-11', 'memory-12', 'memory-13'];
+export const NEW_FEATURE_MEMORY_IDS = [
+  'memory-11',
+  'memory-12',
+  'memory-13',
+  'memory-14',
+  'memory-15',
+  'memory-16',
+  'memory-17',
+  'memory-18',
+  'memory-19',
+  'memory-20'
+];
 
 const thStepSpot = buildingLocalToWorld(1.92, -1.35, HERO_SITES.teaHouse);
 const jjDeckSpot = buildingLocalToWorld(-0.92, -0.88, HERO_SITES.jeongja);

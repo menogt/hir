@@ -816,22 +816,24 @@ export function buildKoreanPalace(scene, lib) {
     group.add(g);
   });
 
-  // Outer Gungjang Secret Garden Perimeter Walls (framing West & North rim of the restored Huwon)
+  // Outer Gungjang Secret Garden Perimeter Walls (enclosing the Expanded North-West Blossom Promenade cleanly, grounded into terrain!)
   [
-    [-27.5, 25.8, -27.5, -26.5],
-    [-27.5, -26.5, 26.5, -26.5]
+    [-46.0, 25.8, -46.0, -48.5],
+    [-46.0, -48.5, 24.5, -48.5]
   ].forEach(([x0, z0, x1, z1]) => {
     const dx = x1 - x0;
     const dz = z1 - z0;
     const len = Math.hypot(dx, dz);
     const ang = Math.atan2(dx, dz);
     const wg = new T.Group();
-    wg.position.set((x0 + x1) * 0.5, baseY + 0.55, (z0 + z1) * 0.5);
+    wg.position.set((x0 + x1) * 0.5, baseY - 0.35, (z0 + z1) * 0.5);
     wg.rotation.y = ang;
-    addBox(wg, 0.48, 2.25, len, 0, 1.12, 0, palacePlasterMat, true, true);
+    // Deep granite foundation skirt extending below rolling terrain so wall never floats
+    addBox(wg, 0.72, 1.15, len + 0.2, 0, 0.55, 0, stoneDarkMat, true, true);
+    addBox(wg, 0.50, 2.35, len, 0, 2.05, 0, palacePlasterMat, true, true);
     for (const side of [-1, 1]) {
-      const cap = new T.Mesh(new T.BoxGeometry(0.58, 0.12, len + 0.2), pRoof);
-      cap.position.set(side * 0.22, 2.36, 0);
+      const cap = new T.Mesh(new T.BoxGeometry(0.62, 0.14, len + 0.2), pRoof);
+      cap.position.set(side * 0.22, 3.34, 0);
       cap.rotation.z = -side * 0.36;
       wg.add(cap);
     }

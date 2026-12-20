@@ -429,14 +429,31 @@ export function buildSakuraTrees(scene, lib) {
     [-18.8, -10.8, 1.18, 0.8, 0.2],
     [17.6, 1.6, 1.20, -0.8, 0.1],
     [-14.6, 16.4, 1.16, 1.1, -0.6],
-    // Moon Island cherry blossom & Moonlight Swan Lake north/east/south framing blossoms
+    // Moon Island cherry blossom & Expanded North-West Blossom Promenade + 10x Swan Lake Archipelago trees!
     [41.6, -6.25, 0.88, 0.2, 0.1, { ignoreKeepOutKinds: ['island'], allowBankEdge: true, minPondMargin: 0.25 }],
     [28.5, 16.0, 1.18, -0.3, -0.5, { allowBankEdge: true, minPondMargin: 0.55 }],
-    [41.0, 16.8, 1.20, -0.3, -0.5, { allowBankEdge: true, minPondMargin: 0.55 }],
-    [51.5, 12.2, 1.22, -0.6, -0.4, { allowBankEdge: true, minPondMargin: 0.55 }],
-    [55.2, -5.5, 1.24, -0.7, 0.2, { allowBankEdge: true, minPondMargin: 0.55 }],
-    [45.5, -21.2, 1.18, -0.4, 0.6, { allowBankEdge: true, minPondMargin: 0.55 }],
-    [28.4, -20.4, 1.14, 0.2, 0.5, { allowBankEdge: true, minPondMargin: 0.55 }]
+    // Dedicated hero cherry blossom trees arching directly over The Red Panda Corner (-32.8, -33.8)!
+    [-36.5, -37.5, 1.38, 2.4, 2.2, { allowBankEdge: true, minPondMargin: 0.5 }],
+    [-29.8, -38.0, 1.24, -1.6, 1.9, { allowBankEdge: true, minPondMargin: 0.5 }],
+    // Framing sakura trees along the expanded North-West Blossom Promenade
+    [-25.2, -31.8, 1.24, 0.5, 0.4],
+    [-19.8, -42.5, 1.28, 0.3, 0.8],
+    [-7.4, -43.0, 1.26, -0.2, 0.7],
+    [5.8, -42.6, 1.30, -0.4, 0.7],
+    [16.8, -38.4, 1.24, -0.6, 0.5],
+    [-38.8, -27.2, 1.22, 0.8, 0.2],
+    [-39.2, -16.2, 1.18, 0.7, -0.2],
+    // Swan Lake Archipelago Islands — Blossom Islet, Wishing Rock, Waterfall Bluff shoulders & distant shoreline!
+    [66.2, -8.8, 1.28, 0.8, -0.6, { allowBankEdge: true, minPondMargin: 0.35 }],
+    [71.0, -13.2, 1.16, -0.7, 0.5, { allowBankEdge: true, minPondMargin: 0.35 }],
+    [68.4, -5.8, 1.02, 0.2, 0.9, { allowBankEdge: true, minPondMargin: 0.35 }],
+    [56.8, -51.4, 1.15, 0.6, 0.4, { allowBankEdge: true, minPondMargin: 0.35 }],
+    [131.5, -55.8, 1.15, -0.6, 0.4, { allowBankEdge: true, minPondMargin: 0.35 }],
+    [124.2, -58.2, 1.08, 0.4, 0.4, { allowBankEdge: true, minPondMargin: 0.35 }],
+    [25.2, -36.5, 1.18, 0.5, 0.3, { allowBankEdge: true, minPondMargin: 0.55 }],
+    [94.0, 19.2, 1.24, -0.4, -0.6, { allowBankEdge: true, minPondMargin: 0.55 }],
+    [138.0, -18.0, 1.26, -0.7, 0.2, { allowBankEdge: true, minPondMargin: 0.55 }],
+    [102.0, -76.0, 1.22, -0.3, 0.7, { allowBankEdge: true, minPondMargin: 0.55 }]
   ];
   heroSakuras.forEach(([x, z, sc, lx, lz, options]) => addSakuraTree(x, z, sc, lx, lz, options));
 
@@ -448,10 +465,16 @@ export function buildSakuraTrees(scene, lib) {
     [-19.8, 6.2, 1.24],
     [-20.2, -4.4, 1.20],
     [41.45, -0.45, 0.90, { ignoreKeepOutKinds: ['island'], allowBankEdge: true, minPondMargin: 0.25 }],
-    [54.8, 3.8, 1.26, { allowBankEdge: true, minPondMargin: 0.55 }],
-    [51.8, -16.4, 1.22, { allowBankEdge: true, minPondMargin: 0.55 }],
-    [36.5, -22.2, 1.22, { allowBankEdge: true, minPondMargin: 0.55 }],
     [23.2, 15.2, 1.18, { allowBankEdge: true, minPondMargin: 0.55 }],
+    // Expanded North-West Garden & 10x Swan Lake Archipelago evergreens (safely on dry land!)
+    [-41.5, -34.5, 1.28],
+    [-28.2, -43.8, 1.26],
+    [-14.5, -45.2, 1.24],
+    [12.5, -43.5, 1.24],
+    [23.8, -31.0, 1.22],
+    [60.2, -53.8, 1.06, { allowBankEdge: true, minPondMargin: 0.35 }],
+    [132.0, -51.8, 1.18, { allowBankEdge: true, minPondMargin: 0.35 }],
+    [127.8, -58.4, 1.16, { allowBankEdge: true, minPondMargin: 0.35 }],
     [10.8, -10.2, 1.04],
     [15.2, -16.8, 1.22],
     [19.8, -9.2, 1.24],

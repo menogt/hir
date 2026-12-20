@@ -19,8 +19,9 @@ const SEAT_LOCAL_OFFSETS = [
   { x: +0.42, y: 0.14, z: -0.26 }  // Seat 1: Passenger (right)
 ];
 
-// 8 scenic Floating Lotus Lanterns circling Moon Island on Moonlight Swan Lake
+// 24 Scenic Floating Lotus Lanterns tracing ALL multi-path channels of the 10x Swan Lake Archipelago!
 const LOTUS_LANTERN_SPOTS = [
+  // Original Moon Island Loop
   [31.5, -10.5],
   [38.5, -13.4],
   [45.8, -10.8],
@@ -28,7 +29,29 @@ const LOTUS_LANTERN_SPOTS = [
   [45.6, 5.2],
   [38.6, 8.8],
   [31.4, 5.8],
-  [29.2, -5.8]
+  [29.2, -5.8],
+  // West-to-Blossom & Central Blossom Channel
+  [54.5, -6.5],
+  [58.5, -18.5],
+  // Right under the Joseon Stone Arch Water-Gate Bridge (73, -29.5)!
+  [73.0, -25.0],
+  [73.0, -34.0],
+  // Through the Crescent Moon Stone Water-Arch (52.5, -39.5) into Wishing Rock Bay!
+  [52.5, -39.5],
+  [48.5, -49.5],
+  [65.5, -62.0],
+  [79.5, -52.5],
+  // Around Starlight Floating Water Pavilion Isle (98, -15)
+  [84.5, -14.5],
+  [97.0, -28.0],
+  [112.0, -16.0],
+  [104.0, -2.5],
+  // Emerald Waterfall Cliff Cove (126, -52)
+  [116.0, -36.5],
+  [116.5, -56.0],
+  // Southern Whispering Bamboo & Giant Koi Lagoon (84, 7.5)
+  [69.0, 6.5],
+  [92.5, 11.5]
 ];
 
 export function createSwanBoat({ scene, lib, net, onLanternLit, toast, chime }) {
@@ -520,7 +543,7 @@ export function createSwanBoat({ scene, lib, net, onLanternLit, toast, chime }) 
     const turn = T.MathUtils.clamp(err, -1.7 * dt, 1.7 * dt);
     state.yaw += turn;
     state.steer += (T.MathUtils.clamp(err * 1.4, -1, 1) - state.steer) * Math.min(1, dt * 5);
-    const cruise = last ? Math.min(2.8, 0.5 + dist * 0.9) : 3.0;
+    const cruise = last ? Math.min(3.6, 0.7 + dist * 0.9) : 5.4;
     const target = cruise * Math.max(0.25, Math.cos(err));
     state.speed += (target - state.speed) * Math.min(1, dt * 2.2);
     const nx = state.x + Math.sin(state.yaw) * state.speed * dt;
@@ -589,7 +612,7 @@ export function createSwanBoat({ scene, lib, net, onLanternLit, toast, chime }) 
       }
       const boost = (driveInput?.boost || pp?.b ? 1.38 : 1.0) * (together ? 1.22 : 1.0);
 
-      const targetSpeed = (throttle >= 0 ? throttle * 4.5 : throttle * 1.9) * boost;
+      const targetSpeed = (throttle >= 0 ? throttle * 6.5 : throttle * 2.6) * boost;
       state.speed += (targetSpeed - state.speed) * Math.min(1, dt * 3.4);
       const steerScale = Math.abs(state.speed) > 0.25 ? 1.15 : 0.72;
       const steerSign = state.speed < -0.2 ? -1 : 1;
