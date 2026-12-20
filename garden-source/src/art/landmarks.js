@@ -2289,9 +2289,8 @@ export function buildMemoryLandmark(scene, lib, memory) {
       animated.redPanda?.pandaRoot,
       ...(animated.redPanda?.burstPetals?.map((p) => p.mesh) || []),
       animated.progressBoard?.boardGroup,
-      animated.badmintonSnacks?.shuttle,
-      animated.lateNightBell?.bellPivot,
-      ...(animated.lateNightBell?.msgOrbs?.map((o) => o.mesh) || [])
+      animated.dec10Walk?.clockPivot,
+      ...(animated.dec10Walk?.starMotes?.map((m) => m.mesh) || [])
     ].filter(Boolean)
   );
 

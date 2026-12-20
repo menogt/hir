@@ -341,9 +341,8 @@ const dynamicSkipList = [
   animatedProps.redPanda?.pandaRoot,
   ...(animatedProps.redPanda?.burstPetals?.map((p) => p.mesh) || []),
   animatedProps.progressBoard?.boardGroup,
-  animatedProps.badmintonSnacks?.shuttle,
-  animatedProps.lateNightBell?.bellPivot,
-  ...(animatedProps.lateNightBell?.msgOrbs?.map((o) => o.mesh) || []),
+  animatedProps.dec10Walk?.clockPivot,
+  ...(animatedProps.dec10Walk?.starMotes?.map((m) => m.mesh) || []),
   ...(palace.dynamicMeshes || []),
   ...(animatedProps.movieNight?.motes?.map((m) => m.mesh) || [])
 ].filter(Boolean);
@@ -2254,11 +2253,8 @@ function openNodePanel(node, nodeIdx) {
     if (animatedProps.redPanda) animatedProps.redPanda.bounceTimer = 1.8;
     chime([587.33, 739.99, 880.0]);
   } else if (node.id === 'memory-19') {
-    if (animatedProps.badmintonSnacks) animatedProps.badmintonSnacks.bounceTimer = 1.6;
-    chime([523.25, 698.46, 880.0]);
-  } else if (node.id === 'memory-20') {
-    if (animatedProps.lateNightBell) animatedProps.lateNightBell.ringTimer = 2.8;
-    chime([659.25, 880.0, 1046.5]);
+    if (animatedProps.dec10Walk) animatedProps.dec10Walk.pulseTimer = 2.8;
+    chime([523.25, 659.25, 783.99, 1046.5]);
   } else {
     chime([392 + (nodeIdx % 6) * 45, 523.25, 659.25]);
   }
@@ -3632,8 +3628,7 @@ function frame(now) {
     if (animatedProps.purpleBusStop?.swayPivot) animatedProps.purpleBusStop.swayPivot.visible = !hidePastel;
     if (animatedProps.redPanda?.pandaRoot) animatedProps.redPanda.pandaRoot.visible = !hidePastel;
     if (animatedProps.progressBoard?.boardGroup) animatedProps.progressBoard.boardGroup.visible = !hidePastel;
-    if (animatedProps.badmintonSnacks?.shuttle) animatedProps.badmintonSnacks.shuttle.visible = !hidePastel;
-    if (animatedProps.lateNightBell?.bellPivot) animatedProps.lateNightBell.bellPivot.visible = !hidePastel;
+    if (animatedProps.dec10Walk?.clockPivot) animatedProps.dec10Walk.clockPivot.visible = !hidePastel;
     if (animatedProps.movieNight?.motes) {
       animatedProps.movieNight.motes.forEach((m) => { if (m?.mesh) m.mesh.visible = !hidePastel; });
     }
@@ -3676,8 +3671,7 @@ function frame(now) {
     if (animatedProps.purpleBusStop?.swayPivot) animatedProps.purpleBusStop.swayPivot.visible = true;
     if (animatedProps.redPanda?.pandaRoot) animatedProps.redPanda.pandaRoot.visible = true;
     if (animatedProps.progressBoard?.boardGroup) animatedProps.progressBoard.boardGroup.visible = true;
-    if (animatedProps.badmintonSnacks?.shuttle) animatedProps.badmintonSnacks.shuttle.visible = true;
-    if (animatedProps.lateNightBell?.bellPivot) animatedProps.lateNightBell.bellPivot.visible = true;
+    if (animatedProps.dec10Walk?.clockPivot) animatedProps.dec10Walk.clockPivot.visible = true;
     if (animatedProps.movieNight?.motes) {
       animatedProps.movieNight.motes.forEach((m) => { if (m?.mesh) m.mesh.visible = true; });
     }
@@ -3852,6 +3846,16 @@ function frame(now) {
     updateQuestTracker(questTargetNode, questTargetLabel);
   }
 
+  // Update character rig & vehicles (Swan Boat / Hot Air Balloon) BEFORE the camera so boat/balloon tracking has ZERO 1-frame stutter!
+  const ledSpeed = game?.ledSpeed ?? null;
+  const avatarSpeed = ledSpeed !== null ? (ledSpeed > 0.5 ? Math.max(2.2, ledSpeed) : 0) : movedWhileWalking ? Math.max(2.2, Math.hypot(velocity.x, velocity.z)) : 0;
+  if (updateAvatar) {
+    updateAvatar(dt, t, avatarSpeed, reduced);
+    if (game && started) game.update(dt, t, avatarSpeed, stick);
+  } else {
+    body.position.y = 0.56 + (reduced ? 0 : Math.sin(t * 3.0) * 0.055);
+  }
+
   // Eye-level, cinematic third-person follow camera (or test bookmark / smooth detail focus)
   if (overrideCameraView) {
     camera.position.set(...overrideCameraView.pos);
@@ -3969,7 +3973,8 @@ function frame(now) {
     }
 
     // 3D Camera Obstruction Raycaster: prevents camera from clipping behind ANY solid wall, pillar, arch, or ceiling!
-    if (!inBalloon && cAmt < 0.25 && camOccludeMeshes.length) {
+    // (Skip in Swan Boat & Hot Air Balloon where player glides over open lake/sky so vehicle motion stays 100% stutter-free!)
+    if (!inBoat && !inBalloon && cAmt < 0.25 && camOccludeMeshes.length) {
       camPivotVec.set(pxNow, pyNow + 1.22, pzNow);
       camRayDir.subVectors(camTarget, camPivotVec);
       const desiredDist = camRayDir.length();
@@ -3996,7 +4001,8 @@ function frame(now) {
       camClearDist = camDist;
     }
 
-    camera.position.lerp(camTarget, reduced ? 1 : 1 - Math.exp(-dt * 8.5));
+    const camFollowRate = inBoat ? 16.0 : inBalloon ? 11.0 : 8.5;
+    camera.position.lerp(camTarget, reduced ? 1 : 1 - Math.exp(-dt * camFollowRate));
     if (inCovered) {
       clampCameraToCoveredZone(camera.position, 1.0);
     }
@@ -4011,16 +4017,6 @@ function frame(now) {
   }
   if (catState.shakeOffset.lengthSq() > 0.00001) {
     camera.position.add(catState.shakeOffset);
-  }
-
-  // Detailed Rigged Girl Character animation (natural stride, arms, breathing, hair & scarf sway)
-  const ledSpeed = game?.ledSpeed ?? null;
-  const avatarSpeed = ledSpeed !== null ? (ledSpeed > 0.5 ? Math.max(2.2, ledSpeed) : 0) : movedWhileWalking ? Math.max(2.2, Math.hypot(velocity.x, velocity.z)) : 0;
-  if (updateAvatar) {
-    updateAvatar(dt, t, avatarSpeed, reduced);
-    if (game && started) game.update(dt, t, avatarSpeed, stick);
-  } else {
-    body.position.y = 0.56 + (reduced ? 0 : Math.sin(t * 3.0) * 0.055);
   }
 
   // Shy Spirit animation — stays peacefully at its home spot unless called by the player!
@@ -4194,37 +4190,24 @@ function frame(now) {
       pbr.boardGroup.rotation.z = T.MathUtils.lerp(pbr.boardGroup.rotation.z, 0, dt * 10);
     }
   }
-  if (animatedProps.badmintonSnacks) {
-    const bs = animatedProps.badmintonSnacks;
-    if (bs.bounceTimer > 0 && !reduced) {
-      bs.bounceTimer = Math.max(0, bs.bounceTimer - dt);
-      const u = 1 - bs.bounceTimer / 1.6;
-      bs.shuttle.position.y = bs.baseY + Math.abs(Math.sin(u * Math.PI * 2.5)) * 0.62 * (1 - u * 0.7);
-      bs.shuttle.rotation.z = Math.sin(u * Math.PI * 4) * 0.45 * (1 - u);
+  if (animatedProps.dec10Walk) {
+    const dw = animatedProps.dec10Walk;
+    if (dw.pulseTimer > 0 && !reduced) {
+      dw.pulseTimer = Math.max(0, dw.pulseTimer - dt);
+      const decay = dw.pulseTimer / 2.8;
+      dw.clockPivot.rotation.z = Math.sin(dw.pulseTimer * 10.5) * 0.24 * decay;
+      dw.goldRimMat.emissiveIntensity = 0.35 + decay * 0.95;
+      if (dw.light) dw.light.intensity = 1.6 + decay * 1.4;
     } else {
-      bs.shuttle.position.y = T.MathUtils.lerp(bs.shuttle.position.y, bs.baseY, dt * 8);
-      bs.shuttle.rotation.z = T.MathUtils.lerp(bs.shuttle.rotation.z, 0, dt * 8);
+      dw.clockPivot.rotation.z = reduced ? 0 : Math.sin(t * 1.4) * 0.05;
+      dw.goldRimMat.emissiveIntensity = 0.35;
+      if (dw.light) dw.light.intensity = 1.6;
     }
-  }
-  if (animatedProps.lateNightBell) {
-    const lb = animatedProps.lateNightBell;
-    if (lb.ringTimer > 0 && !reduced) {
-      lb.ringTimer = Math.max(0, lb.ringTimer - dt);
-      const decay = lb.ringTimer / 2.8;
-      lb.bellPivot.rotation.z = Math.sin(lb.ringTimer * 15) * 0.34 * decay;
-      lb.bellGoldMat.emissiveIntensity = 0.75 + decay * 1.4;
-      lb.lampShadeMat.emissiveIntensity = 1.25 + decay * 1.1;
-      if (lb.light) lb.light.intensity = 2.4 + decay * 1.9;
-    } else {
-      lb.bellPivot.rotation.z = reduced ? 0 : Math.sin(t * 1.4) * 0.04;
-      lb.bellGoldMat.emissiveIntensity = 0.75;
-      lb.lampShadeMat.emissiveIntensity = 1.25;
-      if (lb.light) lb.light.intensity = 2.4;
-    }
-    for (let i = 0; i < lb.msgOrbs.length; i++) {
-      const o = lb.msgOrbs[i];
-      const a = o.ang + t * 0.55;
-      o.mesh.position.set(Math.cos(a) * o.rad, o.baseY + Math.sin(t * 2.2 + i) * 0.08, Math.sin(a) * o.rad);
+    for (let i = 0; i < dw.starMotes.length; i++) {
+      const sm = dw.starMotes[i];
+      const a = sm.ang + t * 0.52;
+      sm.mesh.position.set(0.55 + Math.cos(a) * sm.rad, sm.baseY + Math.sin(t * 2.1 + i) * 0.07, -0.12 + Math.sin(a) * sm.rad);
+      sm.mesh.rotation.y = t * 1.8 + i;
     }
   }
 

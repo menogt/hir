@@ -341,7 +341,7 @@ export function createRiggedCharacterAvatar(scene, {
     })
   );
   contactShadow.rotation.x = -Math.PI / 2;
-  contactShadow.position.y = 0.055;
+  contactShadow.position.y = 0.018;
   contactShadow.renderOrder = 1;
   player.add(contactShadow);
 
@@ -535,6 +535,13 @@ export function createRiggedCharacterAvatar(scene, {
         lFootY: bones.LeftFoot ? bones.LeftFoot.position.y : -0.30,
         rFootY: bones.RightFoot ? bones.RightFoot.position.y : -0.30
       };
+
+      // Normalize bind-pose sole height so Prince & Princess feet ALWAYS rest flush atop y=0 (never sunk into floors!)
+      clone.updateMatrixWorld(true);
+      const bindBox = new T.Box3().setFromObject(clone);
+      if (Number.isFinite(bindBox.min.y)) {
+        clone.position.y = -bindBox.min.y + 0.014;
+      }
 
       avatarHolder.add(clone);
       applyTintToMaterial();

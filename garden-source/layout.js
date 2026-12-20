@@ -285,8 +285,7 @@ export const STATION_LAYOUT = {
   'memory-16': { x: -34.8, z: -22.5, footprintRadius: 3.0, kind: 'memory', label: '16 5:07 Purple Bus' },
   'memory-17': { x: -32.8, z: -33.8, footprintRadius: 3.0, kind: 'memory', label: '17 Red Panda Corner' },
   'memory-18': { x: 0.2, z: -33.5, footprintRadius: 3.0, kind: 'memory', label: '18 48% Unlocked' },
-  'memory-19': { x: 11.4, z: -33.2, footprintRadius: 3.0, kind: 'memory', label: '19 Badminton & Snacks' },
-  'memory-20': { x: 18.6, z: -24.8, footprintRadius: 3.0, kind: 'memory', label: '20 11 PM Bell' }
+  'memory-19': { x: 11.4, z: -33.2, footprintRadius: 3.0, kind: 'memory', label: '19 Dec 10 Extra Time' }
 };
 
 export const KEEP_OUT_ZONES = [
@@ -954,10 +953,32 @@ export function getBuildingDeckHeight(x, z, groundY, currentY = null) {
     h = Math.max(h, T.MathUtils.lerp(groundY, bpFloor, tb));
   }
 
-  // Joseon Palace Two-Tier Granite Woldae Terrace, South & North Staircases, and Jeongjeon Throne Hall Floor
+  // Joseon Palace Courtyard Bakseok Paving & Raised Triple-Lane Royal Walkway (Eodo) — prevents shoe sinking!
   const wd = PALACE_LAYOUT.woldae;
   const hall = PALACE_LAYOUT.throneHall;
   const pBase = 0.06;
+  if (isInPalaceCourtyard(x, z)) {
+    h = Math.max(h, pBase + 0.024);
+    const absX = Math.abs(x);
+    const onEodoZ =
+      (z >= 114.4 && z <= 140.1) ||
+      (z >= 100.5 && z <= 109.6) ||
+      (z >= 80.4 && z <= 91.5) ||
+      (z >= 52.7 && z <= 75.6) ||
+      (z >= 24.7 && z <= 30.9);
+    if (onEodoZ) {
+      if (absX <= 1.44) {
+        h = Math.max(h, pBase + 0.144);
+      } else if (absX <= 3.06) {
+        h = Math.max(h, pBase + 0.104);
+      }
+    }
+  } else if (pathCorridorSignedDistance(x, z) <= 0.18) {
+    // Garden pale-gravel ribbons sit at +0.036 above ground
+    h = Math.max(h, groundY + 0.038);
+  }
+
+  // Joseon Palace Two-Tier Granite Woldae Terrace, South & North Staircases, and Jeongjeon Throne Hall Floor
   const lowerTop = pBase + wd.lowerY;
   const upperTop = pBase + wd.upperY;
   const hallTop = pBase + hall.floorY;
@@ -1023,11 +1044,19 @@ export function getBuildingDeckHeight(x, z, groundY, currentY = null) {
 
   // Gyeonghoeru Floating Water Banquet Pavilion (Zone 4A West Wing: 3 bridges + 2nd-floor balcony + grand staircase!)
   const gh = PALACE_LAYOUT.gyeonghoeru;
-  if (x >= gh.bridgeX0 - 0.5 && x <= gh.bridgeX1 + 0.5) {
+  if (x >= gh.bridgeX0 - 0.5 && x <= gh.bridgeX1 + 0.85) {
     for (let i = 0; i < gh.bridgeZs.length; i++) {
       if (Math.abs(z - gh.bridgeZs[i]) <= gh.bridgeHalfW + 0.1) {
-        const tb = T.MathUtils.clamp((gh.bridgeX1 - x) / (gh.bridgeX1 - gh.bridgeX0), 0, 1);
-        h = Math.max(h, pBase + 0.12 + Math.sin(tb * Math.PI) * 0.22 + tb * (gh.floor1Y - 0.12));
+        // Granite bridge slab top sits flat at pBase + 0.40 (smoothly ramping up at East shore & West island deck!)
+        if (x > gh.bridgeX1 - 0.35) {
+          const te = 1 - T.MathUtils.smoothstep(x, gh.bridgeX1 - 0.35, gh.bridgeX1 + 0.85);
+          h = Math.max(h, T.MathUtils.lerp(pBase + 0.025, pBase + 0.405, te));
+        } else if (x < gh.bridgeX0 + 0.55) {
+          const tw = 1 - T.MathUtils.smoothstep(x, gh.bridgeX0 - 0.5, gh.bridgeX0 + 0.55);
+          h = Math.max(h, T.MathUtils.lerp(pBase + 0.405, pBase + gh.floor1Y, tw));
+        } else {
+          h = Math.max(h, pBase + 0.405);
+        }
       }
     }
   }
@@ -1042,8 +1071,14 @@ export function getBuildingDeckHeight(x, z, groundY, currentY = null) {
       (currentY === null || currentY >= f1 + 1.4) &&
       (z < gh.stairZ - gh.stairHalfZ + 0.25 || x <= gh.stairX0 + 0.3)
     ) {
-      // Elevated 2nd-floor open-air banquet balcony deck overlooking lotus lake & palace!
-      h = Math.max(h, f2);
+      // Elevated 2nd-floor open-air banquet balcony deck + Hwamunseok rush mat & crimson carpet!
+      let deckH = f2;
+      if (Math.abs(x - (gh.hallCx + 1.8)) <= 2.95 && Math.abs(z - (gh.hallCz - 0.6)) <= 4.05) {
+        deckH = f2 + 0.108;
+      } else if (Math.abs(x - (gh.hallCx + 1.8)) <= 3.15 && Math.abs(z - (gh.hallCz - 0.6)) <= 4.25) {
+        deckH = f2 + 0.064;
+      }
+      h = Math.max(h, deckH);
     } else {
       // 1st-floor monumental 24-pillar granite colonnade hall!
       h = Math.max(h, f1);

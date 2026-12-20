@@ -17,8 +17,7 @@ export const NEW_FEATURE_MEMORY_IDS = [
   'memory-16',
   'memory-17',
   'memory-18',
-  'memory-19',
-  'memory-20'
+  'memory-19'
 ];
 
 const thStepSpot = buildingLocalToWorld(1.92, -1.35, HERO_SITES.teaHouse);

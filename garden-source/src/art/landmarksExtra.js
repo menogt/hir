@@ -723,201 +723,149 @@ export function buildExtraMemoryLandmark({ g, memory, lib, x, y, z, animated, ad
     }
 
     // ------------------------------------------------------------------------
-    // 19. BADMINTON & SECRET SNACKS (Racket + Bouncing Shuttlecock + KitKat & Ice Cream)
+    // 19. DECEMBER 10 · THE LATE SHUTTLE WALK (Twilight Bench + Glowing Pocket-Watch Clock + Starlight Lantern)
     // ------------------------------------------------------------------------
-    case 'badminton-snacks': {
-      const tblGroup = new T.Group();
-      tblGroup.rotation.y = -0.34;
-      g.add(tblGroup);
+    case 'dec10-shuttle-walk': {
+      const walkGroup = new T.Group();
+      walkGroup.rotation.y = -0.34;
+      g.add(walkGroup);
 
-      // Low cedar campus-break garden table
-      const top = new T.Mesh(new T.BoxGeometry(1.38, 0.08, 0.86), materials.woodMat);
-      top.position.y = 0.66;
-      top.castShadow = true;
-      top.receiveShadow = true;
-      tblGroup.add(top);
-
-      for (const lx of [-0.56, 0.56]) {
-        for (const lz of [-0.32, 0.32]) {
-          const leg = new T.Mesh(new T.CylinderGeometry(0.042, 0.05, 0.64, 8), materials.woodDarkMat);
-          leg.position.set(lx, 0.32, lz);
-          leg.castShadow = true;
-          tblGroup.add(leg);
-        }
+      // Cozy two-seater cedar bench silhouette on dark wrought legs (echoing sitting side-by-side before the walk!)
+      const ironMat = new T.MeshStandardMaterial({ color: '#2a2b32', roughness: 0.58, metalness: 0.42 });
+      for (const sx of [-0.62, 0.62]) {
+        const legF = new T.Mesh(new T.BoxGeometry(0.06, 0.42, 0.06), ironMat);
+        legF.position.set(sx, 0.21, 0.20);
+        walkGroup.add(legF);
+        const legB = new T.Mesh(new T.BoxGeometry(0.06, 0.80, 0.06), ironMat);
+        legB.position.set(sx, 0.40, -0.20);
+        legB.rotation.x = -0.14;
+        walkGroup.add(legB);
+      }
+      for (let i = 0; i < 3; i++) {
+        const seat = new T.Mesh(new T.BoxGeometry(1.42, 0.05, 0.11), materials.woodMat);
+        seat.position.set(0, 0.43, -0.12 + i * 0.12);
+        seat.castShadow = true;
+        walkGroup.add(seat);
+      }
+      for (let i = 0; i < 2; i++) {
+        const back = new T.Mesh(new T.BoxGeometry(1.42, 0.10, 0.045), materials.woodMat);
+        back.position.set(0, 0.60 + i * 0.13, -0.22 - i * 0.02);
+        back.rotation.x = -0.14;
+        back.castShadow = true;
+        walkGroup.add(back);
       }
 
-      // Stylized Badminton Racket propped cleanly upright at a 42-deg angle facing the viewer so its oval stringed head pops!
-      const racket = new T.Group();
-      racket.position.set(-0.30, 0.96, -0.08);
-      racket.rotation.set(-0.32, 0.38, -0.42);
-      tblGroup.add(racket);
+      // Evening Twilight Lamppost beside the bench carrying a crisp "DEC 10 · EXTRA TIME" plaque & glowing golden pocket-watch clock!
+      const post = new T.Mesh(new T.CylinderGeometry(0.048, 0.062, 2.05, 10), ironMat);
+      post.position.set(0.95, 1.02, -0.12);
+      post.castShadow = true;
+      walkGroup.add(post);
 
-      const handle = new T.Mesh(new T.CylinderGeometry(0.022, 0.025, 0.22, 8), new T.MeshStandardMaterial({ color: '#2b2b36', roughness: 0.75 }));
-      handle.position.y = -0.30;
-      racket.add(handle);
-      const shaft = new T.Mesh(new T.CylinderGeometry(0.010, 0.012, 0.34, 8), new T.MeshStandardMaterial({ color: '#b4cce8', metalness: 0.45, roughness: 0.35 }));
-      shaft.position.y = -0.02;
-      racket.add(shaft);
-      const rim = new T.Mesh(new T.TorusGeometry(0.165, 0.015, 8, 22), new T.MeshStandardMaterial({ color: '#e8527e', roughness: 0.42, metalness: 0.25 }));
-      rim.scale.set(0.84, 1.18, 1.0);
-      rim.position.y = 0.34;
-      racket.add(rim);
-      const strings = new T.Mesh(
-        new T.CircleGeometry(0.15, 18),
-        new T.MeshBasicMaterial({ color: '#f4f8ff', transparent: true, opacity: 0.36, side: T.DoubleSide })
-      );
-      strings.scale.set(0.84, 1.18, 1.0);
-      strings.position.y = 0.34;
-      racket.add(strings);
+      const arm = new T.Mesh(new T.TorusGeometry(0.24, 0.024, 8, 16, Math.PI), ironMat);
+      arm.position.set(0.71, 2.02, -0.12);
+      walkGroup.add(arm);
 
-      // Feathered Shuttlecock (cleanly shaded with crisp crimson band, zero bloom blow-out!)
-      const shuttle = new T.Group();
-      shuttle.position.set(0.04, 0.74, 0.18);
-      tblGroup.add(shuttle);
-      const cork = new T.Mesh(new T.SphereGeometry(0.036, 10, 8), new T.MeshStandardMaterial({ color: '#e6d8c4', roughness: 0.75 }));
-      shuttle.add(cork);
-      const band = new T.Mesh(new T.CylinderGeometry(0.038, 0.036, 0.022, 10), new T.MeshStandardMaterial({ color: '#d43a4c', roughness: 0.5 }));
-      band.position.y = 0.03;
-      shuttle.add(band);
-      const skirt = new T.Mesh(
-        new T.ConeGeometry(0.074, 0.135, 10, 1, true),
-        new T.MeshStandardMaterial({ color: '#efeae2', emissive: '#fff4e0', emissiveIntensity: 0.04, side: T.DoubleSide, roughness: 0.68 })
-      );
-      skirt.position.y = 0.092;
-      skirt.rotation.x = Math.PI;
-      shuttle.add(skirt);
+      // Hanging Golden Starlight Clock (representing the late shuttle & extra minutes!)
+      const clockPivot = new T.Group();
+      clockPivot.position.set(0.47, 1.82, -0.12);
+      walkGroup.add(clockPivot);
 
-      // Secret Snacks: Crisp crimson KitKat bar with cream label stripe + Soya Ice Cream Cone resting inside a ceramic holder cup!
-      const kitkatGroup = new T.Group();
-      kitkatGroup.position.set(0.30, 0.72, 0.16);
-      kitkatGroup.rotation.y = -0.35;
-      tblGroup.add(kitkatGroup);
-      const kitkat = new T.Mesh(
-        new T.BoxGeometry(0.26, 0.036, 0.105),
-        new T.MeshStandardMaterial({ color: '#c8242c', roughness: 0.45 })
-      );
-      kitkatGroup.add(kitkat);
-      const kitkatLabel = new T.Mesh(
-        new T.BoxGeometry(0.14, 0.039, 0.062),
-        new T.MeshStandardMaterial({ color: '#fff4e0', roughness: 0.55 })
-      );
-      kitkatGroup.add(kitkatLabel);
-
-      // Cute ceramic cone-holder cup seating the Soya Ice Cream Cone naturally upright!
-      const holderCup = new T.Mesh(
-        new T.CylinderGeometry(0.068, 0.056, 0.11, 12),
-        new T.MeshStandardMaterial({ color: '#e8d8c8', roughness: 0.55 })
-      );
-      holderCup.position.set(0.42, 0.755, -0.14);
-      tblGroup.add(holderCup);
-      const cone = new T.Mesh(new T.ConeGeometry(0.055, 0.15, 10), new T.MeshStandardMaterial({ color: '#d29348', roughness: 0.78 }));
-      cone.position.set(0.42, 0.82, -0.14);
-      cone.rotation.x = Math.PI;
-      tblGroup.add(cone);
-      const scoop = new T.Mesh(new T.SphereGeometry(0.068, 12, 10), new T.MeshStandardMaterial({ color: '#fff2d2', roughness: 0.52 }));
-      scoop.position.set(0.42, 0.91, -0.14);
-      tblGroup.add(scoop);
-
-      const cupMat = new T.MeshStandardMaterial({ color: '#9cd2f5', transparent: true, opacity: 0.80, roughness: 0.25 });
-      const cup = new T.Mesh(new T.CylinderGeometry(0.06, 0.045, 0.16, 10), cupMat);
-      cup.position.set(0.16, 0.78, -0.18);
-      tblGroup.add(cup);
-
-      addVirtualLight(0.1, 1.25, 0.1, '#ffe4b8', 1.15, 5.4, 1.8);
-      animated.badmintonSnacks = {
-        shuttle,
-        baseY: 0.75,
-        bounceTimer: 0
-      };
-      return true;
-    }
-
-    // ------------------------------------------------------------------------
-    // 20. THE 11 PM NOTIFICATION BELL (Starlight Chime Bell + Warm Desk Lamp + Message Orbs)
-    // ------------------------------------------------------------------------
-    case 'late-night-bell': {
-      const bellBase = new T.Group();
-      bellBase.rotation.y = -0.45;
-      g.add(bellBase);
-
-      // Mossy carved granite plinth
-      const plinth = new T.Mesh(new T.CylinderGeometry(0.55, 0.68, 0.68, 8), materials.stoneMat);
-      plinth.position.y = 0.34;
-      plinth.castShadow = true;
-      plinth.receiveShadow = true;
-      bellBase.add(plinth);
-
-      // Graceful arched brass stand holding the golden notification bell
-      const bronzeMat = materials.brassMat;
-      const standPost = new T.Mesh(new T.CylinderGeometry(0.036, 0.045, 1.18, 8), bronzeMat);
-      standPost.position.set(-0.24, 1.25, 0);
-      standPost.castShadow = true;
-      bellBase.add(standPost);
-
-      const archArm = new T.Mesh(new T.TorusGeometry(0.24, 0.028, 8, 16, Math.PI), bronzeMat);
-      archArm.position.set(0.0, 1.82, 0);
-      bellBase.add(archArm);
-
-      // Swinging Golden Starlight Notification Bell
-      const bellPivot = new T.Group();
-      bellPivot.position.set(0.18, 1.84, 0);
-      bellBase.add(bellPivot);
-
-      const bellGoldMat = new T.MeshStandardMaterial({
-        color: '#ffe292',
-        emissive: '#ffbe48',
-        emissiveIntensity: 0.75,
-        roughness: 0.24,
-        metalness: 0.65
+      const goldRimMat = new T.MeshStandardMaterial({
+        color: '#dfba62',
+        emissive: '#8a621c',
+        emissiveIntensity: 0.16,
+        metalness: 0.55,
+        roughness: 0.38
       });
-      const bellBody = new T.Mesh(new T.ConeGeometry(0.16, 0.26, 14), bellGoldMat);
-      bellBody.position.y = -0.18;
-      bellBody.castShadow = true;
-      bellPivot.add(bellBody);
-      const bellRim = new T.Mesh(new T.TorusGeometry(0.155, 0.022, 8, 16), bellGoldMat);
-      bellRim.rotation.x = Math.PI / 2;
-      bellRim.position.y = -0.30;
-      bellPivot.add(bellRim);
-      const clapper = new T.Mesh(new T.SphereGeometry(0.045, 8, 8), new T.MeshStandardMaterial({ color: '#fff8db', emissive: '#ffd566', emissiveIntensity: 1.3 }));
-      clapper.position.y = -0.32;
-      bellPivot.add(clapper);
+      const clockRim = new T.Mesh(new T.TorusGeometry(0.24, 0.032, 10, 24), goldRimMat);
+      clockPivot.add(clockRim);
 
-      // Cozy miniature 11 PM desk lamp sitting beside the bell post
-      const lampStem = new T.Mesh(new T.CylinderGeometry(0.025, 0.06, 0.34, 8), bronzeMat);
-      lampStem.position.set(-0.22, 0.85, 0.24);
-      bellBase.add(lampStem);
-      const lampShadeMat = new T.MeshStandardMaterial({
-        color: '#fff2cf',
-        emissive: '#ffc46e',
-        emissiveIntensity: 1.25,
-        roughness: 0.32
+      // High-contrast twilight midnight-indigo pocket-watch dial so "DEC 10 · EXTRA TIME" & golden hands never bloom out!
+      const dialCanvas = document.createElement('canvas');
+      dialCanvas.width = 256;
+      dialCanvas.height = 256;
+      const dctx = dialCanvas.getContext('2d');
+      dctx.fillStyle = '#1c223c';
+      dctx.beginPath();
+      dctx.arc(128, 128, 122, 0, Math.PI * 2);
+      dctx.fill();
+      dctx.strokeStyle = '#f2cf84';
+      dctx.lineWidth = 8;
+      dctx.stroke();
+      for (let h = 0; h < 12; h++) {
+        const a = (h / 12) * Math.PI * 2;
+        dctx.beginPath();
+        dctx.moveTo(128 + Math.cos(a) * 92, 128 + Math.sin(a) * 92);
+        dctx.lineTo(128 + Math.cos(a) * 110, 128 + Math.sin(a) * 110);
+        dctx.strokeStyle = h % 3 === 0 ? '#ffe49e' : '#a8b8dc';
+        dctx.lineWidth = h % 3 === 0 ? 6 : 3;
+        dctx.stroke();
+      }
+      dctx.fillStyle = '#ffe6a8';
+      dctx.font = 'bold 30px "DM Sans", sans-serif';
+      dctx.textAlign = 'center';
+      dctx.fillText('DEC 10', 128, 88);
+      dctx.fillStyle = '#d4e2ff';
+      dctx.font = 'bold 21px "DM Sans", sans-serif';
+      dctx.fillText('EXTRA TIME', 128, 192);
+      // Golden clock hands paused gently around 5:15
+      dctx.strokeStyle = '#ffd978';
+      dctx.lineCap = 'round';
+      dctx.lineWidth = 8;
+      dctx.beginPath();
+      dctx.moveTo(128, 128);
+      dctx.lineTo(158, 166);
+      dctx.stroke();
+      dctx.strokeStyle = '#ffffff';
+      dctx.lineWidth = 5;
+      dctx.beginPath();
+      dctx.moveTo(128, 128);
+      dctx.lineTo(194, 128);
+      dctx.stroke();
+
+      const dialTex = new T.CanvasTexture(dialCanvas);
+      dialTex.colorSpace = T.SRGBColorSpace;
+      const dialMat = new T.MeshStandardMaterial({
+        map: dialTex,
+        emissiveMap: dialTex,
+        emissive: '#ffffff',
+        emissiveIntensity: 0.14,
+        roughness: 0.68
       });
-      const lampShade = new T.Mesh(new T.ConeGeometry(0.16, 0.18, 12), lampShadeMat);
-      lampShade.position.set(-0.22, 1.06, 0.24);
-      bellBase.add(lampShade);
+      const dialF = new T.Mesh(new T.CircleGeometry(0.22, 24), dialMat);
+      dialF.position.z = 0.022;
+      clockPivot.add(dialF);
+      const dialB = new T.Mesh(new T.CircleGeometry(0.22, 24), dialMat);
+      dialB.position.z = -0.022;
+      dialB.rotation.y = Math.PI;
+      clockPivot.add(dialB);
 
-      // 5 Floating pastel starlight message orbs orbiting gently
-      const msgOrbs = [];
-      const orbColors = ['#ffd4e8', '#d4ebff', '#fff0b8', '#e0ccff', '#c8ffe0'];
-      for (let i = 0; i < 5; i++) {
-        const om = new T.Mesh(
-          new T.SphereGeometry(0.045, 8, 8),
-          new T.MeshBasicMaterial({ color: orbColors[i], transparent: true, opacity: 0.85 })
+      // Orbiting twilight starlight motes around the lamppost
+      const starMotes = [];
+      const starColors = ['#ffe9a8', '#ffd4e6', '#d6eaff', '#e8d4ff'];
+      for (let i = 0; i < 6; i++) {
+        const sm = new T.Mesh(
+          new T.OctahedronGeometry(0.036, 0),
+          new T.MeshBasicMaterial({ color: starColors[i % starColors.length], transparent: true, opacity: 0.82 })
         );
-        bellBase.add(om);
-        msgOrbs.push({ mesh: om, ang: (i / 5) * Math.PI * 2, rad: 0.42 + (i % 2) * 0.12, baseY: 1.25 + (i % 3) * 0.22 });
+        walkGroup.add(sm);
+        starMotes.push({
+          mesh: sm,
+          ang: (i / 6) * Math.PI * 2,
+          rad: 0.45 + (i % 2) * 0.14,
+          baseY: 1.42 + (i % 3) * 0.20
+        });
       }
 
-      const bellLight = addVirtualLight(0, 1.55, 0.15, '#ffda98', 2.4, 7.2, 1.6);
-      fairyLights.push({ x, y: y + 1.85, z, size: 0.44, phase: 2.7 });
+      const walkLight = addVirtualLight(0.95, 1.55, 0.35, '#ffd99e', 0.95, 6.0, 1.8);
+      fairyLights.push({ x: x + 0.85, y: y + 2.28, z: z - 0.1, size: 0.34, phase: 2.2 });
 
-      animated.lateNightBell = {
-        bellPivot,
-        bellGoldMat,
-        lampShadeMat,
-        msgOrbs,
-        light: bellLight,
-        ringTimer: 0
+      animated.dec10Walk = {
+        clockPivot,
+        goldRimMat,
+        starMotes,
+        light: walkLight,
+        pulseTimer: 0
       };
       return true;
     }

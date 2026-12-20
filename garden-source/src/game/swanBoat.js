@@ -589,7 +589,9 @@ export function createSwanBoat({ scene, lib, net, onLanternLit, toast, chime }) 
     };
   }
 
-  function update(dt, t, driveInput = null, pond = null) {
+  function update(rawDt, t, driveInput = null, pond = null) {
+    // Clamp dt so brief frame spikes never jump/stutter the Swan Boat!
+    const dt = Math.min(rawDt, 0.05);
     // Whoever is aboard and holds authority steers (the driver seat, or either seat when riding alone).
     // A passenger next to a driver pedals too: their input travels to the steering client.
     const steering = state.localSeat !== -1 && isAuthority();
@@ -629,12 +631,13 @@ export function createSwanBoat({ scene, lib, net, onLanternLit, toast, chime }) 
           state.z = nz;
         } else if (isHullWaterValid(nx, state.z, state.yaw)) {
           state.x = nx;
-          state.speed *= 0.65;
+          state.speed *= 0.82;
         } else if (isHullWaterValid(state.x, nz, state.yaw)) {
           state.z = nz;
-          state.speed *= 0.65;
+          state.speed *= 0.82;
         } else {
-          state.speed *= -0.15;
+          // Smooth gentle shoreline deceleration (never snap-reverse!)
+          state.speed *= Math.max(0, 1 - dt * 6.5);
         }
       }
 
