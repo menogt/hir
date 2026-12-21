@@ -19,7 +19,7 @@ import { createHotBalloon } from './hotBalloon.js';
 import { createSecretFireworks } from './secretFireworks.js';
 import { createMoonIsland } from './moonIsland.js';
 import { createChristmas, isFestivalActive } from './christmas.js';
-import { createHandHold } from './handHold.js';
+import { createHandHold, HAND_HOLD_ENABLED } from './handHold.js';
 import { createFlowerCrowns } from './flowerCrown.js';
 import { createSnowman } from './snowman.js';
 import { createTeaCeremony } from './teaCeremony.js';
@@ -1058,7 +1058,7 @@ export function createGame(ctx) {
         abilities.requestJump();
         return true;
       }
-      if (e.code === 'Digit7' && !e.repeat) {
+      if (HAND_HOLD_ENABLED && e.code === 'Digit7' && !e.repeat) {
         handHold.toggle();
         return true;
       }

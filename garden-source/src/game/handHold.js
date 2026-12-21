@@ -14,6 +14,9 @@
 // ============================================================================
 import * as T from 'three';
 
+// Toggle to true anytime to re-enable walking hand-in-hand (key 7)
+export const HAND_HOLD_ENABLED = false;
+
 const LOCK_SECONDS = 7;
 const START_RANGE = 2.6;
 const BASE_GAP = 0.6;
@@ -91,6 +94,7 @@ export function createHandHold({ player, net, fx, getPartner, getAvatarApi, isBl
 
   /** key 7 */
   function toggle() {
+    if (!HAND_HOLD_ENABLED) return false;
     const partner = getPartner();
     if (!partner) return false;
     if (holding) {
@@ -109,6 +113,10 @@ export function createHandHold({ player, net, fx, getPartner, getAvatarApi, isBl
 
   function handleNetEvent(type, p, from) {
     if (type === 'hh') {
+      if (!HAND_HOLD_ENABLED) {
+        if (holding) stop(false);
+        return true;
+      }
       if (p.on) start(p.side, false, false);
       else stop(false);
       return true;
