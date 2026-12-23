@@ -42,6 +42,23 @@ export function createRemotePlayer(scene, camera, factories, role, { reduced = f
   }
   renderNameTag();
 
+  // follows the ~10 Hz updates with a critically damped spring: even speed, no pulsing
+  const FOLLOW_TIME = 0.11;
+  let followTime = FOLLOW_TIME;
+  const vel = { x: 0, y: 0, z: 0 };
+  const placed = { x: 0, y: 0, z: 0 };
+  function follow(axis, dt) {
+    // moved by something else since last frame (vehicle seat, hand in hand): start from rest
+    if (Math.abs(root.position[axis] - placed[axis]) > 1e-4) vel[axis] = 0;
+    const w = 2 / followTime;
+    const x = w * dt;
+    const decay = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+    const diff = root.position[axis] - target[axis];
+    const tmp = (vel[axis] + w * diff) * dt;
+    vel[axis] = (vel[axis] - w * tmp) * decay;
+    root.position[axis] = placed[axis] = target[axis] + (diff + tmp) * decay;
+  }
+
   const target = { x: 0, y: 0, z: 0, ry: 0, speed: 0, flags: 0 };
   let hasState = false;
   let animSpeedOverride = null; // set while this avatar is being led (hand in hand)
@@ -57,6 +74,10 @@ export function createRemotePlayer(scene, camera, factories, role, { reduced = f
     },
     get position() {
       return root.position;
+    },
+    /** walking speed as sent by their own game */
+    get netSpeed() {
+      return target.speed;
     },
     get flags() {
       return target.flags;
@@ -87,6 +108,10 @@ export function createRemotePlayer(scene, camera, factories, role, { reduced = f
     },
     setAnimSpeedOverride(speed) {
       animSpeedOverride = typeof speed === 'number' ? speed : null;
+    },
+    /** a longer follow time is smoother but further behind; fine for someone who only walks along */
+    setSmoothing(seconds) {
+      followTime = seconds || FOLLOW_TIME;
     },
     setTagHidden(on) {
       tagHidden = !!on;
@@ -124,10 +149,12 @@ export function createRemotePlayer(scene, camera, factories, role, { reduced = f
         return;
       }
       root.visible = !hidden;
-      const k = 1 - Math.exp(-dt * 12);
-      root.position.x += (target.x - root.position.x) * k;
-      root.position.y += (target.y - root.position.y) * k;
-      root.position.z += (target.z - root.position.z) * k;
+      if (Math.hypot(target.x - root.position.x, target.z - root.position.z) > 12) {
+        root.position.set(target.x, target.y, target.z); // fast travel
+      }
+      follow('x', dt);
+      follow('y', dt);
+      follow('z', dt);
       const diff = Math.atan2(Math.sin(target.ry - root.rotation.y), Math.cos(target.ry - root.rotation.y));
       root.rotation.y += diff * Math.min(1, dt * 12);
       const airborne = target.flags & 1;

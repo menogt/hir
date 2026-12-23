@@ -19,7 +19,7 @@ import { createHotBalloon } from './hotBalloon.js';
 import { createSecretFireworks } from './secretFireworks.js';
 import { createMoonIsland } from './moonIsland.js';
 import { createChristmas, isFestivalActive } from './christmas.js';
-import { createHandHold, HAND_HOLD_ENABLED } from './handHold.js';
+import { createHandHold } from './handHold.js';
 import { createFlowerCrowns } from './flowerCrown.js';
 import { ROLES, roleInfo } from './roles.js';
 import { createSnowman } from './snowman.js';
@@ -556,7 +556,14 @@ export function createGame(ctx) {
     getAvatarApi: ctx.getAvatarApi,
     isBlocked: (x, z) => (ctx.isBlocked ? ctx.isBlocked(x, z) : false),
     getWalkable: ctx.getWalkable,
-    inVehicle: () => swanBoat.isLocalAboard() || hotBalloon.isLocalAboard()
+    // riding, or in the middle of something that needs both hands
+    isBusy: () =>
+      swanBoat.isLocalAboard() ||
+      hotBalloon.isLocalAboard() ||
+      swanBoat.getPartnerSeat() >= 0 ||
+      hotBalloon.getPartnerSeat() >= 0 ||
+      hideSeek.active ||
+      constellations.active
   });
 
   const tea = createTeaCeremony({
@@ -614,6 +621,15 @@ export function createGame(ctx) {
     banner: ctx.banner,
     chime: ctx.chime
   });
+
+  /** Lift the boat back to the pier, wherever it is. Anyone aboard keeps their seat. */
+  function resetBoat() {
+    swanBoat.reset();
+    net.sendEvent('boatReset', { seat: swanBoat.getLocalSeat() });
+    ctx.toast(swanBoat.isLocalAboard() ? '🦢 The Swan Boat is back at the pier — off you go again!' : '🦢 The Swan Boat is back at the pier', 3200);
+    ctx.chime([440, 587.33, 783.99]);
+    refreshHud();
+  }
 
   const DOCK_LABEL = { pier: 'the Pier', island: 'Moon Island' };
   /** Call the empty Swan Boat to 'pier' | 'island'; if the partner is aboard, ask them to come instead. */
@@ -734,6 +750,13 @@ export function createGame(ctx) {
         swanBoat.setPartnerSeat(-1);
         if (typeof p.x === 'number') swanBoat.applyRemoteState(p);
         break;
+      case 'boatReset':
+        swanBoat.reset();
+        if (typeof p.seat === 'number') swanBoat.setPartnerSeat(p.seat);
+        net.sendEvent('boatBoard', { seat: swanBoat.getLocalSeat() }); // both agree again on who sits where
+        ctx.toast(`🦢 ${remote?.name || 'Your friend'} brought the Swan Boat back to the pier`, 3200);
+        refreshHud();
+        break;
       case 'boatDockReq':
         swanBoat.onDockRequest(remote?.name || 'Your friend');
         break;
@@ -829,6 +852,7 @@ export function createGame(ctx) {
       const dPier = Math.hypot(player.position.x - swanBoat.docks.pier.x, player.position.z - swanBoat.docks.pier.z);
       callBoat(dIsland < dPier ? 'island' : 'pier');
     },
+    onResetBoat: () => resetBoat(),
     onBoardOrLeaveSwanBoat: () => tryBoardOrLeaveBoat(),
     onGoBalloonPad: () => ctx.goToBalloonPad?.(),
     onBoardOrLeaveBalloon: () => tryBoardOrLeaveBalloon(),
@@ -970,6 +994,7 @@ export function createGame(ctx) {
   }
 
   function castLocal(which) {
+    if (which === 'burst' && swanBoat.isLocalAboard() && swanBoat.isStuck()) return resetBoat(), true;
     // no spell-casting from the boat or balloon (Q doubles as "rise" in the balloon)
     if (swanBoat.isLocalAboard() || hotBalloon.isLocalAboard()) return false;
     ctx.getAvatarApi?.()?.setEmote?.('stop');
@@ -1079,7 +1104,7 @@ export function createGame(ctx) {
         abilities.requestJump();
         return true;
       }
-      if (HAND_HOLD_ENABLED && e.code === 'Digit7' && !e.repeat) {
+      if (e.code === 'Digit7' && !e.repeat) {
         handHold.toggle();
         return true;
       }
@@ -1215,12 +1240,12 @@ export function createGame(ctx) {
       moonIsland.update(dt, t);
       christmas?.update(dt, t);
       snowman?.update(dt, t);
-      flowerCrowns.update(dt, t);
       const moveIntent =
         !hud.adventureOpen &&
         !hangout.chatOpen &&
         (keys.has('KeyW') || keys.has('KeyA') || keys.has('KeyS') || keys.has('KeyD') || keys.has('ArrowUp') || keys.has('ArrowDown') || keys.has('ArrowLeft') || keys.has('ArrowRight') || Math.hypot(stickInput?.x || 0, stickInput?.y || 0) > 0.25);
       handHold.update(dt, localSpeed, moveIntent);
+      flowerCrowns.update(dt, t); // after both characters are in place, so a crown stays on its head
       tea.update(dt);
       hideSeek.update(dt, localSpeed);
       constellations.update(dt, t);

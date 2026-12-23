@@ -619,7 +619,14 @@ export function createRiggedCharacterAvatar(scene, {
 
   // ---------------------------------------------------------------- hand in hand (two-bone IK)
   let handHoldSide = null; // 'L' | 'R' | null — which of this character's hands is held
-  let handHoldBlend = 0;
+  // each arm fades in and out on its own, so changing hands or letting go never snaps
+  const holdArms = {
+    L: { blend: 0, saved: [new T.Quaternion(), new T.Quaternion(), new T.Quaternion()], pose: [new T.Quaternion(), new T.Quaternion(), new T.Quaternion()], touched: false },
+    R: { blend: 0, saved: [new T.Quaternion(), new T.Quaternion(), new T.Quaternion()], pose: [new T.Quaternion(), new T.Quaternion(), new T.Quaternion()], touched: false }
+  };
+  const armBones = (side) =>
+    side === 'L' ? [bones.LeftUpperArm, bones.LeftForearm, bones.LeftHand] : [bones.RightUpperArm, bones.RightForearm, bones.RightHand];
+  const smooth01 = (v) => v * v * (3 - 2 * v);
   function setHandHold(side) {
     handHoldSide = side === 'L' || side === 'R' ? side : null;
   }
@@ -634,9 +641,7 @@ export function createRiggedCharacterAvatar(scene, {
     to: new T.Vector3(),
     q: new T.Quaternion(),
     qw: new T.Quaternion(),
-    qp: new T.Quaternion(),
-    saved: [new T.Quaternion(), new T.Quaternion(), new T.Quaternion()],
-    touched: null // the three bones overridden last frame (restored before the next animation pass)
+    qp: new T.Quaternion()
   };
   /** rotate `bone` (in world space) so the direction `from` becomes `to` */
   function aimBone(bone, from, to) {
@@ -648,11 +653,9 @@ export function createRiggedCharacterAvatar(scene, {
   }
   /** shoulder position + arm length, for planning where two characters' hands meet */
   function getArmInfo(side, outShoulder) {
-    const ua = side === 'L' ? bones.LeftUpperArm : bones.RightUpperArm;
-    const fa = side === 'L' ? bones.LeftForearm : bones.RightForearm;
-    const hd = side === 'L' ? bones.LeftHand : bones.RightHand;
+    const [ua, fa, hd] = armBones(side);
     if (!ua || !fa || !hd) return 0;
-    player.updateMatrixWorld(true);
+    hd.updateWorldMatrix(true, false); // this arm and its parents only, not the whole character
     outShoulder.setFromMatrixPosition(ua.matrixWorld);
     ik.e.setFromMatrixPosition(fa.matrixWorld);
     ik.w.setFromMatrixPosition(hd.matrixWorld);
@@ -664,17 +667,14 @@ export function createRiggedCharacterAvatar(scene, {
    * the forearm so the palm turns to meet the other hand.
    */
   function solveHandHold(target, pole, fingerDir = null, twist = 0) {
-    if (!handHoldSide || handHoldBlend < 0.01) return;
-    const L = handHoldSide === 'L';
-    const ua = L ? bones.LeftUpperArm : bones.RightUpperArm;
-    const fa = L ? bones.LeftForearm : bones.RightForearm;
-    const hd = L ? bones.LeftHand : bones.RightHand;
+    if (!handHoldSide) return;
+    const arm = holdArms[handHoldSide];
+    const chain = armBones(handHoldSide);
+    const [ua, fa, hd] = chain;
     if (!ua || !fa || !hd || !ua.parent || !fa.parent || !hd.parent) return;
-    ik.saved[0].copy(ua.quaternion);
-    ik.saved[1].copy(fa.quaternion);
-    ik.saved[2].copy(hd.quaternion);
-    ik.touched = [ua, fa, hd];
-    player.updateMatrixWorld(true);
+    chain.forEach((bone, i) => arm.saved[i].copy(bone.quaternion));
+    arm.touched = true;
+    hd.updateWorldMatrix(true, false);
     ik.s.setFromMatrixPosition(ua.matrixWorld);
     ik.e.setFromMatrixPosition(fa.matrixWorld);
     ik.w.setFromMatrixPosition(hd.matrixWorld);
@@ -714,12 +714,28 @@ export function createRiggedCharacterAvatar(scene, {
       hd.quaternion.copy(ik.qp.multiply(ik.qw));
     }
     // blend in and out smoothly over the animated pose
-    if (handHoldBlend < 0.999) {
-      ua.quaternion.slerpQuaternions(ik.saved[0], ua.quaternion, handHoldBlend);
-      fa.quaternion.slerpQuaternions(ik.saved[1], fa.quaternion, handHoldBlend);
-      hd.quaternion.slerpQuaternions(ik.saved[2], hd.quaternion, handHoldBlend);
-    }
+    const w = smooth01(arm.blend);
+    chain.forEach((bone, i) => {
+      arm.pose[i].copy(bone.quaternion);
+      if (w < 0.999) bone.quaternion.slerpQuaternions(arm.saved[i], arm.pose[i], w);
+    });
     ua.updateMatrixWorld(true);
+  }
+  /** after the animation pass: move both blends along, and let an arm that was let go sink back */
+  function updateHoldArms(dt) {
+    for (const side of ['L', 'R']) {
+      const arm = holdArms[side];
+      const held = handHoldSide === side;
+      arm.blend = T.MathUtils.clamp(arm.blend + (held ? dt / 0.35 : -dt / 0.3), 0, 1);
+      if (held || arm.blend <= 0) continue;
+      const w = smooth01(arm.blend);
+      armBones(side).forEach((bone, i) => {
+        if (!bone) return;
+        arm.saved[i].copy(bone.quaternion);
+        bone.quaternion.slerp(arm.pose[i], w);
+      });
+      arm.touched = true;
+    }
   }
   function getHandWorld(side, outVec) {
     const bone = side === 'L' ? bones.LeftHand : bones.RightHand;
@@ -755,9 +771,11 @@ export function createRiggedCharacterAvatar(scene, {
     if (!riggedRoot || !bones.Pelvis) return;
     clock += dt;
     // undo last frame's hand-hold IK so the animation below starts from its own pose
-    if (ik.touched) {
-      ik.touched.forEach((bone, i) => bone.quaternion.copy(ik.saved[i]));
-      ik.touched = null;
+    for (const side of ['L', 'R']) {
+      const arm = holdArms[side];
+      if (!arm.touched) continue;
+      armBones(side).forEach((bone, i) => bone?.quaternion.copy(arm.saved[i]));
+      arm.touched = false;
     }
 
     // Animated Eyes & Facial Expression update (automatic blinking + glance + happy/relaxed blend)
@@ -1252,7 +1270,7 @@ export function createRiggedCharacterAvatar(scene, {
     }
 
     // hand in hand: the arm itself is posed by solveHandHold() once both characters are placed
-    handHoldBlend += ((handHoldSide ? 1 : 0) - handHoldBlend) * Math.min(1, dt * 6);
+    updateHoldArms(dt);
 
     if (skirtPools && charMat) charMat.userData.hanbokUniforms.uSkirtPool.value = sitBlend * (1 - elevatedW);
     animateExtras?.(bones, {
@@ -1355,6 +1373,13 @@ export function createRiggedCharacterAvatar(scene, {
     getHandWorldPosition: getRightHandWorldPos,
     setHandHold,
     solveHandHold,
+    /** walk cycle position, so two people hand in hand can fall into step */
+    get walkPhase() {
+      return walkPhase;
+    },
+    set walkPhase(v) {
+      walkPhase = v;
+    },
     getArmInfo,
     getHandWorld,
     getHeadWorld,

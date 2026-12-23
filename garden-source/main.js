@@ -3582,6 +3582,7 @@ function frame(now) {
   glowPointsMat.uniforms.uTime.value = t;
 
   let movedWhileWalking = false;
+  if (game?.inputLocked) velocity.x = velocity.z = 0; // no leftover push when control comes back
   if (started && $('message').hidden && !$('note').open && $('map').hidden && $('journal').hidden && !game?.isInVehicle?.() && !game?.inputLocked) {
     if (tourActive && tourStops.length > 0) {
       const stopNodeIdx = tourStops[tourStep % tourStops.length];

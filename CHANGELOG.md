@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Bow** emote (`N`, also in the emote bar): hands folded in front, a slow bow from the waist and back up. Bow to each other within a few seconds while close and petals rise between you.
 - **Two new playable characters**: a noblewoman herbalist (sage jeogori, coral chima, braided updo) and a seonbi scholar (navy durumagi, horsehair gat, bamboo flute). Pick them under Party & Games; your friend sees them too.
 - **Pedal together** in the Swan Boat: the passenger's `W/A/S/D` now pedals and leans too, and pedalling at the same time is faster.
+- **Reset the Swan Boat**: pedalling without moving offers `R` to put the boat back at the pier, and there is a Reset button under Party & Games. Riders keep their seats.
 
 ### Changed
 - Landmarks along the path are decoration for visitors now; the organ can still be played.
@@ -32,6 +33,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The balloon can be landed and left on any open ground, waits there, and either player can hop in when it is close to the ground. Press `E` at the empty pad to call it back. When the pilot steps out, the passenger takes over.
 
 ### Fixed
+- The Swan Boat no longer freezes for good when it turns beside a shore: the hull now slides back into open water.
+- An empty boat called from far away no longer gets caught behind an island.
+- A friend's movement looks even instead of pulsing with every network update.
 - Opening the chat or a panel while flying no longer drags the balloon back to its pad; it hovers in place.
 - A button that was just clicked no longer reacts to `Enter` or `Space` again (for example "Land" when opening the chat).
 - Travelling by map button from the balloon works again.
