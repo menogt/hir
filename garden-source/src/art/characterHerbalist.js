@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { createRiggedCharacterAvatar } from './hanbokGirlAvatar.js';
+import { EYE, HEAD_Y, addCollar, addHand, addHead, headAt, onHead, paintFace } from './characterParts.js';
 import { ModelBuilder, V, clamp, createAvatarSkeleton, curve, goldInk, lerp, paintBlossom, paintCrane, paintLeaf, paintLotus, paintVine, smoothstep } from './characterKit.js';
 
 /**
@@ -17,7 +18,6 @@ const RIBBON = [640, 768, 256, 80];
 const CUFF = [640, 852, 256, 56];
 const SHOE = [640, 912, 128, 64];
 const FAN = [896, 768, 128, 128];
-const FACE_AT = [-0.2, 1.15, 0.4]; // left edge, bottom edge and extent of the face picture in model space
 
 const COLOURS = {
   skin: '#fcd8c2', skinDeep: '#f0b89f', white: '#f6f1ea', plum: '#673450', plumDeep: '#4c2339', sage: '#7fae92', sageDeep: '#5f9078',
@@ -172,145 +172,11 @@ function paintTexture() {
     g.fillStyle = COLOURS[k];
     g.fillRect(x - 16, y - 16 + 0, 32, 32);
   }
-  inRegion(FACE, paintFace(g));
+  inRegion(FACE, paintFace(g, { skin: COLOURS.skin, lashes: true, brow: [10, 1], lip: '#e58a82', blush: 0.42 }));
 
   texture = new T.CanvasTexture(c);
   texture.colorSpace = T.SRGBColorSpace;
   return texture;
-}
-
-const EYE = { x: 0.081, y: 1.312 };
-function paintFace(g) {
-  return (w, h) => {
-    const X = (x) => ((x - FACE_AT[0]) / FACE_AT[2]) * w;
-    const Y = (y) => h - ((y - FACE_AT[1]) / FACE_AT[2]) * h;
-    const k = w / FACE_AT[2]; // pixels per unit
-    g.fillStyle = COLOURS.skin;
-    g.fillRect(0, 0, w, h);
-    const glow = (x, y, rx, ry, col) => {
-      g.save();
-      g.translate(X(x), Y(y));
-      g.scale(rx * k, ry * k);
-      const r = g.createRadialGradient(0, 0, 0, 0, 0, 1);
-      r.addColorStop(0, col.replace('@', '1'));
-      r.addColorStop(0.5, col.replace('@', '0.45'));
-      r.addColorStop(1, col.replace('@', '0'));
-      g.fillStyle = r;
-      g.fillRect(-1, -1, 2, 2);
-      g.restore();
-    };
-    g.globalAlpha = 0.6;
-    glow(0, 1.38, 0.15, 0.13, 'rgba(255,240,230,@)');
-    g.globalAlpha = 0.42;
-    for (const d of [-1, 1]) glow(d * 0.097, 1.256, 0.046, 0.034, 'rgba(238,120,118,@)');
-    g.globalAlpha = 0.3;
-    glow(0, 1.262, 0.02, 0.014, 'rgba(236,130,115,@)');
-    g.globalAlpha = 1;
-    g.lineCap = g.lineJoin = 'round';
-
-    for (const d of [-1, 1]) {
-      g.save();
-      g.translate(X(d * EYE.x), Y(EYE.y));
-      g.scale(d * k * 0.001, k * 0.001); // thousandths of a unit; +x points to the temple
-      g.globalAlpha = 0.35; // warm lid
-      g.fillStyle = '#d98f80';
-      g.beginPath();
-      g.ellipse(3, -13, 45, 28, 0.06, 0, Math.PI * 2);
-      g.fill();
-      g.globalAlpha = 1;
-      const opening = () => {
-        g.beginPath();
-        g.moveTo(-37, 8);
-        g.bezierCurveTo(-27, -24, 14, -40, 39, -9);
-        g.bezierCurveTo(37, 10, 24, 25, 0, 26);
-        g.bezierCurveTo(-17, 26, -30, 20, -37, 8);
-        g.closePath();
-      };
-      g.save();
-      opening();
-      g.fillStyle = '#fffdfa';
-      g.fill();
-      g.clip();
-      const iris = g.createRadialGradient(-1, 4, 4, -1, 0, 28);
-      iris.addColorStop(0, '#17141a');
-      iris.addColorStop(0.45, '#26222a');
-      iris.addColorStop(0.8, '#5a525c');
-      iris.addColorStop(1, '#2a242b');
-      g.fillStyle = iris;
-      g.beginPath();
-      g.ellipse(-1, 0, 25, 28, 0, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = 'rgba(190,180,196,0.4)'; // light through the lower iris
-      g.beginPath();
-      g.ellipse(-1, 16, 15, 7, 0, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = 'rgba(60,40,50,0.28)'; // shade of the upper lid
-      g.fillRect(-45, -40, 95, 22);
-      g.restore();
-      g.fillStyle = '#ffffff'; // catchlights, both from the same side
-      g.beginPath();
-      g.ellipse(-9 * d, -10, 7.5, 8.5, 0, 0, Math.PI * 2);
-      g.ellipse(10 * d, 11, 3.2, 3.2, 0, 0, Math.PI * 2);
-      g.fill();
-      g.strokeStyle = g.fillStyle = '#241a1f';
-      g.beginPath(); // upper lashes, thicker outwards, with a wing
-      g.moveTo(-39, 10);
-      g.bezierCurveTo(-28, -29, 14, -46, 42, -12);
-      g.lineTo(55, -22);
-      g.bezierCurveTo(47, -4, 41, -2, 38, -7);
-      g.bezierCurveTo(14, -37, -25, -22, -39, 10);
-      g.fill();
-      g.lineWidth = 3;
-      for (const [x0, y0, x1, y1] of [[27, -27, 35, -36], [36, -19, 47, -28]]) {
-        g.beginPath();
-        g.moveTo(x0, y0);
-        g.quadraticCurveTo(x0 + 6, y0 - 3, x1, y1);
-        g.stroke();
-      }
-      g.globalAlpha = 0.5;
-      g.lineWidth = 2;
-      g.beginPath(); // crease and lower lid
-      g.moveTo(-26, -29);
-      g.bezierCurveTo(-8, -47, 18, -48, 38, -30);
-      g.moveTo(34, 12);
-      g.bezierCurveTo(26, 26, 10, 29, -4, 28);
-      g.stroke();
-      g.globalAlpha = 0.85;
-      g.fillStyle = '#3a2b2e';
-      g.beginPath(); // brow
-      g.moveTo(-28, -68);
-      g.bezierCurveTo(-8, -84, 20, -84, 46, -64);
-      g.bezierCurveTo(20, -77, -6, -76, -28, -61);
-      g.closePath();
-      g.fill();
-      g.restore();
-    }
-
-    // small smiling mouth, nose shadow
-    g.save();
-    g.translate(X(0), Y(1.222));
-    g.scale(k * 0.001, k * 0.001);
-    g.fillStyle = '#e07a74';
-    g.beginPath();
-    g.moveTo(-21, -4);
-    g.bezierCurveTo(-11, -6, -5, -8, 0, -5);
-    g.bezierCurveTo(5, -8, 11, -6, 21, -4);
-    g.bezierCurveTo(12, 11, -12, 11, -21, -4);
-    g.fill();
-    g.strokeStyle = '#a8443f';
-    g.lineWidth = 2.6;
-    g.beginPath();
-    g.moveTo(-24, -7);
-    g.bezierCurveTo(-12, 3, 12, 3, 24, -7);
-    g.stroke();
-    g.globalAlpha = 0.35;
-    g.strokeStyle = '#c97f6c';
-    g.beginPath();
-    g.moveTo(-8, -34);
-    g.quadraticCurveTo(0, -29, 8, -34);
-    g.stroke();
-    g.restore();
-  };
 }
 
 // ---------------------------------------------------------------------------- model
@@ -370,52 +236,13 @@ const torsoWeights = (p) => {
   return { Pelvis: low * 0.55, Spine: 1 - low * 0.55 - neck, Neck: neck };
 };
 
-// Head: full cheeks, small chin; `out` thickens it for the hair
-const HEAD_Y = 1.345;
-function headAt(d, out = 0) {
-  const down = Math.max(0, -d.y);
-  const up = Math.max(0, d.y);
-  const wide = 1 - 0.2 * Math.pow(down, 1.7) + 0.035 * Math.exp(-Math.pow((d.y + 0.38) / 0.24, 2));
-  const p = V(d.x * 0.174 * wide, d.y * (d.y > 0 ? 0.208 : 0.168), d.z * (d.z > 0 ? 0.166 : 0.172) * (1 - 0.1 * down * down) + 0.008 * up);
-  return p.addScaledVector(d, out).add(V(0, HEAD_Y, 0));
-}
-
 function buildGeometry(index) {
   const m = new ModelBuilder(index, SIZE);
   const sw = (k) => SWATCH[k];
   const flat = (k) => () => SWATCH[k];
   const HEAD = { Head: 1 };
 
-  // ---- head: the face picture is projected from the front
-  m.ellipsoid(V(0, 0, 0), [1, 1, 1], (d) => {
-    const p = headAt(d);
-    const u = d.z < -0.12 ? (d.x > 0 ? 0.985 : 0.015) : clamp((p.x - FACE_AT[0]) / FACE_AT[2], 0.015, 0.985);
-    const v = clamp((p.y - FACE_AT[1]) / FACE_AT[2], 0.01, 0.99);
-    return [FACE[0] + u * FACE[2], FACE[1] + (1 - v) * FACE[3]];
-  }, HEAD, {
-    nu: 44,
-    nv: 32,
-    shade: (d) => 1 - 0.16 * smoothstep(-d.y, 0.55, 1),
-    warp: (p, d) => {
-      p.copy(headAt(d));
-      const nose = Math.exp(-Math.pow(p.x / 0.017, 2) - Math.pow((p.y - 1.262) / 0.017, 2));
-      const lips = Math.exp(-Math.pow(p.x / 0.03, 2) - Math.pow((p.y - 1.22) / 0.014, 2));
-      const socket = Math.exp(-Math.pow((Math.abs(p.x) - EYE.x) / 0.045, 2) - Math.pow((p.y - EYE.y) / 0.035, 2));
-      if (d.z > 0) p.z += 0.017 * nose + 0.005 * lips - 0.005 * socket;
-    }
-  });
-  m.tube([V(0, 1.06, -0.012), V(0, 1.12, -0.01), V(0, 1.22, -0.006)], () => 0.052, V(1, 0, 0), flat('skin'), (p) => ({ Neck: 1 - smoothstep(p.y, 1.12, 1.2), Head: smoothstep(p.y, 1.12, 1.2) }), { nu: 14, shade: (u, t) => 0.86 - 0.08 * t });
-  for (const s of [-1, 1]) {
-    m.ellipsoid(V(s * 0.178, 1.293, -0.012), [0.017, 0.038, 0.027], flat('skin'), HEAD, { nu: 12, nv: 8, quat: new T.Quaternion().setFromEuler(new T.Euler(0.1, s * 0.5, s * -0.12)) });
-    m.ellipsoid(V(s * 0.188, 1.292, 0.001), [0.008, 0.024, 0.015], flat('skinDeep'), HEAD, { nu: 10, nv: 6, quat: new T.Quaternion().setFromEuler(new T.Euler(0.1, s * 0.5, s * -0.12)) });
-  }
-
-  /** Point `out` above the skin at height y, `a` measured from the front towards her left. */
-  const onHead = (a, y, out) => {
-    const dy = clamp((y - HEAD_Y) / (y > HEAD_Y ? 0.208 : 0.168), -0.98, 0.98);
-    const flatLen = Math.sqrt(1 - dy * dy);
-    return headAt(V(Math.sin(a) * flatLen, dy, Math.cos(a) * flatLen), out);
-  };
+  addHead(m, FACE, sw('skin'), sw('skinDeep'));
 
   // ---- hair: a shell drawn back from a centre parting to the bun; it dives under the skin around the face
   const bunAt = V(0, 1.245, -0.205);
@@ -427,7 +254,7 @@ function buildGeometry(index) {
     return [HAIR[0] + 6 + Math.abs(around) * (HAIR[2] - 12), HAIR[1] + 6 + (1 - along) * (HAIR[3] - 12)];
   };
   // Height of the hairline (as d.y) by angle from the front
-  const hairline = curve([[0, 0.8], [0.22, 0.77], [0.55, 0.62], [0.85, 0.36], [1.1, 0.14], [1.35, -0.02], [1.55, -0.12], [1.8, -0.4], [2.2, -0.62], [3.15, -0.66]]);
+  const hairline = curve([[0, 0.75], [0.22, 0.7], [0.55, 0.52], [0.85, 0.27], [1.1, 0.06], [1.35, -0.06], [1.55, -0.12], [1.8, -0.4], [2.2, -0.62], [3.15, -0.66]]);
   m.ellipsoid(V(0, 0, 0), [1, 1, 1], hairUv, HEAD, {
     nu: 76,
     nv: 36,
@@ -448,9 +275,9 @@ function buildGeometry(index) {
   // face-framing strands
   for (const s of [-1, 1]) {
     const lock = (pts, r) => m.tube(new T.CatmullRomCurve3(pts.map(([a, y, out]) => onHead(s * a, y, out))).getPoints(12), (t) => [r * (1 - Math.pow(t, 2.2)) + 0.0012, r * 0.42 * (1 - t) + 0.001], V(s, 0, -0.5), (u, t) => [HAIR[0] + 20 + u * 40, HAIR[1] + 40 + t * 180], HEAD, { nu: 7 });
-    lock([[0.1, 1.522, 0.026], [0.42, 1.495, 0.034], [0.74, 1.44, 0.03], [0.98, 1.385, 0.02], [1.08, 1.335, 0.012]], 0.015);
-    lock([[0.8, 1.47, 0.034], [1.08, 1.41, 0.034], [1.2, 1.34, 0.024], [1.2, 1.275, 0.018], [1.12, 1.215, 0.022]], 0.013);
-    lock([[0.24, 1.51, 0.024], [0.56, 1.462, 0.022], [0.78, 1.41, 0.014], [0.88, 1.37, 0.01]], 0.007);
+    lock([[0.1, 1.51, 0.026], [0.42, 1.474, 0.032], [0.72, 1.418, 0.028], [0.94, 1.36, 0.02], [1.04, 1.31, 0.012]], 0.015);
+    lock([[0.8, 1.47, 0.034], [1.08, 1.41, 0.034], [1.2, 1.34, 0.024], [1.2, 1.275, 0.016], [1.14, 1.2, 0.02]], 0.013);
+    lock([[0.24, 1.498, 0.024], [0.54, 1.442, 0.022], [0.74, 1.39, 0.014], [0.83, 1.35, 0.01]], 0.007);
     // braid from the temple, over the ear, into the bun
     const braid = new T.CatmullRomCurve3([...[[0.86, 1.475, 0.038], [1.18, 1.422, 0.05], [1.55, 1.366, 0.052], [1.95, 1.318, 0.05], [2.35, 1.28, 0.05]].map(([a, y, out]) => onHead(s * a, y, out)), V(s * 0.08, 1.262, -0.205)]);
     const strand = 58;
@@ -546,24 +373,8 @@ function buildGeometry(index) {
     const p = torsoAt(a, 0.868, -0.022 * v);
     return { p, uv: sw('sageDeep'), w: torsoWeights(p), shade: 0.7 };
   }, { flip: true });
-  // collars: bands that follow the body, white under plum, her left side over the right
-  const collar = (stops, width, lift, key) => {
-    const path = new T.CatmullRomCurve3(stops.map(([x, y, back]) => {
-      const r = torsoHalf(y);
-      const a = Math.asin(clamp(x / r, -1, 1));
-      return torsoAt(back ? Math.PI - a : a, y, lift);
-    }));
-    const pts = path.getPoints(26);
-    m.grid(4, 26, (u, v, i, j) => {
-      const p = pts[j].clone();
-      const tan = pts[Math.min(26, j + 1)].clone().sub(pts[Math.max(0, j - 1)]).normalize();
-      const out = V(p.x, 0.02, p.z).normalize();
-      const across = V(0, 0, 0).crossVectors(tan, out).normalize();
-      const k = (u - 0.5) * 2;
-      p.addScaledVector(across, k * width).addScaledVector(out, 0.0055 * (1 - k * k * k * k) - 0.004);
-      return { p, uv: sw(key), w: torsoWeights(p), shade: 0.92 + 0.08 * (1 - k * k) };
-    }, { flip: true });
-  };
+  // collars, her left side over the right
+  const collar = (stops, width, lift, key) => addCollar(m, torsoHalf, torsoAt, torsoWeights, stops, width, lift, flat(key));
   const neckBack = [[0, 1.148, 1], [0.034, 1.146, 1], [0.05, 1.14, 0]];
   const mirrored = (list) => list.map(([x, ...rest]) => [-x, ...rest]);
   collar([...mirrored(neckBack), [-0.044, 1.112, 0], [-0.02, 1.07, 0], [0.012, 1.03, 0]], 0.011, 0.004, 'white');
@@ -609,19 +420,7 @@ function buildGeometry(index) {
     const cuffAxis = [at(0.333, 0.845), at(0.342, 0.8375), at(0.376, 0.809), at(0.381, 0.805), at(0.372, 0.8125)];
     m.tube(cuffAxis, (t) => [0.0585, 0.0615, 0.062, 0.059, 0.05][Math.round(t * 4)], V(0, 0, 1), (u, t) => (t > 0.7 ? [CUFF[0] + 60, CUFF[1] + 2] : [CUFF[0] + 2 + u * (CUFF[2] - 4), CUFF[1] + 4 + clamp(t * 2, 0, 1) * (CUFF[3] - 8)]), { [FA]: 1 }, { nu: 24 });
 
-    // hand: palm, four fingers and a thumb
-    const dir = at(0.766, -0.643).normalize();
-    const palmUp = V(0, 0, 1);
-    const across = V(0, 0, 0).crossVectors(dir, palmUp).multiplyScalar(s); // back of the hand
-    const from = at(0.372, 0.8125);
-    const spot = (f, z, b = 0) => from.clone().addScaledVector(dir, f).add(V(0, 0, z)).addScaledVector(across, b);
-    const HANDW = { [HA]: 1 };
-    m.tube([spot(-0.01, 0), spot(0.02, 0), spot(0.045, 0), spot(0.068, 0.001)], (t) => [curve([[0, 0.02], [0.4, 0.025], [0.75, 0.028], [1, 0.024]])(t), 0.0145], V(0, 0, 1), flat('skin'), HANDW, { nu: 12 });
-    [[-0.019, 0.034, 0.0068], [-0.0065, 0.043, 0.0074], [0.0065, 0.045, 0.0076], [0.0195, 0.04, 0.0074]].forEach(([z, len, r]) => {
-      const bend = -0.006;
-      m.tube([spot(0.055, z * 0.95), spot(0.066 + len * 0.45, z * 1.1, bend * 0.4), spot(0.066 + len, z * 1.18, bend * 1.6), spot(0.069 + len, z * 1.18, bend * 1.8)], (t) => [r, r * 1.02, r * 0.8, r * 0.35][Math.round(t * 3)], V(0, 0, 1), flat('skin'), HANDW, { nu: 8, shade: () => 0.97 });
-    });
-    m.tube([spot(0.012, 0.018, -0.002), spot(0.036, 0.034, -0.007), spot(0.057, 0.041, -0.012), spot(0.061, 0.0415, -0.013)], (t) => [0.0095, 0.009, 0.0072, 0.003][Math.round(t * 3)], V(0, 0, 1), flat('skin'), HANDW, { nu: 8, shade: () => 0.97 });
+    addHand(m, s, sw('skin'));
   }
 
   // ---- legs: white socks and embroidered shoes with turned-up toes
