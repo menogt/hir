@@ -12,7 +12,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Build a snowman** (Winter Festival): roll snowballs from the drifts, stack three together, then dress him — hat, scarf and face are shared live. He waves when you walk up.
 - **Flower crowns**: pick five wildflowers to weave a crown; you can only place it on your friend's head.
 - **Tea ceremony**: sit at the tea-house table and press E — whisk on the beat, pour to the line and sip together; the result brews a named tea and draws a Tea & Talk card.
-- **Hide & Seek**: 20 seconds to hide, 100 to seek, with a warmer / colder reading for the seeker; roles swap each round.
+- **Hide & Seek**: play in the garden, the palace or everywhere. The hider can turn into a bush, rock, stone lantern, jar, snowman or present (stand still!) and feels footsteps coming closer; the seeker has a hot / cold reading, three calls that make the hider giggle from their direction, and `E` to check a suspicious object. Running score, one-tap rematch with swapped roles, no fast travel during a round.
+- **Christmas in the Winter mood**: snow on the ground, roofs, trees and mountains, thick snowfall with six-armed flakes, a violet dusk sky with a faint aurora, footprints that fill in again, and carols on the music box.
+- The garden and the palace are decorated in Winter: pine garlands with bows and bells, lights and icicles under the eaves, silk lanterns, snowy firs, lit Christmas trees and presents.
 - **Constellations**: lie on the stargazing blanket and connect real stars in the night sky. Both players draw into the same sketch; saved constellations stay in the sky for both.
 - **Shared rooms with their own save**: a permanent room that anyone with the code can join. Progress inside starts from zero, is stored in a separate save slot (your normal garden is untouched) and is kept for the next visit; the room has no owner and is never deleted.
 - Sky shows rebuilt on a new particle engine: rockets with trails, willow, ring, crackle and shaped bursts, glitter rain, a full dot-matrix alphabet, meteor showers and an aurora.
@@ -25,7 +27,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The pond has a pebble shore, clear shallows and a thin foam line; the Afternoon mood has a new painted sky.
 - Vehicles park themselves: leaving the balloon mid-air or the boat on open water flies/sails it home first, then you step out (`F` again cancels). After fast travel the empty vehicle returns on its own.
 
+- The balloon can be landed and left on any open ground, waits there, and either player can hop in when it is close to the ground. Press `E` at the empty pad to call it back. When the pilot steps out, the passenger takes over.
+
 ### Fixed
+- Opening the chat or a panel while flying no longer drags the balloon back to its pad; it hovers in place.
+- A button that was just clicked no longer reacts to `Enter` or `Space` again (for example "Land" when opening the chat).
+- Travelling by map button from the balloon works again.
 - Memories, seats, the daily letter, visitor and spirit no longer react while riding the balloon or boat, jumping or gliding; clicking a landmark from a vehicle no longer opens it.
 - The boarding prompt always matches what `E` does near a vehicle.
 - Skills can't be cast from vehicles (`Q` in the balloon only rises); sprites can't hit riders.

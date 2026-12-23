@@ -393,7 +393,8 @@ export function createGame(ctx) {
     scene,
     net,
     toast: ctx.toast,
-    chime: ctx.chime
+    chime: ctx.chime,
+    isFree: ctx.isFree
   });
 
   /** E / F in a vehicle: out on the lake or up in the air it first drives itself home and parks. */
@@ -416,8 +417,8 @@ export function createGame(ctx) {
       return true;
     }
     if (!hotBalloon.isLocalAboard() && swanBoat.canLocalBoard(player.position.x, player.position.z)) {
-      if (hideSeek.noVehicles) {
-        ctx.toast('🙈 No boats while you are hiding!', 2200);
+      if (hideSeek.active) {
+        ctx.toast('🙈 No boats during hide & seek!', 2200);
         return true;
       }
       const ok = swanBoat.boardLocal(player.position.x, player.position.z);
@@ -452,8 +453,8 @@ export function createGame(ctx) {
       return true;
     }
     if (!swanBoat.isLocalAboard() && hotBalloon.canLocalBoard(player.position.x, player.position.z)) {
-      if (hideSeek.noVehicles) {
-        ctx.toast('🙈 No balloons while you are hiding!', 2200);
+      if (hideSeek.active) {
+        ctx.toast('🙈 No balloons during hide & seek!', 2200);
         return true;
       }
       const ok = hotBalloon.boardLocal(player.position.x, player.position.z);
@@ -467,7 +468,7 @@ export function createGame(ctx) {
       }
       return ok;
     }
-    return false;
+    return !swanBoat.isLocalAboard() && hotBalloon.callFromPad(player.position.x, player.position.z);
   }
   hotBalloon.setLandHandler(() => tryBoardOrLeaveBalloon());
   hotBalloon.setAutoLandedHandler(() => tryBoardOrLeaveBalloon(true));
@@ -572,6 +573,14 @@ export function createGame(ctx) {
   });
 
   const hideSeek = createHideSeek({
+    scene,
+    lib: ctx.lib,
+    getYaw: ctx.getYaw,
+    isAirborne: () => abilities.airborne,
+    placeAt: (x, z) => ctx.goToSpot(x, z, '', true),
+    prepareRound: ctx.prepareRound,
+    clearFootprints: ctx.clearFootprints,
+    chimeFrom: ctx.chimeFrom,
     net,
     fx,
     player,
@@ -628,7 +637,10 @@ export function createGame(ctx) {
       role,
       name: progress.state.playerName || '',
       wardrobe: ctx.getWardrobe(),
-      umbrella: progress.state.umbrella
+      umbrella: progress.state.umbrella,
+      // somebody who joins late still sees who is riding
+      boatSeat: swanBoat.getLocalSeat(),
+      balloonSeat: hotBalloon.getLocalSeat()
     });
   }
 
@@ -663,6 +675,8 @@ export function createGame(ctx) {
         }
         remote?.setWardrobe(p.wardrobe);
         remote?.setUmbrella(p.umbrella);
+        if (typeof p.boatSeat === 'number') swanBoat.setPartnerSeat(p.boatSeat);
+        if (typeof p.balloonSeat === 'number') hotBalloon.setPartnerSeat(p.balloonSeat);
         refreshHud();
         break;
       case 'name':
@@ -801,6 +815,7 @@ export function createGame(ctx) {
     onGoXmasTree: () => ctx.goToXmasTree?.(),
     onGoSnowman: () => snowman && ctx.goToSpot?.(snowman.site.x - 1.6, snowman.site.z + 1.6, '⛄ Roll snowballs from the snow drifts and stack three on the glowing ring'),
     onHideSeek: (asSeeker) => hideSeek.start(asSeeker),
+    onHideSeekArea: (id) => hideSeek.setArea(id),
     onHideSeekStop: () => hideSeek.cancel(),
     onGoStargaze: () => ctx.goToSpot?.(constellations.spot.x, constellations.spot.z + 1.9, '✦ Press E on the blanket to lie back and draw constellations'),
     onGoTeaTable: () => ctx.goToTeaTable?.(),
@@ -1029,7 +1044,12 @@ export function createGame(ctx) {
     get modalOpen() {
       return !!christmas?.modalOpen || constellations.active || hideSeek.blindfolded;
     },
+    /** no fast travel or tour in the middle of a round */
+    get travelLocked() {
+      return hideSeek.active;
+    },
     onKeyDown(e) {
+      if (!hangout.chatOpen && hideSeek.onKeyDown(e)) return true;
       if (hangout.onKeyDown(e)) return true;
       if (swanBoat.isLocalAboard()) {
         if (e.code === 'KeyF' && !e.repeat) {
@@ -1081,6 +1101,7 @@ export function createGame(ctx) {
       return castLocal('basic');
     },
     interact() {
+      if (hideSeek.active) return hideSeek.interact(), true;
       if (cataclysmUniforms.uCataclysm.value > 0.15) return false;
       if (tea.active) return tea.interact();
       if (tryBoardOrLeaveBoat()) return true;
@@ -1101,6 +1122,7 @@ export function createGame(ctx) {
       return false;
     },
     interactPrompt() {
+      if (hideSeek.active) return hideSeek.prompt();
       if (cataclysmUniforms.uCataclysm.value > 0.15) return null;
       const boatPrompt = swanBoat.getPrompt(player.position.x, player.position.z);
       if (boatPrompt) return boatPrompt;
@@ -1199,7 +1221,7 @@ export function createGame(ctx) {
         (keys.has('KeyW') || keys.has('KeyA') || keys.has('KeyS') || keys.has('KeyD') || keys.has('ArrowUp') || keys.has('ArrowDown') || keys.has('ArrowLeft') || keys.has('ArrowRight') || Math.hypot(stickInput?.x || 0, stickInput?.y || 0) > 0.25);
       handHold.update(dt, localSpeed, moveIntent);
       tea.update(dt);
-      hideSeek.update(dt);
+      hideSeek.update(dt, localSpeed);
       constellations.update(dt, t);
       secretFireworks.update(dt, t);
 

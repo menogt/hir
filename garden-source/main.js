@@ -55,6 +55,9 @@ import { buildSwanLakeArchipelago } from './src/art/swanLakeWorld.js';
 import { buildGardenAtmosphere } from './src/art/atmosphere.js';
 import { createCataclysmSystem } from './src/art/cataclysm.js';
 import { createSnowfallSystem } from './src/art/snowfall.js';
+import { buildWinterDecor } from './src/art/winterDecor.js';
+import { createFootprints } from './src/art/footprints.js';
+import { nextCarolNote } from './src/art/carols.js';
 import {
   buildMemoryLandmark,
   buildShySpirit,
@@ -80,6 +83,7 @@ import {
 import { WARDROBE_OUTFITS, WARDROBE_HEADBANDS, buildDetailedGirlAvatar } from './src/art/characterGirl.js';
 import { buildDetailedBoyAvatar, BOY_WARDROBE_OUTFITS } from './src/art/characterBoy.js';
 import { createGame } from './src/game/game.js';
+import { isFestivalActive } from './src/game/christmas.js';
 import './style.css';
 
 const $ = (id) => document.getElementById(id);
@@ -131,12 +135,30 @@ const skyMat = new T.MeshBasicMaterial({ map: textures.skyTex, side: T.BackSide,
 // The Afternoon mood has its own painted sky, blended in by moodUniforms.uAfternoon
 skyMat.onBeforeCompile = (shader) => {
   shader.uniforms.uAfternoon = moodUniforms.uAfternoon;
+  shader.uniforms.uWinter = moodUniforms.uWinter;
   shader.uniforms.uAfternoonSky = { value: textures.skyAfternoonTex };
   shader.fragmentShader =
-    'uniform float uAfternoon;\nuniform sampler2D uAfternoonSky;\n' +
+    'uniform float uAfternoon;\nuniform float uWinter;\nuniform sampler2D uAfternoonSky;\n' +
     shader.fragmentShader.replace(
       '#include <map_fragment>',
-      'diffuseColor *= mix(texture2D(map, vMapUv), texture2D(uAfternoonSky, vMapUv), uAfternoon);'
+      `vec4 painted = texture2D(uAfternoonSky, vMapUv);
+      vec4 skyColor = mix(texture2D(map, vMapUv), painted, uAfternoon);
+      if (uWinter > 0.001) {
+        // Winter is a clear dusk: indigo overhead, violet and rose at the horizon, thin clouds, a faint aurora
+        float h = abs(vMapUv.y - 0.5) * 2.0;
+        vec3 snowSky = mix(vec3(0.44, 0.21, 0.28), vec3(0.135, 0.105, 0.28), smoothstep(0.0, 0.09, h));
+        snowSky = mix(snowSky, vec3(0.040, 0.056, 0.155), smoothstep(0.05, 0.20, h));
+        snowSky = mix(snowSky, vec3(0.018, 0.030, 0.088), smoothstep(0.24, 0.70, h));
+        float cloud = smoothstep(0.30, 0.75, dot(painted.rgb, vec3(0.3, 0.5, 0.2)));
+        snowSky = mix(snowSky, vec3(0.25, 0.15, 0.30), cloud * 0.3 * (1.0 - smoothstep(0.1, 0.5, h)));
+        float a = vMapUv.x * 6.28318;
+        float up = h - (0.33 + 0.07 * sin(a * 2.0 + 1.0) + 0.035 * sin(a * 5.0));
+        float veil = (up > 0.0 ? exp(-up * 6.5) : exp(up * 34.0)) * (0.35 + 0.65 * smoothstep(-0.4, 0.7, sin(a + 0.6) + 0.5 * sin(a * 3.0)));
+        veil *= 0.78 + 0.22 * sin(a * 58.0 + 3.0 * sin(a * 11.0));
+        snowSky += mix(vec3(0.015, 0.19, 0.17), vec3(0.13, 0.05, 0.24), smoothstep(0.0, 0.26, up)) * veil * 0.75;
+        skyColor.rgb = mix(skyColor.rgb, snowSky, uWinter);
+      }
+      diffuseColor *= skyColor;`
     );
 };
 const skyDome = new T.Mesh(new T.SphereGeometry(295, 36, 20), skyMat);
@@ -151,6 +173,11 @@ envScene.add(new T.Mesh(new T.SphereGeometry(20, 24, 16), envSkyMat));
 const envDay = pmrem.fromScene(envScene, 0.04).texture;
 envSkyMat.map = textures.skyAfternoonTex;
 const envAfternoon = pmrem.fromScene(envScene, 0.04).texture;
+// Winter dusk: a soft lilac-grey all around, so that stone stays grey instead of taking on the day sky's blue
+envSkyMat.map = null;
+envSkyMat.color.set('#a0a1b6');
+envSkyMat.needsUpdate = true;
+const envWinter = pmrem.fromScene(envScene, 0.04).texture;
 scene.environment = envDay;
 scene.environmentIntensity = 0.5;
 pmrem.dispose();
@@ -233,6 +260,7 @@ function updateSunShadowCenter(cx, cz, force = false) {
 
 const FILL_DAY = new T.Color('#6b88ff');
 const FILL_AFTERNOON = new T.Color('#c3a6ee');
+const FILL_WINTER = new T.Color('#b8a9c4');
 const coolFill = new T.DirectionalLight(FILL_DAY, 0.36);
 coolFill.position.set(-24, 18, -22);
 scene.add(coolFill);
@@ -341,6 +369,26 @@ const {
 } = buildBlossomShrine(scene, lib, HERO_SITES.blossomGrove.x, HERO_SITES.blossomGrove.z);
 colliders.push({ x: HERO_SITES.blossomGrove.x, z: HERO_SITES.blossomGrove.z, r: 1.72 });
 if (shrineLight) virtualLights.push(shrineLight);
+
+// Christmas decorations for the Winter mood (read the roofs before they are merged away below)
+const winterDecor = buildWinterDecor(scene, {
+  teaHouse: pavilion.teaHouse.group,
+  jeongja: pavilion.jeongja.group,
+  palace: palace.group,
+  heightAt: terrainRes.heightAt,
+  lanternSites: lanterns.sites,
+  festivalTree: isFestivalActive()
+});
+colliders.push(...winterDecor.colliders);
+const footprints = createFootprints(scene);
+/** Everybody who can leave footprints right now. */
+function snowWalkers() {
+  const people = [];
+  if (!game?.isInVehicle?.()) people.push({ id: 'me', position: player.position, airborne: game?.abilities?.airborne });
+  const friend = game?.partner;
+  if (friend?.avatar.player.visible) people.push({ id: 'friend', position: friend.position, airborne: !!(friend.flags & 1) });
+  return people;
+}
 
 // Globally merge static architecture, bridge, lanterns, rope fences, shrine dais & all Memory Trail bases/props
 const dynamicSkipList = [
@@ -831,6 +879,7 @@ function applyQualityPreset(level) {
   atmosphere.setQuality(level);
   terrainRes.groundCover.setDensity(level);
   snowfall.setQuality(level, renderer.getPixelRatio());
+  winterDecor.setPixelRatio(renderer.getPixelRatio());
   glowPointsMat.uniforms.uPixelRatio.value = renderer.getPixelRatio();
   composer.setSize(innerWidth, innerHeight);
   composer.setPixelRatio(renderer.getPixelRatio());
@@ -856,18 +905,18 @@ const MOOD_PRESETS = [
   {
     key: 'daylight',
     label: 'Winter',
-    bg: new T.Color('#68a4dc'),
-    fog: new T.Color('#88b8e2'),
-    fogDensity: 0.0019,
+    bg: new T.Color('#4a4d90'),
+    fog: new T.Color('#57548e'),
+    fogDensity: 0.0044,
     skyTint: new T.Color('#ffffff'),
-    sunColor: new T.Color('#ffdfa8'),
-    sunInt: 2.95,
-    hemiSky: new T.Color('#78bcff'),
-    hemiGround: new T.Color('#2f5838'),
-    hemiInt: 0.64,
-    lightScale: 0.96,
-    starOp: 0.0,
-    moonOp: 0.0
+    sunColor: new T.Color('#ffd9c2'),
+    sunInt: 1.3,
+    hemiSky: new T.Color('#b3b0cc'),
+    hemiGround: new T.Color('#776a76'),
+    hemiInt: 0.62,
+    lightScale: 1.7,
+    starOp: 0.8,
+    moonOp: 0.75
   },
   {
     key: 'golden',
@@ -1115,6 +1164,7 @@ moodIndex = getRealTimeMoodIndex();
 {
   const initMood = MOOD_PRESETS[moodIndex];
   moodUniforms.uAfternoon.value = initMood.key === 'golden' ? 1 : 0;
+  moodUniforms.uWinter.value = initMood.key === 'daylight' ? 1 : 0;
   scene.background.copy(initMood.bg);
   scene.fog.color.copy(initMood.fog);
   scene.fog.density = initMood.fogDensity;
@@ -1210,6 +1260,29 @@ function playFootstep() {
   filter.connect(g);
   g.connect(audioCtx.destination);
   src.start(t, Math.random() * 1.4, 0.07);
+}
+
+/** A few bright notes from one side: `pan` -1 left … 1 right, `volume` 0..1. */
+function chimeFrom(notes, pan, volume) {
+  if (!sound) return;
+  ensureAudio();
+  const out = audioCtx.createStereoPanner();
+  out.pan.value = T.MathUtils.clamp(pan, -1, 1);
+  out.connect(audioCtx.destination);
+  notes.forEach((f, i) => {
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    const t = audioCtx.currentTime + i * 0.1;
+    o.type = 'triangle';
+    o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.09 * Math.max(0.02, volume), t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+    o.connect(g);
+    g.connect(out);
+    o.start(t);
+    o.stop(t + 0.25);
+  });
 }
 
 function chime(notes) {
@@ -1350,6 +1423,7 @@ const MUSIC_BOX_NOTES = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 6
 let musicBoxTimer = 3.2;
 let musicBoxIdx = 0;
 
+/** @returns {number | undefined} seconds until the next note, when a tune is playing */
 function playGentleMusicBoxNote() {
   if (!sound || !audioCtx || audioCtx.state !== 'running') return;
   if (cataclysm.getIntensity() > 0.2) {
@@ -1378,16 +1452,24 @@ function playGentleMusicBoxNote() {
     });
     return;
   }
+  if (MOOD_PRESETS[moodIndex].key === 'daylight') {
+    const { freq, wait } = nextCarolNote();
+    playMusicBoxTone(freq, 0.011);
+    return wait;
+  }
   const seq = [0, 3, 5, 4, 2, 5, 6, 3, 1, 4, 7, 5];
-  const freq = MUSIC_BOX_NOTES[seq[musicBoxIdx % seq.length]];
+  playMusicBoxTone(MUSIC_BOX_NOTES[seq[musicBoxIdx % seq.length]], 0.014);
   musicBoxIdx++;
+}
+
+function playMusicBoxTone(freq, volume) {
   const o = audioCtx.createOscillator();
   const g = audioCtx.createGain();
   const t = audioCtx.currentTime;
   o.type = 'sine';
   o.frequency.value = freq;
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(0.014, t + 0.045);
+  g.gain.exponentialRampToValueAtTime(volume, t + 0.045);
   g.gain.exponentialRampToValueAtTime(0.0001, t + 2.4);
   o.connect(g);
   g.connect(audioCtx.destination);
@@ -1490,7 +1572,15 @@ function renderMapAndJournal() {
   });
 }
 
+/** Fast travel and the tour are off during a round of hide & seek. */
+function travelBlocked() {
+  if (!game?.travelLocked) return false;
+  showStatusToast('🙈 No fast travel during hide & seek!', 2200);
+  return true;
+}
+
 function goToSwanPier() {
+  if (travelBlocked()) return;
   stopTour();
   seatedSpot = null;
   if (game?.isInSwanBoat?.()) game.boardOrLeaveSwanBoat();
@@ -1534,11 +1624,12 @@ function snapCameraToPlayer() {
 }
 
 function quickTravelTo(x, z, targetYaw, toastMsg) {
+  if (travelBlocked()) return;
   stopTour();
   seatedSpot = null;
   if (currentAvatar?.activeEmote === 'sit') currentAvatar.setEmote?.('stop');
   if (game?.isInSwanBoat?.()) game.boardOrLeaveSwanBoat();
-  if (game?.isInHotBalloon?.()) game.boardOrLeaveHotBalloon();
+  if (game?.isInHotBalloon?.()) game.boardOrLeaveBalloon();
   player.position.set(x, getWalkableHeight(x, z), z);
   player.rotation.y = targetYaw + Math.PI;
   yaw = targetYaw;
@@ -1572,11 +1663,13 @@ $('mapSecretGardenBtn')?.addEventListener('click', () =>
 );
 
 function goToBalloonPad() {
+  if (travelBlocked()) return;
   stopTour();
   seatedSpot = null;
   velocity.x = velocity.z = 0;
   if (game?.isInSwanBoat?.()) game.boardOrLeaveSwanBoat();
   if (game?.isInHotBalloon?.()) game.boardOrLeaveBalloon();
+  game?.hotBalloon?.callHome();
   const bp = HERO_SITES.balloonPad;
   const px = bp.x + 2.25;
   const pz = bp.z;
@@ -1594,7 +1687,8 @@ function goToBalloonPad() {
 
 $('mapBalloonBtn')?.addEventListener('click', goToBalloonPad);
 
-function goToSpot(x, z, message) {
+function goToSpot(x, z, message, force = false) {
+  if (!force && travelBlocked()) return;
   stopTour();
   leaveVehicles();
   seatedSpot = null;
@@ -1608,6 +1702,7 @@ function goToSpot(x, z, message) {
 }
 
 function goToXmasTree() {
+  if (travelBlocked()) return;
   stopTour();
   seatedSpot = null;
   velocity.x = velocity.z = 0;
@@ -1628,6 +1723,7 @@ function goToXmasTree() {
 }
 
 function teleportToNode(nodeIdx, openImmediately = false) {
+  if (travelBlocked()) return;
   const node = allInteractiveNodes[nodeIdx];
   if (!node) return;
   stopTour();
@@ -1860,6 +1956,7 @@ function stopTour() {
 }
 
 function toggleTour() {
+  if (!tourActive && travelBlocked()) return;
   if (tourActive) {
     stopTour();
     showStatusToast('Guided tour paused', 2200);
@@ -2495,6 +2592,7 @@ $('closeToday')?.addEventListener('click', closeTodayDrawer);
 // Teleport the player to a walkable spot near (tx, tz) — never into the pond or a collider —
 // facing the target with a slight angle so the avatar doesn't hide what we walked to.
 function teleportNear(tx, tz, { minR = 1.3, maxR = 2.6, turn = 0.38 } = {}) {
+  if (travelBlocked()) return;
   stopTour();
   keys.clear();
   velocity.x = velocity.z = 0;
@@ -2585,6 +2683,7 @@ function interact() {
   if (game?.modalOpen) return;
   // mid-air (jumping / gliding): nothing on the ground is in reach
   if (!game?.isInVehicle?.() && game?.abilities?.airborne) return;
+  if (game?.travelLocked) return void game.interact(); // hide & seek: E belongs to the round
   if (
     game?.isInVehicle?.() ||
     game?.swanBoat?.canLocalBoard?.(player.position.x, player.position.z) ||
@@ -2787,6 +2886,7 @@ $('closeJournal').onclick = () => {
 };
 
 $('home').onclick = $('reset').onclick = () => {
+  if (travelBlocked()) return;
   stopTour();
   player.position.set(
     HERO_SITES.spawn.x,
@@ -2889,6 +2989,10 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyP' && !e.repeat && started) toggleMouseLock();
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
+// A button that was just clicked must not keep the keyboard: Enter (chat) or Space (jump, rise) would press it again
+addEventListener('pointerup', () => {
+  if (started && document.activeElement?.tagName === 'BUTTON') document.activeElement.blur();
+}, true);
 addEventListener('blur', () => {
   keys.clear();
   stick.x = stick.y = 0;
@@ -3428,6 +3532,8 @@ function frame(now) {
   windUniforms.uTime.value = t;
   windUniforms.uWindAmp.value = reduced ? 0 : 1.0;
   snowfall.update(t);
+  if (winterDecor.update(t, player.position)) renderer.shadowMap.needsUpdate = true;
+  footprints.update(t, snowWalkers());
   dailyEnvelope.update(t, reduced);
   dailyVisitor.update(t, reduced);
   glowPointsMat.uniforms.uTime.value = t;
@@ -3574,8 +3680,7 @@ function frame(now) {
     if ($('message').hidden) {
       musicBoxTimer -= dt;
       if (musicBoxTimer <= 0) {
-        playGentleMusicBoxNote();
-        musicBoxTimer = cataclysm.getIntensity() > 0.2 ? 6.5 + Math.random() * 4.5 : 2.4 + Math.random() * 1.6;
+        musicBoxTimer = playGentleMusicBoxNote() ?? (cataclysm.getIntensity() > 0.2 ? 6.5 + Math.random() * 4.5 : 2.4 + Math.random() * 1.6);
       }
     }
   }
@@ -3588,8 +3693,11 @@ function frame(now) {
   const moodLerp = reduced ? 1 : 1 - Math.exp(-dt * 2.8);
   const afternoonTarget = targetMood.key === 'golden' ? 1 - cAmt : 0;
   moodUniforms.uAfternoon.value = T.MathUtils.lerp(moodUniforms.uAfternoon.value, afternoonTarget, moodLerp);
-  scene.environment = moodUniforms.uAfternoon.value > 0.5 ? envAfternoon : envDay;
-  coolFill.color.lerpColors(FILL_DAY, FILL_AFTERNOON, moodUniforms.uAfternoon.value);
+  const winterTarget = targetMood.key === 'daylight' ? 1 - Math.min(1, cAmt * 3) : 0;
+  const winter = T.MathUtils.lerp(moodUniforms.uWinter.value, winterTarget, moodLerp * 0.7);
+  moodUniforms.uWinter.value = Math.abs(winter - winterTarget) < 0.002 ? winterTarget : winter;
+  scene.environment = moodUniforms.uWinter.value > 0.5 ? envWinter : moodUniforms.uAfternoon.value > 0.5 ? envAfternoon : envDay;
+  coolFill.color.lerpColors(FILL_DAY, FILL_AFTERNOON, moodUniforms.uAfternoon.value).lerp(FILL_WINTER, moodUniforms.uWinter.value);
   scene.background.lerp(targetMood.bg, moodLerp);
   scene.fog.color.lerp(targetMood.fog, moodLerp);
   scene.fog.density = T.MathUtils.lerp(scene.fog.density, targetMood.fogDensity, moodLerp);
@@ -3628,7 +3736,7 @@ function frame(now) {
       bloomPass.threshold = T.MathUtils.lerp(0.78, 0.84, cAmt);
     }
     if (snowfall?.points) snowfall.points.visible = cAmt < 0.30 && QUALITY_LEVELS[qualityIndex] !== 'low';
-    petals.visible = cAmt < 0.25 && QUALITY_LEVELS[qualityIndex] !== 'low' && !reduced;
+    petals.visible = cAmt < 0.25 && QUALITY_LEVELS[qualityIndex] !== 'low' && !reduced && moodUniforms.uWinter.value < 0.5;
     // Seal blue snow-mountain horizon leak & hide bright pastel shrine lotus / floating orbs during volcanic ruin!
     if (terrainRes.mountainRidge?.material?.color) {
       terrainRes.mountainRidge.material.color.copy(catColors.mountainChill).lerp(catColors.mountainAsh, cAmt);
@@ -3670,10 +3778,10 @@ function frame(now) {
     moon.scale.setScalar(1.0);
     if (bloomPass.enabled) {
       bloomPass.strength = 0.38;
-      bloomPass.threshold = 0.78;
+      bloomPass.threshold = 0.78 + 0.16 * moodUniforms.uWinter.value; // lit snow must not glow
     }
-    if (snowfall?.points) snowfall.points.visible = QUALITY_LEVELS[qualityIndex] !== 'low';
-    petals.visible = QUALITY_LEVELS[qualityIndex] !== 'low' && !reduced;
+    if (snowfall?.points) snowfall.points.visible = QUALITY_LEVELS[qualityIndex] !== 'low' || moodUniforms.uWinter.value > 0.05;
+    petals.visible = QUALITY_LEVELS[qualityIndex] !== 'low' && !reduced && moodUniforms.uWinter.value < 0.5;
     if (terrainRes.mountainRidge?.material?.color) {
       terrainRes.mountainRidge.material.color.copy(catColors.mountainChill);
     }
@@ -3768,6 +3876,7 @@ function frame(now) {
   else if (nearest < 0 && dEnv < 2.25) nearLivingAction = 'envelope';
 
   const boatOverridePrompt = game && (
+    game.travelLocked ||
     game.isInVehicle?.() ||
     game.swanBoat?.canLocalBoard?.(player.position.x, player.position.z) ||
     game.hotBalloon?.canLocalBoard?.(player.position.x, player.position.z)
@@ -4492,6 +4601,17 @@ game = createGame({
   goToBalloonPad,
   goToXmasTree,
   goToSpot,
+  prepareRound: () => {
+    stopTour();
+    leaveVehicles();
+    seatedSpot = null;
+    currentAvatar?.setEmote?.('stop');
+    closeMessage();
+    velocity.x = velocity.z = 0;
+    keys.clear();
+  },
+  clearFootprints: () => footprints.clear(),
+  chimeFrom,
   goToTeaTable: () => {
     const seat = cozySeats.find((c) => c.id === 'teahouse-south') || cozySeats[0];
     goToSpot(seat.x + (seat.faceX - seat.x) * 0.2 + 0.9, seat.z + 0.5, '🍵 Sit on a cushion (E), then press E again to begin the tea ceremony');

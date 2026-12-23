@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createProceduralPBRTextures } from './proceduralTextures.js';
+import { SHELTER_GLSL, shelterUniforms } from './shelter.js';
 
 export const PALETTE = {
   blossomDeep: '#D98DA9',
@@ -29,9 +30,11 @@ export const windUniforms = {
   uWindAmp: { value: 1.0 }
 };
 
-// 0..1 while the Afternoon mood is showing: blends its painted sky and mountain colours in
+// 0..1 while a mood is showing. uAfternoon blends in its painted sky and mountain colours;
+// uWinter lays snow over the world and brings out the Christmas decorations (winterDecor.js)
 export const moodUniforms = {
-  uAfternoon: { value: 0.0 }
+  uAfternoon: { value: 0.0 },
+  uWinter: { value: 0.0 }
 };
 
 export const cataclysmUniforms = {
@@ -61,7 +64,9 @@ export function createMaterialLibrary(renderer) {
    *     around the canopy and lets it glow through when the sun is behind the leaves
    *  4) Optional `moss` (grows on upward faces), `groundLit` (grass blades take the lawn's light on both
    *     sides) and `ragged` (path edges break up into the grass, driven by the aEdge attribute)
-   *  5) Albion stylized soft-wrapped lighting: cool slate-lavender shadow lift + warm upward bounce + subtle Fresnel silhouette rim light
+   *  5) `winter` (on unless false): snow lies on faces that look at the open sky while the Winter mood shows.
+   *     { cover, minY, patchy } or { frost: [r, g, b, amount], cover } for leaves, which also turn pale all over
+   *  6) Albion stylized soft-wrapped lighting: cool slate-lavender shadow lift + warm upward bounce + subtle Fresnel silhouette rim light
    */
   function applyStylizedShader(
     material,
@@ -77,10 +82,12 @@ export function createMaterialLibrary(renderer) {
       foliage = null,
       moss = null,
       groundLit = false,
-      ragged = false
+      ragged = false,
+      winter = {}
     } = {}
   ) {
-    const key = `albion-s${snow ? `${snow.strength}-${snow.minY}` : 0}-w${wind ? `${wind.amp}-${wind.speed}` : 0}-r${rimStrength}-c${coolShadowLift}-sh${shatter ? 1 : 0}-gc${groundCracks ? 1 : 0}-fb${foliageBurn ? 1 : 0}-fo${foliage ? `${foliage.wrap}-${foliage.backlight}-${foliage.backColor.join()}` : 0}-m${moss ? `${moss.minY}-${moss.strength}` : 0}-gl${groundLit ? 1 : 0}-rg${ragged ? 1 : 0}`;
+    const snowCover = winter && { cover: 0.94, minY: 0.45, patchy: 0.25, frost: null, shrink: 0, ...winter };
+    const key = `wi${snowCover ? Object.values(snowCover).join('/') : 0}-albion-s${snow ? `${snow.strength}-${snow.minY}` : 0}-w${wind ? `${wind.amp}-${wind.speed}` : 0}-r${rimStrength}-c${coolShadowLift}-sh${shatter ? 1 : 0}-gc${groundCracks ? 1 : 0}-fb${foliageBurn ? 1 : 0}-fo${foliage ? `${foliage.wrap}-${foliage.backlight}-${foliage.backColor.join()}` : 0}-m${moss ? `${moss.minY}-${moss.strength}` : 0}-gl${groundLit ? 1 : 0}-rg${ragged ? 1 : 0}`;
     material.customProgramCacheKey = () => key;
     material.onBeforeCompile = (shader) => {
       if (wind) {
@@ -90,10 +97,15 @@ export function createMaterialLibrary(renderer) {
       shader.uniforms.uCataclysm = cataclysmUniforms.uCataclysm;
       shader.uniforms.uCataclysmTime = cataclysmUniforms.uCataclysmTime;
       shader.uniforms.uEpicenter = cataclysmUniforms.uEpicenter;
+      if (snowCover) {
+        shader.uniforms.uWinter = moodUniforms.uWinter;
+        Object.assign(shader.uniforms, shelterUniforms);
+      }
 
       const vDecls =
         (wind ? `uniform float uTime;\nuniform float uWindAmp;\n` : '') +
         `uniform float uCataclysm;\nuniform float uCataclysmTime;\nuniform vec3 uEpicenter;\n` +
+        (snowCover ? `uniform float uWinter;\nvarying float vOpenSky;\n${SHELTER_GLSL}` : '') +
         (foliage ? `attribute vec3 aCard;\n` : '') +
         (ragged ? `attribute float aEdge;\nvarying float vEdge;\n` : '') +
         (shatter ? `attribute vec3 aShardCenter;\nattribute vec4 aShardSeed;\nvarying float vShardDamage;\n` : '') +
@@ -115,6 +127,10 @@ export function createMaterialLibrary(renderer) {
           float stormMul = 1.0 + uCataclysm * 3.4;
           transformed.x += sin(uTime * ${wind.speed.toFixed(2)} + wPhase) * ${wind.amp.toFixed(3)} * wFactor * uWindAmp * stormMul;
           transformed.z += cos(uTime * ${(wind.speed * 0.83).toFixed(2)} + wPhase * 1.3) * ${(wind.amp * 0.7).toFixed(3)} * wFactor * uWindAmp * stormMul;`;
+      }
+      if (snowCover?.shrink) {
+        beginVertInject += `
+          transformed.y *= 1.0 - ${snowCover.shrink.toFixed(2)} * uWinter; // blades bent under the snow`;
       }
       if (foliageBurn) {
         beginVertInject += `
@@ -198,6 +214,7 @@ export function createMaterialLibrary(renderer) {
         #endif
         albWp = modelMatrix * albWp;
         vAlbWorldPos = albWp.xyz;
+        ${snowCover ? 'vOpenSky = uWinter > 0.001 ? openSky(vAlbWorldPos) : 1.0;' : ''}
         ${ragged ? 'vEdge = aEdge;' : ''}
         vec3 albWn = objectNormal;
         #ifdef USE_INSTANCING
@@ -237,7 +254,8 @@ export function createMaterialLibrary(renderer) {
         (shatter ? `varying float vShardDamage;\n` : '') +
         `varying vec3 vAlbWorldPos;\nvarying vec3 vAlbWorldNormal;\n` +
         (ragged ? `varying float vEdge;\n` : '') +
-        (ragged || moss
+        (snowCover ? `uniform float uWinter;\nvarying float vOpenSky;\n` : '') +
+        (ragged || moss || snowCover
           ? `float softHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
           float softNoise(vec2 p) {
             vec2 i = floor(p);
@@ -249,6 +267,34 @@ export function createMaterialLibrary(renderer) {
         voronoiHelper +
         shader.fragmentShader;
 
+      // Added first, so that it ends up last: snow covers moss, damp soil and painted detail alike
+      if (snowCover) {
+        const [fr, fg, fb, fAmount] = snowCover.frost || [1, 1, 1, 0];
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+          if (uWinter > 0.001) {
+            vec2 wUv = vAlbWorldPos.xz + vAlbWorldPos.y * 0.35;
+            float wSoft = softNoise(wUv * 0.55) * 0.6 + softNoise(wUv * 2.3) * 0.4;
+            float wGrain = softNoise(wUv * 9.0);
+            float wDetail = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
+            ${fAmount ? `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${fr}, ${fg}, ${fb}) * (0.55 + wDetail * 0.75), ${fAmount.toFixed(2)} * uWinter);` : ''}
+            float wUp = normalize(vAlbWorldNormal).y + (wGrain - 0.5) * 0.22 + (wSoft - 0.5) * 0.18;
+            float wLie = smoothstep(${snowCover.minY.toFixed(2)}, ${(snowCover.minY + 0.22).toFixed(2)}, wUp);
+            // Trodden or wind-swept spots let the ground through
+            wLie *= 1.0 - ${snowCover.patchy.toFixed(2)} * smoothstep(0.42, 0.72, wSoft * 0.75 + wGrain * 0.25);
+            // The first snow settles in patches, then closes up
+            wLie *= smoothstep(0.0, 0.45, uWinter * 1.45 - wSoft * 0.9) * vOpenSky;
+            // The royal way through the palace is kept swept: drifts only creep in from its sides
+            if (vAlbWorldPos.z > 50.0 && vAlbWorldPos.y < 0.9) {
+              float wSide = abs(vAlbWorldPos.x) + (wSoft - 0.5) * 4.5 + (wGrain - 0.5) * 0.9;
+              wLie *= 1.0 - 0.9 * (1.0 - smoothstep(2.6, 4.4, wSide)) * smoothstep(0.30, 0.42, wSoft * 0.8 + wGrain * 0.2);
+            }
+            vec3 wSnow = mix(vec3(0.60, 0.68, 0.82), vec3(0.82, 0.86, 0.91), 0.35 + 0.65 * wSoft) * (0.93 + 0.1 * wGrain);
+            diffuseColor.rgb = mix(diffuseColor.rgb, wSnow, wLie * ${snowCover.cover.toFixed(2)});
+          }`
+        );
+      }
       if (ragged) {
         shader.fragmentShader = shader.fragmentShader.replace(
           '#include <color_fragment>',
@@ -391,7 +437,7 @@ export function createMaterialLibrary(renderer) {
         gl_FragColor.rgb += gl_FragColor.rgb * celBand;
         // Lift dark undersides subtly toward cool alpine lavender-blue (never muddy black)
         vec3 coolTint = vec3(0.42, 0.42, 0.78);
-        float shadowFactor = (1.0 - albUp) * ${(coolShadowLift * 1.55).toFixed(3)} * (1.0 - uCataclysm);
+        float shadowFactor = (1.0 - albUp) * ${(coolShadowLift * 1.55).toFixed(3)} * (1.0 - uCataclysm)${snowCover ? ' * (1.0 - 0.7 * uWinter)' : ''};
         gl_FragColor.rgb = mix(gl_FragColor.rgb, max(gl_FragColor.rgb, coolTint * 0.48), shadowFactor);
         // Painted violet-blue shadow pooling in deep shade
         float albShade = 1.0 - smoothstep(0.01, 0.11, albLum);
@@ -427,7 +473,7 @@ export function createMaterialLibrary(renderer) {
     emissive: new T.Color('#3a2216'),
     emissiveIntensity: 0.55
   });
-  applyStylizedShader(barkMat, { rimStrength: 0.16, coolShadowLift: 0.14, foliageBurn: true });
+  applyStylizedShader(barkMat, { rimStrength: 0.16, coolShadowLift: 0.14, foliageBurn: true, winter: { cover: 0.85, minY: 0.4 } });
 
   // Trees tint the bark per vertex: grey-brown sakura, red-brown pine, mossy roots
   const treeBarkMat = new T.MeshStandardMaterial({
@@ -438,7 +484,7 @@ export function createMaterialLibrary(renderer) {
     roughness: 0.94,
     metalness: 0.0
   });
-  applyStylizedShader(treeBarkMat, { rimStrength: 0.10, coolShadowLift: 0.06, foliageBurn: true });
+  applyStylizedShader(treeBarkMat, { rimStrength: 0.10, coolShadowLift: 0.06, foliageBurn: true, winter: { cover: 0.88, minY: 0.35 } });
 
   const stoneMat = new T.MeshStandardMaterial({
     map: proc.graniteColor,
@@ -511,7 +557,7 @@ export function createMaterialLibrary(renderer) {
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1
   });
-  applyStylizedShader(gravelMat, { rimStrength: 0.04, coolShadowLift: 0.08, groundCracks: true, ragged: true });
+  applyStylizedShader(gravelMat, { rimStrength: 0.04, coolShadowLift: 0.08, groundCracks: true, ragged: true, winter: { cover: 0.62, minY: 0.3, patchy: 1 } });
 
   const groundMat = new T.MeshStandardMaterial({
     map: proc.grassColor,
@@ -526,7 +572,8 @@ export function createMaterialLibrary(renderer) {
     snow: { strength: 0.12, minY: 0.86, noiseScale: 0.42 },
     rimStrength: 0.04,
     coolShadowLift: 0.08,
-    groundCracks: true
+    groundCracks: true,
+    winter: { cover: 0.98, minY: 0.1, patchy: 0.08 }
   });
 
   const woodMat = new T.MeshStandardMaterial({
@@ -596,7 +643,7 @@ export function createMaterialLibrary(renderer) {
     roughness: 0.80,
     metalness: 0.0
   });
-  applyStylizedShader(hanjiMat, { rimStrength: 0.12, coolShadowLift: 0.08, shatter: true });
+  applyStylizedShader(hanjiMat, { rimStrength: 0.12, coolShadowLift: 0.08, shatter: true, winter: false });
 
   // Warm glowing hanji core for granite stone lanterns
   const shojiMat = new T.MeshStandardMaterial({
@@ -605,7 +652,7 @@ export function createMaterialLibrary(renderer) {
     emissiveIntensity: 1.62,
     roughness: 0.52
   });
-  applyStylizedShader(shojiMat, { rimStrength: 0.10, coolShadowLift: 0.06, shatter: true });
+  applyStylizedShader(shojiMat, { rimStrength: 0.10, coolShadowLift: 0.06, shatter: true, winter: false });
 
   // Bleed-safe painterly sakura blossom-cluster alpha card (restored from pre-today 8b540c8)
   const sakuraCardMat = new T.MeshStandardMaterial({
@@ -639,7 +686,8 @@ export function createMaterialLibrary(renderer) {
     rimColor: [1.0, 0.90, 0.95],
     coolShadowLift: 0.05,
     foliageBurn: true,
-    foliage: { wrap: 0.8, backlight: 0.9, backColor: [1.0, 0.80, 0.84] }
+    foliage: { wrap: 0.8, backlight: 0.9, backColor: [1.0, 0.80, 0.84] },
+    winter: { frost: [0.95, 0.74, 0.86, 0.22], cover: 0.5, minY: 0.62, patchy: 0.6 } // the blossom keeps its pink
   });
   const pineCanopyMat = new T.MeshLambertMaterial({
     map: proc.pineAtlasTex,
@@ -652,7 +700,8 @@ export function createMaterialLibrary(renderer) {
     rimColor: [0.86, 0.94, 0.80],
     coolShadowLift: 0.05,
     foliageBurn: true,
-    foliage: { wrap: 0.9, backlight: 0.45, backColor: [0.95, 1.0, 0.62] }
+    foliage: { wrap: 0.9, backlight: 0.45, backColor: [0.95, 1.0, 0.62] },
+    winter: { frost: [0.42, 0.60, 0.55, 0.35], cover: 0.92, minY: 0.62, patchy: 0.15 }
   });
 
   const foliage3DMat = new T.MeshStandardMaterial({
@@ -672,7 +721,8 @@ export function createMaterialLibrary(renderer) {
     rimColor: [0.88, 0.96, 0.80],
     coolShadowLift: 0.05,
     foliageBurn: true,
-    foliage: { wrap: 0.8, backlight: 0.5, backColor: [0.95, 1.0, 0.6] }
+    foliage: { wrap: 0.8, backlight: 0.5, backColor: [0.95, 1.0, 0.6] },
+    winter: { frost: [0.50, 0.62, 0.56, 0.35], cover: 0.94, minY: 0.45, patchy: 0.1 }
   });
 
   // Grass blades and wildflowers: plain triangles lit like the lawn they grow from
@@ -682,7 +732,8 @@ export function createMaterialLibrary(renderer) {
     rimStrength: 0.0,
     coolShadowLift: 0.03,
     foliageBurn: true,
-    groundLit: true
+    groundLit: true,
+    winter: { frost: [0.80, 0.84, 0.80, 0.6], cover: 0.35, minY: 0.2, shrink: 0.4 }
   });
 
   const dancheongSageMat = new T.MeshStandardMaterial({
@@ -705,7 +756,7 @@ export function createMaterialLibrary(renderer) {
     roughness: 0.92,
     metalness: 0.02
   });
-  applyStylizedShader(bakseokMat, { rimStrength: 0.08, coolShadowLift: 0.10, groundCracks: true });
+  applyStylizedShader(bakseokMat, { rimStrength: 0.08, coolShadowLift: 0.10, groundCracks: true, winter: { cover: 0.86, minY: 0.3, patchy: 0.92 } });
 
   const vermilionPillarMat = new T.MeshStandardMaterial({
     color: '#b83c30',
@@ -756,7 +807,7 @@ export function createMaterialLibrary(renderer) {
     roughness: 0.84,
     metalness: 0.0
   });
-  applyStylizedShader(palaceHanjiMat, { rimStrength: 0.12, coolShadowLift: 0.08, shatter: true });
+  applyStylizedShader(palaceHanjiMat, { rimStrength: 0.12, coolShadowLift: 0.08, shatter: true, winter: false });
 
   const irworobongdoMat = new T.MeshStandardMaterial({
     map: proc.irworobongdoTex,
@@ -1364,6 +1415,7 @@ export function createMaterialLibrary(renderer) {
   });
 
   return {
+    applyStylizedShader,
     textures: {
       grassTex,
       soilTex,

@@ -404,6 +404,8 @@ export function buildSwanLakeArchipelago(scene, lib) {
   const koiSandbar = SWAN_LAKE.islands.find((i) => i.id === 'koi-sandbar');
   const bambooMat = new T.MeshStandardMaterial({ color: '#4d924b', roughness: 0.58 });
   const bambooLeafMat = new T.MeshStandardMaterial({ color: '#78ba64', roughness: 0.72 });
+  lib.applyStylizedShader(bambooMat, { winter: { frost: [0.42, 0.56, 0.5, 0.5] } });
+  lib.applyStylizedShader(bambooLeafMat, { winter: { frost: [0.46, 0.6, 0.55, 0.55], minY: 0.2 } });
   const stalkGeo = new T.CylinderGeometry(0.08, 0.11, 5.6, 6);
   const stalkCount = 22;
   const bambooInst = new T.InstancedMesh(stalkGeo, bambooMat, stalkCount);

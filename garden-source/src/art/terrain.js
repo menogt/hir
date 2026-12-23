@@ -231,9 +231,17 @@ function buildDistantMountainRidge(scene) {
   });
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uAfternoon = moodUniforms.uAfternoon;
+    shader.uniforms.uWinter = moodUniforms.uWinter;
     shader.vertexShader =
-      'attribute vec3 aAfternoon;\nuniform float uAfternoon;\n' +
-      shader.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\n  vColor = mix(vColor, aAfternoon, uAfternoon);');
+      'attribute vec3 aAfternoon;\nuniform float uAfternoon;\nuniform float uWinter;\n' +
+      shader.vertexShader.replace(
+        '#include <color_vertex>',
+        `#include <color_vertex>
+        vColor = mix(vColor, aAfternoon, uAfternoon);
+        // Winter: the same slopes under snow, fading into the dusk
+        float ridgeLight = dot(aAfternoon, vec3(0.3, 0.6, 0.1));
+        vColor = mix(vColor, mix(vec3(0.13, 0.14, 0.29), vec3(0.47, 0.44, 0.62), smoothstep(0.10, 0.62, ridgeLight)), uWinter);`
+      );
   };
   const ridge = new T.Mesh(geo, mat);
   scene.add(ridge);

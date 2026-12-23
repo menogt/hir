@@ -10,6 +10,7 @@
 import * as T from 'three';
 import { XMAS_TREE, getWalkableHeight } from '../../layout.js';
 import { batchStaticGroup, cataclysmUniforms } from '../art/materials.js';
+import { festivalFirGeometry, festivalFirRadius } from '../art/winterDecor.js';
 
 const ORNAMENT_COUNT = 12;
 const GARLAND_BULBS = 96;
@@ -56,56 +57,18 @@ export function createChristmas({ scene, camera, lib, fx, net, player, getPartne
 
   // ---------------------------------------------------------------- tree (static)
   const stat = new T.Group();
-  const needleMat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, flatShading: true });
+  const needleMat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: T.DoubleSide });
+  needleMat.onBeforeCompile = (shader) => {
+    // Boughs are thin: light both sides alike
+    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize(vNormal);');
+  };
   const snowMat = new T.MeshStandardMaterial({ color: '#eef3f8', roughness: 1 });
-  const tiers = [
-    { y: 0.75, h: 1.75, r: 2.3 },
-    { y: 1.85, h: 1.6, r: 1.9 },
-    { y: 2.85, h: 1.45, r: 1.5 },
-    { y: 3.8, h: 1.3, r: 1.1 },
-    { y: 4.65, h: 1.2, r: 0.72 }
-  ];
-  const deep = new T.Color('#173f2a');
-  const tipC = new T.Color('#2f6b43');
-  const snowC = new T.Color('#e9f0f5');
-  const jitter = (a, b) => Math.sin(a * 12.9898 + b * 78.233) * 0.5 + 0.5;
-  const tmpC = new T.Color();
-  tiers.forEach((tier, ti) => {
-    const segs = 18;
-    const g = new T.ConeGeometry(tier.r, tier.h, segs, 5, true);
-    const pos = g.attributes.position;
-    const cols = new Float32Array(pos.count * 3);
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
-      const y = pos.getY(i);
-      const z = pos.getZ(i);
-      const v = (y + tier.h / 2) / tier.h; // 0 base → 1 tip
-      const ang = Math.atan2(z, x);
-      // saw-tooth branch tips around the skirt + droop
-      const clump = 0.9 + 0.2 * jitter(ang * 3 + ti, v * 7);
-      const k = (1 - v) * (1 + 0.16 * Math.cos(ang * segs * 0.5)) * (v > 0.01 ? clump : 1);
-      if (v < 0.99) {
-        const rr = Math.hypot(x, z) || 1;
-        pos.setX(i, (x / rr) * tier.r * k);
-        pos.setZ(i, (z / rr) * tier.r * k);
-        if (v < 0.01) pos.setY(i, y - 0.12 * (1 + Math.cos(ang * segs * 0.5)) * 0.5);
-      }
-      tmpC.copy(deep).lerp(tipC, 0.25 + 0.55 * v * jitter(ang + ti, v));
-      // snow dusting only on the drooping branch tips
-      if (v < 0.01) tmpC.lerp(snowC, 0.55 + 0.25 * Math.max(0, Math.cos(ang * segs * 0.5)));
-      cols[i * 3] = tmpC.r;
-      cols[i * 3 + 1] = tmpC.g;
-      cols[i * 3 + 2] = tmpC.b;
-    }
-    g.setAttribute('color', new T.BufferAttribute(cols, 3));
-    g.computeVertexNormals();
-    const m = new T.Mesh(g, needleMat);
-    m.position.set(tx, ty + tier.y + tier.h / 2, tz);
-    m.rotation.y = ti * 0.37;
-    m.castShadow = true;
-    m.receiveShadow = true;
-    stat.add(m);
-  });
+  const TREE_H = 6.1;
+  const needles = new T.Mesh(festivalFirGeometry(TREE_H), needleMat);
+  needles.position.set(tx, ty, tz);
+  needles.castShadow = true;
+  needles.receiveShadow = true;
+  stat.add(needles);
   const trunk = new T.Mesh(new T.CylinderGeometry(0.24, 0.34, 1.1, 10), materials.barkMat || materials.woodDarkMat);
   trunk.position.set(tx, ty + 0.5, tz);
   stat.add(trunk);
@@ -172,20 +135,13 @@ export function createChristmas({ scene, camera, lib, fx, net, player, getPartne
   const xmasOrigSnow = new T.Color('#eef3f8');
 
   // ---------------------------------------------------------------- dynamic decorations
-  const envelope = (y) => {
-    // outermost needle radius of any tier at height y (above plaza)
-    let r = 0.2;
-    for (const t of tiers) {
-      if (y < t.y - 0.05 || y > t.y + t.h) continue;
-      r = Math.max(r, t.r * (1 - Math.max(0, y - t.y) / t.h));
-    }
-    return r;
-  };
+  const envelope = (y) => festivalFirRadius(TREE_H, y);
   // garland bulbs spiral
   const bulbMat = new T.MeshBasicMaterial({ toneMapped: false });
   const bulbs = new T.InstancedMesh(new T.SphereGeometry(0.055, 6, 5), bulbMat, GARLAND_BULBS);
   bulbs.frustumCulled = false;
   const bulbBase = [];
+  const UNLIT = new T.Color(0.46, 0.33, 0.17); // glass bulbs waiting for their ornaments
   const mtx = new T.Matrix4();
   for (let i = 0; i < GARLAND_BULBS; i++) {
     const u = i / (GARLAND_BULBS - 1);
@@ -195,7 +151,7 @@ export function createChristmas({ scene, camera, lib, fx, net, player, getPartne
     mtx.makeTranslation(tx + Math.cos(a) * r, ty + y, tz + Math.sin(a) * r);
     bulbs.setMatrixAt(i, mtx);
     bulbBase.push(new T.Color(['#ff5a5a', '#ffd36b', '#7fd4ff', '#9cff9c', '#ff9de0'][i % 5]));
-    bulbs.setColorAt(i, new T.Color(0.05, 0.12, 0.07));
+    bulbs.setColorAt(i, UNLIT);
   }
   scene.add(bulbs);
 
@@ -625,7 +581,7 @@ export function createChristmas({ scene, camera, lib, fx, net, player, getPartne
         if (i < n) {
           const tw = st.star ? 0.65 + 0.55 * Math.max(0, Math.sin(t * 3 - i * 0.45)) : 0.8 + 0.25 * Math.sin(t * 2.2 + i * 1.7);
           bulbC.copy(bulbBase[i]).multiplyScalar(tw * 1.6);
-        } else bulbC.setRGB(0.05, 0.12, 0.07); // unlit: blends into the needles
+        } else bulbC.copy(UNLIT);
         bulbs.setColorAt(i, bulbC);
       }
       bulbs.instanceColor.needsUpdate = true;

@@ -45,6 +45,7 @@ export function createRemotePlayer(scene, camera, factories, role, { reduced = f
   let hasState = false;
   let animSpeedOverride = null; // set while this avatar is being led (hand in hand)
   let tagHidden = false; // hide & seek: no floating name to give them away
+  let hidden = false; // hide & seek: standing there disguised as something else
   const v = new T.Vector3();
 
   return {
@@ -86,8 +87,11 @@ export function createRemotePlayer(scene, camera, factories, role, { reduced = f
     setAnimSpeedOverride(speed) {
       animSpeedOverride = typeof speed === 'number' ? speed : null;
     },
-    setTagHidden(hidden) {
-      tagHidden = !!hidden;
+    setTagHidden(on) {
+      tagHidden = !!on;
+    },
+    setHidden(on) {
+      hidden = !!on;
     },
     setState(s) {
       const [x, y, z, ry, speed, flags] = s;
@@ -118,7 +122,7 @@ export function createRemotePlayer(scene, camera, factories, role, { reduced = f
         bubble.hidden = true;
         return;
       }
-      root.visible = true;
+      root.visible = !hidden;
       const k = 1 - Math.exp(-dt * 12);
       root.position.x += (target.x - root.position.x) * k;
       root.position.y += (target.y - root.position.y) * k;
@@ -139,7 +143,7 @@ export function createRemotePlayer(scene, camera, factories, role, { reduced = f
       }
 
       v.set(root.position.x, root.position.y + 1.82, root.position.z).project(camera);
-      if (tagHidden || v.z > 1 || Math.abs(v.x) > 1.2 || Math.abs(v.y) > 1.2) {
+      if (tagHidden || hidden || v.z > 1 || Math.abs(v.x) > 1.2 || Math.abs(v.y) > 1.2) {
         tag.style.display = 'none';
         if (bubbleTimer > 0) bubble.style.display = 'none';
       } else {

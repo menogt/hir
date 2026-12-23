@@ -94,6 +94,7 @@ export function createPalaceRoofGeometry(width, depth, height, overhang = 0.95, 
   geo.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
+  geo.userData.eave = { halfW, halfD, y: eaveY, lift: height * 0.24, pow: 2.8, ridgeHalf: rHalf, height }; // for the Winter lights
   return geo;
 }
 

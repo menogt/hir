@@ -1,10 +1,13 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { HERO_SITES, getGroundHeight, getWalkableHeight } from '../../layout.js';
+import { HERO_SITES, WATER_LEVEL, getGroundHeight, getWalkableHeight, waterSignedDistance } from '../../layout.js';
 import { cataclysmUniforms } from '../art/materials.js';
+import { isSheltered } from '../art/shelter.js';
 
 const BALLOON_SCALE = 1.35;
 const MAX_ALTITUDE = 26.0;
+const BASKET_R = 0.95;
+const STEP_OUT_MAX = 1.8; // step out or hop in up to this height above the ground
 
 // Side-by-side standing slots inside the woven wicker basket (visible waist-up above rim)
 const SEAT_LOCAL_OFFSETS = [
@@ -55,7 +58,7 @@ const FLIGHT_CTRL_CSS = `
 }
 `;
 
-export function createHotBalloon({ scene, net, toast, chime }) {
+export function createHotBalloon({ scene, net, toast, chime, isFree = () => true }) {
   const bp = HERO_SITES.balloonPad;
   const padY = getGroundHeight(bp.x, bp.z) + 0.24;
 
@@ -218,10 +221,49 @@ export function createHotBalloon({ scene, net, toast, chime }) {
     return Math.max(0, state.y - padY);
   }
 
+  const overPad = (x, z) => Math.hypot(x - bp.x, z - bp.z) <= 3.1;
+  const overWater = (x, z) => waterSignedDistance(x, z) < 1.4;
+  /** Lowest the basket can hang here: the pad, just above the ground, or clear of the water. */
+  function floorAt(x, z) {
+    if (overPad(x, z)) return padY;
+    let y = getWalkableHeight(x, z);
+    for (const [ox, oz] of [[BASKET_R, 0], [-BASKET_R, 0], [0, BASKET_R], [0, -BASKET_R]]) y = Math.max(y, getWalkableHeight(x + ox, z + oz));
+    return overWater(x, z) ? Math.max(y, WATER_LEVEL) + 0.55 : y + 0.05;
+  }
+  const clearance = () => Math.max(0, state.y - floorAt(state.x, state.z));
+
+  /** Open ground beside the basket to step out onto, or null (over water, under a roof, hemmed in). */
+  function stepOutSpot() {
+    const { x, z } = state;
+    if (overPad(x, z)) return { x: bp.x + 2.25, y: getWalkableHeight(bp.x + 2.25, bp.z), z: bp.z };
+    if (overWater(x, z) || isSheltered(x, z, getWalkableHeight(x, z) + 0.5)) return null;
+    const ground = getWalkableHeight(x, z);
+    for (const r of [2.1, 2.7, 3.3]) {
+      for (let k = 0; k < 12; k++) {
+        const a = state.yaw + Math.PI / 2 + ((k % 2 ? -1 : 1) * Math.ceil(k / 2) * Math.PI) / 6;
+        const [px, pz] = [x + Math.sin(a) * r, z + Math.cos(a) * r];
+        const y = getWalkableHeight(px, pz);
+        if (isFree(px, pz) && !overWater(px, pz) && Math.abs(y - ground) < 0.9) return { x: px, y, z: pz };
+      }
+    }
+    return null;
+  }
+
   function canLocalBoard(px, pz) {
     if (cataclysmUniforms.uCataclysm.value > 0.2) return false;
     if (state.localSeat !== -1) return false;
-    return altitude() < 1.6 && Math.hypot(px - state.x, pz - state.z) <= 3.85;
+    return Math.hypot(px - state.x, pz - state.z) <= 3.85 && clearance() < STEP_OUT_MAX;
+  }
+
+  const isEmpty = () => state.localSeat === -1 && state.partnerSeat === -1;
+  const nearEmptyPad = (px, pz) => isEmpty() && !state.auto && awayFromPad() && Math.hypot(px - bp.x, pz - bp.z) <= 3.6;
+  /** Bring the empty balloon back to its pad. */
+  function callHome() {
+    if (!isEmpty() || state.auto || !awayFromPad()) return false;
+    state.auto = true;
+    chime?.([523.25, 659.25]);
+    toast?.('🎈 The balloon is on its way back to the pad…', 3000);
+    return true;
   }
 
   function pickSeat() {
@@ -238,6 +280,7 @@ export function createHotBalloon({ scene, net, toast, chime }) {
       return false;
     }
     state.localSeat = seat;
+    if (seat === 0) state.remoteTarget = null;
     state.auto = false;
     state.exitOnLand = false;
     ctrlBar.hidden = false;
@@ -265,16 +308,21 @@ export function createHotBalloon({ scene, net, toast, chime }) {
   let onAutoLanded = null;
 
   /**
-   * Ask to get out. On the pad → 'now' (caller leaves straight away). In the air the balloon flies
-   * itself home and parks first: 'auto' when this client steers it, 'asked' when the pilot is the partner.
+   * Ask to get out. Close to open ground → 'now' (caller steps out right here, the balloon stays).
+   * Up in the air the balloon flies itself home and parks first: 'auto' when this client steers it,
+   * 'asked' when the pilot is the partner. 'blocked' when there is nowhere to stand.
    */
   function requestLanding() {
     if (state.localSeat === -1) return 'none';
-    if (!awayFromPad()) return 'now';
+    if (clearance() <= STEP_OUT_MAX) {
+      if (stepOutSpot()) return 'now';
+      toast?.('🎈 No room to step out here — glide to open ground', 2800);
+      return 'blocked';
+    }
     state.exitOnLand = true;
     if (isAuthority()) {
       state.auto = true;
-      toast?.('🎈 Heading back to the launch pad… (F again to keep flying)', 3200);
+      toast?.('🎈 Heading back to the pad… (F to keep flying · to get out anywhere else, lower with C first)', 4200);
       return 'auto';
     }
     net?.sendEvent?.('balloonLandReq', {});
@@ -345,31 +393,45 @@ export function createHotBalloon({ scene, net, toast, chime }) {
 
   function leaveLocal() {
     if (state.localSeat === -1) return null;
+    const spot = clearance() <= STEP_OUT_MAX ? stepOutSpot() : null;
     state.localSeat = -1;
     state.exitOnLand = false;
     state.uiAscend = state.uiDescend = false;
     ctrlBar.hidden = true;
-    if (awayFromPad()) {
-      // stepped out away from the pad (fast travel): a partner still aboard keeps flying,
-      // otherwise the empty balloon drifts home and parks itself
-      if (state.partnerSeat === -1) state.auto = true;
-    } else {
-      state.vx = state.vy = state.vz = 0;
+    if (state.partnerSeat === -1) {
+      if (spot) {
+        // stays where it was landed, settling gently onto the ground
+        state.auto = false;
+        state.vx = state.vy = state.vz = 0;
+        state.remoteTarget = { x: state.x, y: floorAt(state.x, state.z), z: state.z, yaw: state.yaw, burner: 0 };
+      } else {
+        // left in mid-air (fast travel): the empty balloon drifts home and parks itself
+        state.auto = awayFromPad();
+      }
     }
-    net?.sendEvent?.('balloonLeave', { x: state.x, y: state.y, z: state.z, yaw: state.yaw });
-    net?.sendShared?.('hotBalloon', {
-      x: Number(state.x.toFixed(3)),
-      y: Number(state.y.toFixed(3)),
-      z: Number(state.z.toFixed(3)),
-      yaw: Number(state.yaw.toFixed(3)),
-      burner: 0,
-      ts: Date.now()
-    });
+    const restY = spot && state.partnerSeat === -1 ? state.remoteTarget.y : state.y;
+    net?.sendEvent?.('balloonLeave', { x: state.x, y: restY, z: state.z, yaw: state.yaw });
+    if (state.partnerSeat === -1) {
+      net?.sendShared?.('hotBalloon', {
+        x: Number(state.x.toFixed(3)),
+        y: Number(restY.toFixed(3)),
+        z: Number(state.z.toFixed(3)),
+        yaw: Number(state.yaw.toFixed(3)),
+        burner: 0,
+        ts: Date.now()
+      });
+    }
     chime?.([440]);
-    toast?.(state.auto ? '🎈 The balloon drifts home to its pad on its own' : '🎈 Touched down safely on the Launch Meadow!');
-    const landX = bp.x + 2.25;
-    const landZ = bp.z;
-    return { x: landX, y: getWalkableHeight(landX, landZ), z: landZ };
+    toast?.(
+      state.partnerSeat !== -1
+        ? '🎈 You stepped out — your friend keeps the balloon'
+        : state.auto
+          ? '🎈 The balloon drifts home to its pad on its own'
+          : awayFromPad()
+            ? '🎈 The balloon waits here for you'
+            : '🎈 Touched down safely on the Launch Meadow!'
+    );
+    return spot || { x: bp.x + 2.25, y: getWalkableHeight(bp.x + 2.25, bp.z), z: bp.z };
   }
 
   function swapSeat() {
@@ -380,6 +442,7 @@ export function createHotBalloon({ scene, net, toast, chime }) {
       return false;
     }
     state.localSeat = other;
+    if (other === 0) state.remoteTarget = null;
     net?.sendEvent?.('balloonBoard', { seat: other });
     return true;
   }
@@ -388,6 +451,7 @@ export function createHotBalloon({ scene, net, toast, chime }) {
   function yieldSeat() {
     if (state.localSeat === -1) return false;
     state.localSeat = state.localSeat === 0 ? 1 : 0;
+    if (state.localSeat === 0) state.remoteTarget = null;
     net?.sendEvent?.('balloonBoard', { seat: state.localSeat });
     toast?.(state.localSeat === 1 ? '🎈 Your friend is flying — enjoy the view' : '🎈 You are flying the balloon', 2800);
     return true;
@@ -409,24 +473,24 @@ export function createHotBalloon({ scene, net, toast, chime }) {
     const isPilot = state.localSeat === 0;
     if (state.auto && isAuthority()) {
       updateAutoReturn(dt);
-    } else if (isPilot && flightInput) {
-      const ascend = !!(flightInput.ascend || state.uiAscend);
-      const descend = !!(flightInput.descend || state.uiDescend);
+    } else if (isPilot) {
+      // No input (chat or a panel is open): hover in place
+      const ascend = !!(flightInput?.ascend || state.uiAscend);
+      const descend = !!(flightInput?.descend || state.uiDescend);
       const targetVy = ascend ? 4.2 : descend ? -3.4 : 0;
       state.vy += (targetVy - state.vy) * Math.min(1, dt * 3.8);
       state.burner += ((ascend ? 1.0 : 0.22) - state.burner) * Math.min(1, dt * 6.0);
 
-      const minTerrainY =
-        Math.hypot(state.x - bp.x, state.z - bp.z) <= 3.1
-          ? padY
-          : getGroundHeight(state.x, state.z) + 0.55;
-      state.y = T.MathUtils.clamp(state.y + state.vy * dt, minTerrainY, padY + MAX_ALTITUDE);
+      const minTerrainY = floorAt(state.x, state.z);
+      const wantY = Math.min(state.y + state.vy * dt, padY + MAX_ALTITUDE);
+      // Rises over steps and shores smoothly instead of snapping up
+      state.y = wantY >= minTerrainY ? wantY : state.y >= minTerrainY ? minTerrainY : Math.min(minTerrainY, state.y + 5 * dt);
       if (state.y <= minTerrainY + 0.01 && state.vy < 0) state.vy = 0;
 
-      const altRatio = T.MathUtils.clamp(altitude() / 1.5, 0.15, 1.0);
+      const altRatio = T.MathUtils.clamp((state.y - minTerrainY) / 1.5, 0.15, 1.0);
       const maxHoriz = 7.4 * altRatio;
-      const vxT = (flightInput.vx || 0) * maxHoriz;
-      const vzT = (flightInput.vz || 0) * maxHoriz;
+      const vxT = (flightInput?.vx || 0) * maxHoriz;
+      const vzT = (flightInput?.vz || 0) * maxHoriz;
       state.vx += (vxT - state.vx) * Math.min(1, dt * 2.6);
       state.vz += (vzT - state.vz) * Math.min(1, dt * 2.6);
 
@@ -474,7 +538,7 @@ export function createHotBalloon({ scene, net, toast, chime }) {
     }
 
     const cat = cataclysmUniforms.uCataclysm.value;
-    const airRatio = T.MathUtils.clamp(altitude() / 2.0, 0, 1);
+    const airRatio = T.MathUtils.clamp(clearance() / 2.0, 0, 1);
     const bob = airRatio * Math.sin(t * 1.15) * 0.09;
     const swayX = airRatio * Math.sin(t * 0.72) * 0.032 - state.vz * 0.008;
     const swayZ = airRatio * Math.cos(t * 0.65) * 0.032 + state.vx * 0.008;
@@ -532,6 +596,8 @@ export function createHotBalloon({ scene, net, toast, chime }) {
 
     if (!ctrlBar.hidden && bcAltTxt) {
       bcAltTxt.textContent = `${Math.round(altitude())} m`;
+      const label = clearance() <= STEP_OUT_MAX ? 'Step out (F)' : 'Back to pad (F)';
+      if (bcLandBtn.textContent !== label) bcLandBtn.textContent = label;
     }
   }
 
@@ -539,13 +605,14 @@ export function createHotBalloon({ scene, net, toast, chime }) {
     if (cataclysmUniforms.uCataclysm.value > 0.2) return '';
     if (state.localSeat !== -1) {
       if (state.exitOnLand && awayFromPad()) return 'Returning to the launch pad… · [F] keep flying';
-      return altitude() < 1.8
-        ? 'Hold [Space] to Ascend · [WASD] steer · [F] Exit Balloon'
-        : 'Flying Balloon · [Space] Rise · [C] Lower · [WASD] glide · [F] Land at Pad';
+      return clearance() <= STEP_OUT_MAX
+        ? 'Hold [Space] to Ascend · [WASD] steer · [F] Step out here'
+        : 'Flying Balloon · [Space] Rise · [C] Lower · [WASD] glide · [F] Fly back to the pad';
     }
     if (canLocalBoard(px, pz)) {
-      return 'Press [E] to board 2-Seater Hot Air Balloon';
+      return state.partnerSeat !== -1 ? 'Press [E] to hop into the balloon with your friend' : 'Press [E] to board 2-Seater Hot Air Balloon';
     }
+    if (nearEmptyPad(px, pz)) return 'Call the balloon back';
     return '';
   }
 
@@ -569,7 +636,18 @@ export function createHotBalloon({ scene, net, toast, chime }) {
     },
     setPartnerSeat(s) {
       state.partnerSeat = typeof s === 'number' ? s : -1;
+      if (state.partnerSeat !== -1 && state.localSeat === -1) state.auto = false; // they fly it now
+      if (isEmpty() && clearance() > STEP_OUT_MAX) state.auto = true; // left in mid-air (or lost connection): home it goes
+      if (state.partnerSeat === -1 && state.localSeat === 1) {
+        // the pilot stepped out: the passenger takes over
+        state.localSeat = 0;
+        state.remoteTarget = null;
+        net?.sendEvent?.('balloonBoard', { seat: 0 });
+        toast?.('🎈 The balloon is yours now — Space to rise, WASD to glide', 3200);
+      }
     },
+    callHome,
+    callFromPad: (px, pz) => nearEmptyPad(px, pz) && callHome(),
     yieldSeat,
     isLocalAboard() {
       return state.localSeat !== -1;

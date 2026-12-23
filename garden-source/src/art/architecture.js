@@ -151,6 +151,8 @@ function createStoneRoofCapGeometry(width, depth, height, overhang = 0.65, ridge
 /** Adds a tiled roof (tiles, boarded underside, rafters with painted ends, gables) to a building. */
 function addTiledRoof(group, y, options, { giwa, timberDark, timberWarm, sage, vermilion }) {
   const roof = createTiledRoof(options);
+  // Eave outline in the building's own space, for the Winter lights and icicles
+  group.userData.eave = { halfW: options.width / 2, halfD: options.depth / 2, y: y + 0.06, lift: options.lift, pow: 3, flare: options.flare };
   const add = (geometry, material, cast) => {
     if (!geometry) return;
     const m = new T.Mesh(geometry, material);

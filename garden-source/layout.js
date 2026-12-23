@@ -223,6 +223,25 @@ export const MOON_CAMPFIRE = {
 /** Winter Festival: big decorated tree in the east meadow, on the walk from the garden to the lake. */
 export const XMAS_TREE = { x: 19.9, z: 8.9, plazaRadius: 3.0, trunkCollider: 1.75 };
 
+/** Lit fir trees (h = height, r = solid radius) that stand only in the Winter mood. */
+export const WINTER_FIRS = [
+  // Garden
+  { x: 5.6, z: 23.9, h: 5.2, r: 0.7 },
+  { x: -6.6, z: 22.6, h: 4.4, r: 0.7 },
+  { x: -15.6, z: -6.8, h: 5.6, r: 0.6 },
+  { x: 15.5, z: 19.5, h: 5, r: 0.7 },
+  // Palace: outer plaza, forecourt and royal courtyard, in pairs along the axis
+  { x: -9.6, z: 133.4, h: 5.4, r: 1.2 },
+  { x: 9.6, z: 133.4, h: 5.4, r: 1.2 },
+  { x: -3.1, z: 134.3, h: 1.5, r: 0.35 },
+  { x: 3.1, z: 134.3, h: 1.5, r: 0.35 },
+  { x: -12.5, z: 104.6, h: 4.6, r: 1.0 },
+  { x: 12.5, z: 104.6, h: 4.6, r: 1.0 },
+  { x: -12.5, z: 86.4, h: 4.6, r: 1.0 },
+  { x: 12.5, z: 86.4, h: 4.6, r: 1.0 },
+  { x: -14.5, z: 65.0, h: 7.4, r: 1.6 },
+  { x: 14.5, z: 65.0, h: 7.4, r: 1.6 }
+];
 export const BOAT_BELLS = {
   pier: { x: 23.7, z: -0.12, yaw: 0, label: 'Pier' },
   island: { x: 35.45, z: -4.55, yaw: Math.PI * 0.5, label: 'Moon Island' }
@@ -1366,6 +1385,22 @@ export function validateLayout() {
       }
     }
   }
+
+  // Winter firs: clear of water, paths, every zone, each other and all year-round props
+  WINTER_FIRS.forEach((w, i) => {
+    const label = `Winter fir #${i} at (${w.x}, ${w.z})`;
+    if (waterSignedDistance(w.x, w.z) < w.r) issues.push(`${label} overlaps water`);
+    if (pathCorridorSignedDistance(w.x, w.z) < w.r) issues.push(`${label} overlaps a path`);
+    KEEP_OUT_ZONES.forEach((k) => {
+      if (Math.hypot(w.x - k.x, w.z - k.z) < k.footprintRadius + w.r) issues.push(`${label} overlaps zone ${k.id}`);
+    });
+    WINTER_FIRS.slice(i + 1).forEach((o) => {
+      if (Math.hypot(w.x - o.x, w.z - o.z) < o.r + w.r) issues.push(`${label} overlaps another fir`);
+    });
+    placedObstacles.forEach((o) => {
+      if (Math.hypot(w.x - o.x, w.z - o.z) < o.radius + w.r) issues.push(`${label} overlaps a ${o.kind} at (${o.x.toFixed(1)}, ${o.z.toFixed(1)})`);
+    });
+  });
 
   // Check all registered placed obstacles against pond, path corridor, and each other
   for (let i = 0; i < placedObstacles.length; i++) {

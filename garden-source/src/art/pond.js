@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { createRng, cataclysmUniforms } from './materials.js';
+import { createRng, cataclysmUniforms, moodUniforms } from './materials.js';
 import {
   WATER_LEVEL,
   SWAN_LAKE,
@@ -49,6 +49,7 @@ export function buildReflectivePond(scene, lib) {
     uniforms: {
       uTime: { value: 0 },
       uCataclysm: cataclysmUniforms.uCataclysm,
+      uWinter: moodUniforms.uWinter,
       uSkyTop: { value: new T.Color('#3e84cf') },
       uSkyHorizon: { value: new T.Color('#8bc0eb') },
       uWaterTint: { value: new T.Color('#1d3b42') },
@@ -72,6 +73,7 @@ export function buildReflectivePond(scene, lib) {
     fragmentShader: /* glsl */ `
       uniform float uTime;
       uniform float uCataclysm;
+      uniform float uWinter;
       uniform vec3 uSkyTop;
       uniform vec3 uSkyHorizon;
       uniform vec3 uWaterTint;
@@ -133,13 +135,14 @@ export function buildReflectivePond(scene, lib) {
         float ndotv = clamp(dot(n, viewDir), 0.0, 1.0);
         float fresnel = pow(1.0 - ndotv, 3.2);
         vec3 skyMix = mix(uWaterTint, mix(uSkyHorizon, uSkyTop, 0.45), 0.35 + fresnel * 0.55);
+        skyMix = mix(skyMix, vec3(0.012, 0.075, 0.13), uWinter);
         float glint = smoothstep(0.92, 1.0, (r1 * r2) * 0.5 + 0.5) * 0.14;
         vec3 col = skyMix + uBlossomTint * 0.06 + vec3(glint);
-        float alpha = mix(0.16, 0.30, fresnel);
+        float alpha = mix(mix(0.16, 0.30, fresnel), mix(0.50, 0.24, fresnel), uWinter);
         // Clear teal shallows over the reflection, then foam at the water line
         vec2 shore = pondShore(vWorldPos.xz, uTime);
         float shallow = shore.x * shore.x * (0.62 - fresnel * 0.25);
-        col = mix(col, vec3(0.13, 0.36, 0.36) + glint, shallow / max(alpha, shallow));
+        col = mix(col, mix(vec3(0.13, 0.36, 0.36), vec3(0.03, 0.17, 0.20), uWinter) + glint, shallow / max(alpha, shallow));
         alpha = max(alpha, shallow);
         col = mix(col, uSkyHorizon * 0.35 + vec3(0.62), shore.y);
         alpha = mix(alpha, 0.85, shore.y);
@@ -171,6 +174,7 @@ export function buildReflectivePond(scene, lib) {
     uniforms: {
       uTime: { value: 0 },
       uCataclysm: cataclysmUniforms.uCataclysm,
+      uWinter: moodUniforms.uWinter,
       uSkyTop: { value: new T.Color('#3a7fc9') },
       uSkyHorizon: { value: new T.Color('#8ec3ec') },
       uDeepWater: { value: new T.Color('#1d4b64') },
@@ -201,6 +205,7 @@ export function buildReflectivePond(scene, lib) {
     fragmentShader: /* glsl */ `
       uniform float uTime;
       uniform float uCataclysm;
+      uniform float uWinter;
       uniform vec3 uSkyTop;
       uniform vec3 uSkyHorizon;
       uniform vec3 uDeepWater;
@@ -319,6 +324,9 @@ export function buildReflectivePond(scene, lib) {
         float waterZone = max(inLake, max(inGh, inCanal));
         float shallowMask = smoothstep(3.4, 0.0, shoreDist) * waterZone;
         vec3 waterBase = mix(uDeepWater, uShallowWater, shallowMask * 0.78);
+        // Winter: dark, still water under a dusk sky
+        waterBase = mix(waterBase, mix(vec3(0.008, 0.045, 0.10), vec3(0.03, 0.17, 0.21), shallowMask), uWinter);
+        skyRefl = mix(skyRefl, mix(vec3(0.20, 0.14, 0.30), vec3(0.045, 0.06, 0.20), clamp(ndotv * 2.2, 0.0, 1.0)), uWinter);
         // Subtle palace pavilion reflection tint on Gyeonghoeru lotus lake
         if (inGh > 0.5) {
           float pavRefl = smoothstep(14.0, 2.0, length(vWorldPos.xz - vec2(-48.0, 53.0)));
@@ -329,24 +337,28 @@ export function buildReflectivePond(scene, lib) {
 
         // Stylized dual-sine turquoise water caustics
         float caustic = smoothstep(0.62, 0.98, (sin(vWorldPos.x * 1.9 + uTime * 0.9 + w2) * 0.5 + 0.5) * (cos(vWorldPos.z * 2.1 - uTime * 0.75 + w1) * 0.5 + 0.5));
-        col += vec3(0.08, 0.16, 0.17) * caustic * (0.45 + shallowMask * 0.85) * uMode;
+        col += vec3(0.08, 0.16, 0.17) * caustic * (0.45 + shallowMask * 0.85) * uMode * (1.0 - 0.75 * uWinter);
 
         // Animated crisp shoreline foam ring hugging Moon Island, Gyeonghoeru quay/island & Geumcheon canal banks
         float foamWave = sin(shoreDist * 6.5 - uTime * 2.4 + w1 * 1.4) * 0.5 + 0.5;
         float foamLine = smoothstep(0.95, 0.08, shoreDist) * smoothstep(0.45, 0.88, foamWave + (1.0 - clamp(shoreDist, 0.0, 1.0)) * 0.55) * waterZone;
-        col = mix(col, uFoamColor, foamLine * 0.64 * uMode);
+        col = mix(col, uFoamColor, foamLine * 0.64 * uMode * (1.0 - uWinter));
+        // Ice grown out from the banks, with a paler broken edge
+        float iceEdge = 0.75 + 0.35 * w1 + 0.2 * sin(vWorldPos.x * 3.7 + vWorldPos.z * 2.9);
+        float ice = (1.0 - smoothstep(iceEdge - 0.12, iceEdge, shoreDist)) * waterZone * uWinter;
+        col = mix(col, vec3(0.42, 0.53, 0.70), ice * 0.72);
 
         // Garden pond: teal shallows and a thin foam edge, in place of the lake's wide foam ring
         if (abs(vWorldPos.x) < 8.0 && abs(vWorldPos.z) < 14.0) {
           vec2 shore = pondShore(vWorldPos.xz, uTime * uMode);
-          col = mix(col, vec3(0.16, 0.42, 0.42), shore.x * shore.x * 0.55);
+          col = mix(col, mix(vec3(0.16, 0.42, 0.42), vec3(0.03, 0.17, 0.20), uWinter), shore.x * shore.x * 0.55);
           col = mix(col, uSkyHorizon * 0.35 + vec3(0.62), shore.y * 0.85);
         }
 
         // Crisp anime sun sparkle glint
         vec3 reflDir = reflect(-normalize(uLightDir), n);
         float spec = pow(max(dot(reflDir, viewDir), 0.0), 56.0);
-        col += uShimmerColor * spec * 0.68 * uMode;
+        col += uShimmerColor * spec * 0.68 * uMode * (1.0 - 0.6 * uWinter);
 
         // Cataclysm volcanic obsidian crust split by sharp angular glowing magma seams (zero polka dots!)
         if (uCataclysm > 0.001) {
