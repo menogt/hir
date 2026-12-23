@@ -652,7 +652,7 @@ function buildGeometry(index) {
 // ---------------------------------------------------------------------------- the hat's horsehair mesh
 const HAT = { brim: 0.366, rimY: 1.462, base: 0.153, baseY: 1.53, top: 0.119, topY: 1.772 };
 let hat = null;
-function buildHat() {
+export function buildHat() {
   if (!hat) {
     const c = document.createElement('canvas');
     c.width = c.height = 64;
@@ -765,14 +765,14 @@ function createExtras() {
   };
 }
 
-export const SEONBI_OUTFITS = [{ id: 'navy-vine', name: 'Navy Durumagi & Gat', robeTint: null }];
+export const SEONBI_OUTFITS = [{ id: 'navy-vine', name: 'Navy Durumagi & Gat', swatch: 'linear-gradient(180deg,#363f5d 60%,#a3c0c2 60%)', robeTint: null }];
 
 export function buildSeonbiAvatar(scene) {
   return createRiggedCharacterAvatar(scene, {
     buildModel: buildSeonbiModel,
     animateExtras: createExtras(),
     skirtPools: 0.27,
-    shaderKey: 'seonbi',
+    shaderKey: 'modelled', // the same shader as the herbalist's
     faceSpec: {
       eyeX: EYE.x + 0.002,
       eyeY: EYE.y + 0.002,
@@ -785,6 +785,7 @@ export function buildSeonbiAvatar(scene) {
     },
     armRelaxZ: 0.26,
     sitDropY: 0.27,
+    crownSeat: { y: HAT.baseY + 0.02 - SKELETON.Head[2], scale: 1.03 }, // around the crown of his hat
     outfits: SEONBI_OUTFITS,
     storageKey: 'hir_garden_wardrobe_seonbi_v1',
     loadWardrobeFn: () => ({ outfitId: SEONBI_OUTFITS[0].id, headbandId: null })

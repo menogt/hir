@@ -344,6 +344,7 @@ export function createRiggedCharacterAvatar(scene, {
   isPrince = false,
   armRelaxZ = 0.44,
   sitDropY = 0.34,
+  crownSeat = { y: 0.3, scale: 1 }, // where a flower crown rests above the head bone
   outfits,
   headbands = null,
   storageKey,
@@ -1356,8 +1357,34 @@ export function createRiggedCharacterAvatar(scene, {
     solveHandHold,
     getArmInfo,
     getHandWorld,
-    getHeadWorld
+    getHeadWorld,
+    crownSeat
   };
+}
+
+/**
+ * Tiny stand-ins that use the shaders of the other characters. Compiled behind the entry screen, so that
+ * switching character (or a friend arriving as one) does not freeze the game for a second or two.
+ */
+export function buildAvatarShaderProbe() {
+  const group = new T.Group();
+  const face = { eyeX: 0, eyeY: 0, eyeRx: 1, eyeRy: 1, eyeMinZ: 0, skinCol: '#fff', lashCol: '#000', blushCol: '#fff' };
+  const map = new T.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+  map.colorSpace = T.SRGBColorSpace;
+  for (const [key, prince, pools, vertexColors] of [['modelled', false, 0.27, true], ['korean-prince-pbr', true, 0, false]]) {
+    const geometry = new T.PlaneGeometry(0.01, 0.01);
+    const count = geometry.attributes.position.count;
+    geometry.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(count * 3).fill(1), 3));
+    geometry.setAttribute('skinIndex', new T.Uint16BufferAttribute(new Uint16Array(count * 4), 4));
+    geometry.setAttribute('skinWeight', new T.Float32BufferAttribute(new Float32Array(count * 4).fill(0.25), 4));
+    const mesh = new T.SkinnedMesh(geometry, enhanceRiggedMaterial(new T.MeshStandardMaterial({ map, vertexColors }), key, face, prince, pools));
+    const bone = new T.Bone();
+    mesh.add(bone);
+    mesh.bind(new T.Skeleton([bone]));
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+  return group;
 }
 
 export function buildHanbokGirlAvatar(scene) {

@@ -493,6 +493,7 @@ function createExtras() {
   const tilt = new T.Euler();
   return (b, { dt, time, walk, speed, sit, floorSit, emote, handsFree }) => {
     kneel(b, floorSit);
+    b.SkirtFront.scale.x = b.SkirtBack.scale.x = 1 - 0.34 * (sit - floorSit); // on a bench or in the boat
     // Ribbon: trails behind at speed, hangs straight when she bends forward
     drag = toward(drag, speed, Math.min(1, dt * 4));
     const lean = b.Spine.rotation.x + b.Neck.rotation.x + b.Head.rotation.x + b.Pelvis.rotation.x;
@@ -531,14 +532,14 @@ function createExtras() {
   };
 }
 
-export const HERBALIST_OUTFITS = [{ id: 'sage-crane', name: 'Sage & Coral Chima', skirtTint: null }];
+export const HERBALIST_OUTFITS = [{ id: 'sage-crane', name: 'Sage & Coral Chima', swatch: 'linear-gradient(180deg,#7fae92 45%,#e28a86 45%)', skirtTint: null }];
 
 export function buildHerbalistAvatar(scene) {
   return createRiggedCharacterAvatar(scene, {
     buildModel: buildHerbalistModel,
     animateExtras: createExtras(),
     skirtPools: 0.27,
-    shaderKey: 'herbalist',
+    shaderKey: 'modelled',
     faceSpec: {
       eyeX: EYE.x + 0.002,
       eyeY: EYE.y + 0.002,
@@ -551,6 +552,7 @@ export function buildHerbalistAvatar(scene) {
     },
     armRelaxZ: 0.44,
     sitDropY: 0.27,
+    crownSeat: { y: 0.34, scale: 1.08 },
     outfits: HERBALIST_OUTFITS,
     storageKey: 'hir_garden_wardrobe_herbal_v1',
     loadWardrobeFn: () => ({ outfitId: HERBALIST_OUTFITS[0].id, headbandId: null })

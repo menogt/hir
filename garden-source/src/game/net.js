@@ -367,7 +367,7 @@ export function createNet(handlers) {
     },
     /**
      * @param {string} code room code
-     * @param {{ role: 'girl'|'boy' }} me
+     * @param {{ role: string }} me
      * @param {{ create?: boolean, local?: boolean }} opts
      */
     async connect(code, me, { create = false, local = false } = {}) {

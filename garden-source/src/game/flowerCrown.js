@@ -149,7 +149,9 @@ export function createFlowerCrowns({ scene, fx, net, player, getPartner, getPart
     if (!crown.group.visible) return;
     avatar.getHeadWorld(headPos, headQuat);
     up.set(0, 1, 0).applyQuaternion(headQuat);
-    crown.group.position.copy(headPos).addScaledVector(up, 0.3);
+    const { y, scale } = avatar.crownSeat || { y: 0.3, scale: 1 };
+    crown.group.position.copy(headPos).addScaledVector(up, y);
+    crown.group.scale.setScalar(scale);
     crown.group.quaternion.copy(headQuat);
   }
 

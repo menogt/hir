@@ -21,6 +21,7 @@ import { createMoonIsland } from './moonIsland.js';
 import { createChristmas, isFestivalActive } from './christmas.js';
 import { createHandHold, HAND_HOLD_ENABLED } from './handHold.js';
 import { createFlowerCrowns } from './flowerCrown.js';
+import { ROLES, roleInfo } from './roles.js';
 import { createSnowman } from './snowman.js';
 import { createTeaCeremony } from './teaCeremony.js';
 import { createHideSeek } from './hideSeek.js';
@@ -48,7 +49,7 @@ export function createGame(ctx) {
       refreshHud();
     }
   });
-  let role = progress.state.role || 'girl';
+  let role = Object.hasOwn(ROLES, progress.state.role) ? progress.state.role : 'girl';
   if (role !== 'girl') ctx.setLocalRole(role);
 
   const fx = createFx(scene, camera, { glowTex: null });
@@ -92,7 +93,7 @@ export function createGame(ctx) {
   let partnerId = null;
 
   function getMyName() {
-    return progress.state.playerName || (role === 'boy' ? 'Prince' : 'Traveler');
+    return progress.state.playerName || roleInfo(role).name;
   }
 
   function players() {
@@ -693,7 +694,7 @@ export function createGame(ctx) {
         remote?.setUmbrella(p.id);
         break;
       case 'fx':
-        combat.cast(p.role, p.which, { x: p.x, y: p.y, z: p.z }, { x: p.dx, z: p.dz }, now, { remote: true });
+        combat.cast(roleInfo(p.role).kit, p.which, { x: p.x, y: p.y, z: p.z }, { x: p.dx, z: p.dz }, now, { remote: true });
         break;
       case 'dmg':
         if (!isGuest()) combat.applyDamage(p.id, p.dmg, p.el, false, now, p.knock);
@@ -903,7 +904,7 @@ export function createGame(ctx) {
   });
 
   function setRole(r) {
-    if (r === role) return;
+    if (r === role || !Object.hasOwn(ROLES, r)) return;
     role = r;
     progress.setRole(r);
     ctx.setLocalRole(r);
@@ -974,11 +975,11 @@ export function createGame(ctx) {
     ctx.getAvatarApi?.()?.setEmote?.('stop');
     const yaw = ctx.getYaw();
     const facing = { x: -Math.sin(yaw), z: -Math.cos(yaw) };
-    const ok = combat.cast(role, which, player.position, facing, performance.now() / 1000);
+    const ok = combat.cast(roleInfo(role).kit, which, player.position, facing, performance.now() / 1000);
     if (ok) {
       if (which !== 'basic') {
         progress.track('skills');
-        moonIsland.onSkill(player.position.x, player.position.z, role);
+        moonIsland.onSkill(player.position.x, player.position.z, roleInfo(role).kit);
       }
       player.rotation.y = Math.atan2(facing.x, facing.z);
       if (which === 'burst') ctx.chime([392, 523.25, 783.99]);

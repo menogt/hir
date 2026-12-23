@@ -19,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Shared rooms with their own save**: a permanent room that anyone with the code can join. Progress inside starts from zero, is stored in a separate save slot (your normal garden is untouched) and is kept for the next visit; the room has no owner and is never deleted.
 - Sky shows rebuilt on a new particle engine: rockets with trails, willow, ring, crackle and shaped bursts, glitter rain, a full dot-matrix alphabet, meteor showers and an aurora.
 - **Bow** emote (`N`, also in the emote bar): hands folded in front, a slow bow from the waist and back up. Bow to each other within a few seconds while close and petals rise between you.
+- **Two new playable characters**: a noblewoman herbalist (sage jeogori, coral chima, braided updo) and a seonbi scholar (navy durumagi, horsehair gat, bamboo flute). Pick them under Party & Games; your friend sees them too.
 - **Pedal together** in the Swan Boat: the passenger's `W/A/S/D` now pedals and leans too, and pedalling at the same time is faster.
 
 ### Changed

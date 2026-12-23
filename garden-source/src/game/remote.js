@@ -4,9 +4,10 @@
 import * as T from 'three';
 import { buildUmbrella, UMBRELLA_COLORS } from './abilities.js';
 import { getStickerById } from './chatStickers.js';
+import { roleInfo } from './roles.js';
 
 /**
- * factories: { girl(scene) => avatarApi, boy(scene) => avatarApi }
+ * factories: { [role]: (scene) => avatarApi }, see roles.js
  */
 export function createRemotePlayer(scene, camera, factories, role, { reduced = false, name = '' } = {}) {
   const avatar = (factories[role] || factories.girl)(scene);
@@ -32,7 +33,7 @@ export function createRemotePlayer(scene, camera, factories, role, { reduced = f
   let bubbleTimer = 0;
 
   function renderNameTag() {
-    const label = partnerName || (role === 'boy' ? 'Prince' : 'Traveler');
+    const label = partnerName || roleInfo(role).name;
     tag.textContent = '';
     const star = document.createElement('span');
     star.textContent = '✦ ';
@@ -52,7 +53,7 @@ export function createRemotePlayer(scene, camera, factories, role, { reduced = f
     role,
     avatar,
     get name() {
-      return partnerName || (role === 'boy' ? 'Prince' : 'Traveler');
+      return partnerName || roleInfo(role).name;
     },
     get position() {
       return root.position;

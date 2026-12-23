@@ -5,6 +5,7 @@
 import { QUEST_STEPS, xpForLevel } from './progress.js';
 import { UMBRELLA_COLORS } from './abilities.js';
 import { KITS } from './combat.js';
+import { ROLES, roleInfo } from './roles.js';
 import { EMOTES, TEA_DECKS } from './hangout.js';
 
 const CSS = `
@@ -215,8 +216,9 @@ export function createHud(h) {
           <button class="adv-btn" id="advSaveName">Save</button>
         </div>
         <div class="adv-roles">
-          <button class="adv-role ${role === 'girl' ? 'sel' : ''}" data-role="girl"><b>Hanbok Girl 🌸</b>Petal gusts &amp; blossom storms</button>
-          <button class="adv-role ${role === 'boy' ? 'sel' : ''}" data-role="boy"><b>Korean Prince 👑</b>Royal lantern sparks &amp; starfall</button>
+          ${Object.entries(ROLES)
+            .map(([id, r]) => `<button class="adv-role ${role === id ? 'sel' : ''}" data-role="${id}" aria-pressed="${role === id}"><b>${esc(r.title)}</b>${esc(r.skills)}</button>`)
+            .join('')}
         </div>
         <div class="adv-sec">Online Co-op Room</div>
         ${
@@ -448,13 +450,14 @@ export function createHud(h) {
         : touch
           ? 'Party · <b>tap</b>'
           : 'Party &amp; Games · <b>B</b>';
-      const icons = ICONS[role] || ICONS.girl;
+      const { kit } = roleInfo(role);
+      const icons = ICONS[kit];
       root.querySelector('[data-act="basic"] .ic').textContent = icons.basic;
       root.querySelector('[data-act="skill"] .ic').textContent = icons.skill;
       root.querySelector('[data-act="burst"] .ic').textContent = icons.burst;
-      root.querySelector('[data-act="skill"]').title = `${KITS[role].skill.name} (Q)`;
-      root.querySelector('[data-act="burst"]').title = `${KITS[role].burst.name} (R)`;
-      root.querySelector('[data-act="basic"]').title = `${KITS[role].basic.name} (click / X)`;
+      root.querySelector('[data-act="skill"]').title = `${KITS[kit].skill.name} (Q)`;
+      root.querySelector('[data-act="burst"]').title = `${KITS[kit].burst.name} (R)`;
+      root.querySelector('[data-act="basic"]').title = `${KITS[kit].basic.name} (click / X)`;
       if (!adv.hidden) render();
     },
     setError(msg) {
@@ -463,7 +466,7 @@ export function createHud(h) {
       if (el) el.textContent = msg || '';
     },
     setCooldowns(cds) {
-      const kit = KITS[role];
+      const kit = KITS[roleInfo(role).kit];
       for (const which of ['basic', 'skill', 'burst']) {
         const b = root.querySelector(`[data-act="${which}"]`);
         const left = cds[which];

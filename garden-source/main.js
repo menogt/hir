@@ -82,6 +82,9 @@ import {
 } from './src/art/dailyLiving.js';
 import { WARDROBE_OUTFITS, WARDROBE_HEADBANDS, buildDetailedGirlAvatar } from './src/art/characterGirl.js';
 import { buildDetailedBoyAvatar, BOY_WARDROBE_OUTFITS } from './src/art/characterBoy.js';
+import { buildHerbalistAvatar, HERBALIST_OUTFITS } from './src/art/characterHerbalist.js';
+import { buildHat, buildSeonbiAvatar, SEONBI_OUTFITS } from './src/art/characterSeonbi.js';
+import { buildAvatarShaderProbe } from './src/art/hanbokGirlAvatar.js';
 import { createGame } from './src/game/game.js';
 import { isFestivalActive } from './src/game/christmas.js';
 import './style.css';
@@ -461,13 +464,24 @@ let avatarParts = [...player.children]; // the skinned mesh(es) that belong to t
 let game = null;
 let spiritFollowing = false;
 
-/** Swap the local character (girl ⇄ boy) in place, keeping the same player group & everything attached to it. */
+/** The playable characters; their names and skills are in src/game/roles.js */
+const CHARACTERS = {
+  girl: { build: buildDetailedGirlAvatar, outfits: WARDROBE_OUTFITS, headbands: true },
+  boy: { build: buildDetailedBoyAvatar, outfits: BOY_WARDROBE_OUTFITS },
+  herbal: { build: buildHerbalistAvatar, outfits: HERBALIST_OUTFITS },
+  seonbi: { build: buildSeonbiAvatar, outfits: SEONBI_OUTFITS }
+};
+
+/** Swap the local character in place, keeping the same player group & everything attached to it. */
 function setLocalRole(role) {
-  if (role === localRole) return;
+  if (role === localRole || !CHARACTERS[role]) return;
   localRole = role;
-  const next = (role === 'boy' ? buildDetailedBoyAvatar : buildDetailedGirlAvatar)(scene);
+  const next = CHARACTERS[role].build(scene);
   currentAvatar = next;
-  avatarParts.forEach((c) => player.remove(c));
+  avatarParts.forEach((c) => {
+    player.remove(c);
+    c.traverse((o) => o.isSkinnedMesh && o.geometry.dispose()); // each avatar has its own copy
+  });
   avatarParts = [...next.player.children];
   avatarParts.forEach((c) => {
     player.add(c);
@@ -2505,11 +2519,12 @@ function renderTodayDrawer() {
 
   // Render Cozy Girl Wardrobe Swatches
   const curW = getWardrobe ? getWardrobe() : { outfitId: 'royal-hanbok', headbandId: 'sakura-pink' };
-  const outfitList = localRole === 'boy' ? BOY_WARDROBE_OUTFITS : WARDROBE_OUTFITS;
+  const outfitList = CHARACTERS[localRole].outfits;
   const hbGrid = $('headbandGrid');
   if (hbGrid) {
-    hbGrid.hidden = localRole === 'boy';
-    if (hbGrid.previousElementSibling) hbGrid.previousElementSibling.hidden = localRole === 'boy';
+    const none = !CHARACTERS[localRole].headbands;
+    hbGrid.hidden = none;
+    if (hbGrid.previousElementSibling) hbGrid.previousElementSibling.hidden = none;
   }
   const oGrid = $('outfitGrid');
   if (oGrid) {
@@ -4627,7 +4642,7 @@ game = createGame({
   setCataclysm: (corrupt, opts) => triggerWorldCataclysm(corrupt, opts),
   toggleSpiritFollow,
   isSpiritFollowing: () => spiritFollowing,
-  avatarFactories: { girl: buildDetailedGirlAvatar, boy: buildDetailedBoyAvatar },
+  avatarFactories: Object.fromEntries(Object.entries(CHARACTERS).map(([id, c]) => [id, c.build])),
   setLocalRole,
   getWardrobe: () => (getWardrobe ? getWardrobe() : null),
   onKnockback: (vx, vz) => {
@@ -4717,6 +4732,20 @@ async function prewarmShaders() {
   }
   shadersWarm = true;
   markGardenReady();
+  setTimeout(prewarmCharacters, 4000);
+}
+/** The characters nobody plays yet: compiled in the background once the garden is open, so entering is not delayed. */
+function prewarmCharacters() {
+  const probe = new T.Group().add(buildAvatarShaderProbe(), buildHat());
+  const prevTarget = renderer.getRenderTarget();
+  try {
+    if (usePostFX) renderer.setRenderTarget(composer.readBuffer);
+    renderer.compileAsync(probe, camera, scene).catch(() => {});
+  } catch {
+    // they compile on first use instead
+  } finally {
+    renderer.setRenderTarget(prevTarget);
+  }
 }
 requestAnimationFrame(frame);
 
