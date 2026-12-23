@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { cataclysmUniforms } from '../art/materials.js';
 import {
   WATER_LEVEL,
@@ -157,7 +158,7 @@ export function createSwanBoat({ scene, lib, net, onLanternLit, toast, chime }) 
     emissiveIntensity: 0.55,
     roughness: 0.35
   });
-  const coreMatBase = new T.MeshStandardMaterial({
+  const coreMat = new T.MeshStandardMaterial({
     color: '#fff2cc',
     emissive: '#ffbe5c',
     emissiveIntensity: 1.4,
@@ -172,46 +173,53 @@ export function createSwanBoat({ scene, lib, net, onLanternLit, toast, chime }) 
   const lanterns = LOTUS_LANTERN_SPOTS.map(([lx, lz], idx) => {
     const g = new T.Group();
     g.position.set(lx, WATER_LEVEL + 0.025, lz);
-    const pad = new T.Mesh(padGeo, padMat);
-    g.add(pad);
-
-    const coreMat = coreMatBase.clone();
-    const core = new T.Mesh(coreGeo, coreMat);
-    core.position.y = 0.14;
-    g.add(core);
-
-    for (let p = 0; p < 6; p++) {
-      const a = (p / 6) * Math.PI * 2;
-      const pet = new T.Mesh(petalGeo, petalMat);
-      pet.position.set(Math.cos(a) * 0.20, 0.12, Math.sin(a) * 0.20);
-      pet.rotation.z = -Math.cos(a) * 0.65;
-      pet.rotation.x = Math.sin(a) * 0.65;
-      g.add(pet);
-    }
-
-    const haloMat = new T.MeshBasicMaterial({
-      color: '#ffd670',
-      transparent: true,
-      opacity: 0.42,
-      depthWrite: false
-    });
-    const halo = new T.Mesh(haloGeo, haloMat);
-    halo.position.y = 0.02;
-    g.add(halo);
-
-    lanternGroup.add(g);
     return {
       idx,
       x: lx,
       z: lz,
       group: g,
-      coreMat,
-      halo,
-      haloMat,
       cooldown: 0,
       pulse: 0
     };
   });
+
+  // All 24 lanterns draw as 4 instanced meshes. instanceColor carries each lantern's own glow:
+  // it scales the core's emissive light and the halo's opacity.
+  coreGeo.translate(0, 0.14, 0);
+  haloGeo.translate(0, 0.02, 0);
+  const petalPose = new T.Object3D();
+  const petalGeos = [];
+  for (let p = 0; p < 6; p++) {
+    const a = (p / 6) * Math.PI * 2;
+    petalPose.position.set(Math.cos(a) * 0.20, 0.12, Math.sin(a) * 0.20);
+    petalPose.rotation.set(Math.sin(a) * 0.65, 0, -Math.cos(a) * 0.65);
+    petalPose.updateMatrix();
+    petalGeos.push(petalGeo.clone().applyMatrix4(petalPose.matrix));
+  }
+  coreMat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <color_fragment>', '')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= vColor;');
+  };
+  const haloMat = new T.MeshBasicMaterial({ color: '#ffd670', transparent: true, depthWrite: false });
+  haloMat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.a *= vColor.r;');
+  };
+  const makeLanternInst = (geo, mat, tinted) => {
+    const inst = new T.InstancedMesh(geo, mat, lanterns.length);
+    inst.frustumCulled = false;
+    inst.layers.set(1);
+    if (tinted) inst.instanceColor = new T.InstancedBufferAttribute(new Float32Array(lanterns.length * 3).fill(1), 3);
+    lanternGroup.add(inst);
+    return inst;
+  };
+  const padInst = makeLanternInst(padGeo, padMat, false);
+  const petalInst = makeLanternInst(mergeGeometries(petalGeos, false), petalMat, false);
+  const coreInst = makeLanternInst(coreGeo, coreMat, true);
+  const haloInst = makeLanternInst(haloGeo, haloMat, true);
+  petalGeos.forEach((g) => g.dispose());
+  const haloMatrix = new T.Matrix4();
+  const haloScale = new T.Vector3();
 
   // Zero-allocation reusable vectors/helpers
   function isHullWaterValid(cx, cz, cyaw) {
@@ -742,10 +750,21 @@ export function createSwanBoat({ scene, lib, net, onLanternLit, toast, chime }) 
       }
 
       const readyFactor = l.cooldown <= 0 ? 1.0 : 0.35;
-      l.coreMat.emissiveIntensity = (1.35 * readyFactor) + l.pulse * 2.2;
+      const glow = ((1.35 * readyFactor) + l.pulse * 2.2) / coreMat.emissiveIntensity;
       const sc = 1.0 + Math.sin(t * 2.6 + i) * 0.08 + l.pulse * 0.35;
-      l.halo.scale.set(sc, sc, sc);
-      l.haloMat.opacity = (0.36 * readyFactor) + l.pulse * 0.45;
+      const haloA = (0.36 * readyFactor) + l.pulse * 0.45;
+      l.group.updateMatrix();
+      padInst.setMatrixAt(i, l.group.matrix);
+      petalInst.setMatrixAt(i, l.group.matrix);
+      coreInst.setMatrixAt(i, l.group.matrix);
+      coreInst.instanceColor.setXYZ(i, glow, glow, glow);
+      haloInst.setMatrixAt(i, haloMatrix.copy(l.group.matrix).scale(haloScale.set(sc, sc, sc)));
+      haloInst.instanceColor.setXYZ(i, haloA, haloA, haloA);
+    }
+    if (lanternGroup.visible) {
+      for (const inst of [padInst, petalInst, coreInst, haloInst]) inst.instanceMatrix.needsUpdate = true;
+      coreInst.instanceColor.needsUpdate = true;
+      haloInst.instanceColor.needsUpdate = true;
     }
   }
 

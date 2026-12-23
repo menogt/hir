@@ -4,6 +4,7 @@
 // to place it on their head. Crowns keep the colours of the flowers that were picked.
 // ============================================================================
 import * as T from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { cataclysmUniforms } from '../art/materials.js';
 
 const NEEDED = 5;
@@ -39,26 +40,69 @@ export function createFlowerCrowns({ scene, fx, net, player, getPartner, getPart
   }
 
   // ---------------------------------------------------------------- patches
-  const patches = PATCH_ANCHORS.map(([ax, az], i) => {
-    const spot = findFree(ax, az, 0.5);
-    const colorIdx = i % COLORS.length;
-    const g = new T.Group();
-    g.position.set(spot.x, getWalkable(spot.x, spot.z), spot.z);
+  // Every patch is the same four flowers turned to a new angle, so all 12 draw as 3 instanced
+  // meshes (stems, petals, centres). `group` is an empty holder: position, sway and visibility.
+  const patchRoot = new T.Group();
+  scene.add(patchRoot);
+  const patchGeos = { stem: [], petal: [], centre: [] };
+  {
+    const proto = new T.Group();
     for (let k = 0; k < 4; k++) {
-      const a = k * 1.9 + i;
+      const a = k * 1.9;
       const r = k === 0 ? 0 : 0.2 + (k % 2) * 0.08;
       const stem = new T.Mesh(stemGeo, stemMat);
       stem.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
       stem.rotation.z = Math.cos(a) * 0.12;
       stem.scale.y = 0.85 + (k % 3) * 0.15;
-      g.add(stem);
-      const b = buildBlossom(colorIdx, 1.15);
+      proto.add(stem);
+      const b = buildBlossom(0, 1.15);
       b.position.set(stem.position.x, 0.34 * stem.scale.y, stem.position.z);
       b.rotation.x = 0.25;
-      g.add(b);
+      proto.add(b);
     }
-    g.traverse((o) => o.layers.set(1));
-    scene.add(g);
+    proto.updateMatrixWorld(true);
+    proto.traverse((o) => {
+      if (!o.isMesh) return;
+      const kind = o.material === stemMat ? 'stem' : o.material === centreMat ? 'centre' : 'petal';
+      patchGeos[kind].push(o.geometry.clone().applyMatrix4(o.matrixWorld));
+    });
+  }
+  const patchPetalMat = new T.MeshStandardMaterial({ color: '#ffffff', roughness: 0.6, emissive: '#ffffff', emissiveIntensity: 0.12 });
+  patchPetalMat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= vColor;'
+    );
+  };
+  const patchInsts = [['stem', stemMat], ['petal', patchPetalMat], ['centre', centreMat]].map(([kind, mat]) => {
+    const inst = new T.InstancedMesh(mergeGeometries(patchGeos[kind], false), mat, PATCH_ANCHORS.length);
+    patchGeos[kind].forEach((g) => g.dispose());
+    inst.frustumCulled = false;
+    inst.layers.set(1);
+    patchRoot.add(inst);
+    return inst;
+  });
+  const patchHidden = new T.Matrix4().makeScale(0, 0, 0);
+  const patchTurn = new T.Matrix4();
+  const patchMatrix = new T.Matrix4();
+  function syncPatches() {
+    for (let i = 0; i < patches.length; i++) {
+      const g = patches[i].group;
+      if (g.visible) {
+        g.updateMatrix();
+        patchMatrix.multiplyMatrices(g.matrix, patchTurn.makeRotationY(-i));
+      }
+      for (const inst of patchInsts) inst.setMatrixAt(i, g.visible ? patchMatrix : patchHidden);
+    }
+    for (const inst of patchInsts) inst.instanceMatrix.needsUpdate = true;
+  }
+
+  const patches = PATCH_ANCHORS.map(([ax, az], i) => {
+    const spot = findFree(ax, az, 0.5);
+    const colorIdx = i % COLORS.length;
+    const g = new T.Group();
+    g.position.set(spot.x, getWalkable(spot.x, spot.z), spot.z);
+    patchInsts[1].setColorAt(i, new T.Color(COLORS[colorIdx]));
     return { id: i, x: spot.x, z: spot.z, colorIdx, group: g, timer: 0 };
   });
 
@@ -146,11 +190,12 @@ export function createFlowerCrowns({ scene, fx, net, player, getPartner, getPart
 
   function update(dt, t) {
     if (cataclysmUniforms.uCataclysm.value > 0.15) {
-      for (let i = 0; i < patches.length; i++) patches[i].group.visible = false;
+      patchRoot.visible = false;
       crownOnMe.group.visible = false;
       crownOnThem.group.visible = false;
       return;
     }
+    patchRoot.visible = true;
     const px = player.position.x;
     const pz = player.position.z;
     const py = player.position.y;
@@ -177,6 +222,7 @@ export function createFlowerCrowns({ scene, fx, net, player, getPartner, getPart
         );
       }
     }
+    syncPatches();
     seat(crownOnMe, getAvatarApi());
     const partner = getPartner();
     seat(crownOnThem, partner?.avatar?.player?.visible ? partner.avatar : null);

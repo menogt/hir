@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WATER_LEVEL, SWAN_LAKE, getGroundHeight } from '../../layout.js';
 import { cataclysmUniforms, createRng } from './materials.js';
 
@@ -19,6 +20,8 @@ export function buildSwanLakeArchipelago(scene, lib) {
   const occludeMeshes = [];
   const virtualLights = [];
   const pastelElements = [];
+  // Small glowing paper lanterns share one mesh: they only ever switch on/off together
+  const staticLanterns = [];
 
   const stoneMat = materials.stoneMat;
   const stoneDarkMat = materials.stoneDarkMat;
@@ -57,7 +60,6 @@ export function buildSwanLakeArchipelago(scene, lib) {
     pier.castShadow = true;
     pier.receiveShadow = true;
     bridgeGroup.add(pier);
-    occludeMeshes.push(pier);
 
     // Broad flat granite cap slab seating both the arch springing and lantern plinth cleanly
     const capPlinth = new T.Mesh(new T.CylinderGeometry(1.88, 1.80, 0.34, 12), stoneMat);
@@ -79,7 +81,7 @@ export function buildSwanLakeArchipelago(scene, lib) {
     const glow = new T.Mesh(new T.CylinderGeometry(0.20, 0.18, 0.38, 8), warmLanternMat);
     glow.position.set(postX, 4.70, 0);
     bridgeGroup.add(glow);
-    pastelElements.push(glow);
+    staticLanterns.push(glow);
     virtualLights.push({
       x: wb.cx + postX,
       y: WATER_LEVEL + 4.70,
@@ -112,7 +114,6 @@ export function buildSwanLakeArchipelago(scene, lib) {
     slab.castShadow = true;
     slab.receiveShadow = true;
     bridgeGroup.add(slab);
-    occludeMeshes.push(slab);
 
     // Side balustrades
     for (const s of [-1, 1]) {
@@ -128,7 +129,7 @@ export function buildSwanLakeArchipelago(scene, lib) {
       lMesh.scale.set(0.88, 1.2, 0.88);
       lMesh.position.set(xm, ym - 0.68, 0);
       bridgeGroup.add(lMesh);
-      pastelElements.push(lMesh);
+      staticLanterns.push(lMesh);
     }
   }
   virtualLights.push({
@@ -156,7 +157,6 @@ export function buildSwanLakeArchipelago(scene, lib) {
   plinth.castShadow = true;
   plinth.receiveShadow = true;
   pavGroup.add(plinth);
-  occludeMeshes.push(plinth);
 
   const deck = new T.Mesh(new T.CylinderGeometry(4.35, 4.45, 0.24, 8), woodDarkMat);
   deck.position.y = 0.88;
@@ -177,7 +177,7 @@ export function buildSwanLakeArchipelago(scene, lib) {
       const lan = new T.Mesh(new T.CylinderGeometry(0.18, 0.16, 0.42, 6), warmLanternMat);
       lan.position.set(Math.cos(a) * 3.15, 4.05, Math.sin(a) * 3.15);
       pavGroup.add(lan);
-      pastelElements.push(lan);
+      staticLanterns.push(lan);
     }
   }
 
@@ -187,7 +187,6 @@ export function buildSwanLakeArchipelago(scene, lib) {
   lowerRoof.rotation.y = Math.PI / 8;
   lowerRoof.castShadow = true;
   pavGroup.add(lowerRoof);
-  occludeMeshes.push(lowerRoof);
 
   const upperRoof = new T.Mesh(new T.ConeGeometry(3.85, 2.15, 8), roofMat);
   upperRoof.position.y = 6.95;
@@ -227,39 +226,50 @@ export function buildSwanLakeArchipelago(scene, lib) {
   group.add(wfGroup);
 
   // Dramatic craggy dark-slate layered basalt cliff amphitheater rising 8.6m high with a recessed front waterfall chute!
-  const cliffRockMat = new T.MeshStandardMaterial({ color: '#465456', roughness: 0.92, flatShading: true });
-  const cliffDarkMat = new T.MeshStandardMaterial({ color: '#303b3e', roughness: 0.94, flatShading: true });
-  const mossCapMat = new T.MeshStandardMaterial({ color: '#3f7242', roughness: 0.88, flatShading: true });
+  // (one vertex-coloured mesh: 13 crags in a single draw call)
+  const cliffMat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, flatShading: true });
+  const cliffRockCol = new T.Color('#465456');
+  const cliffDarkCol = new T.Color('#303b3e');
+  const mossCapCol = new T.Color('#3f7242');
   const cliffBlocks = [
     // Tall main back cliff wall behind the waterfall
-    [0.0, 4.4, -1.6, 5.4, 5.6, 4.2, cliffDarkMat],
-    [0.0, 7.6, -2.4, 4.4, 2.8, 3.2, cliffRockMat],
+    [0.0, 4.4, -1.6, 5.4, 5.6, 4.2, cliffDarkCol],
+    [0.0, 7.6, -2.4, 4.4, 2.8, 3.2, cliffRockCol],
     // Left flanking crag framing the waterfall gorge
-    [-4.6, 3.6, 0.8, 3.4, 4.8, 3.8, cliffRockMat],
-    [-5.4, 1.8, 3.4, 2.6, 2.6, 2.8, cliffDarkMat],
-    [-3.6, 6.2, -0.6, 2.8, 2.6, 2.6, cliffRockMat],
+    [-4.6, 3.6, 0.8, 3.4, 4.8, 3.8, cliffRockCol],
+    [-5.4, 1.8, 3.4, 2.6, 2.6, 2.8, cliffDarkCol],
+    [-3.6, 6.2, -0.6, 2.8, 2.6, 2.6, cliffRockCol],
     // Right flanking crag framing the waterfall gorge
-    [4.6, 3.8, 0.6, 3.6, 5.0, 3.8, cliffRockMat],
-    [5.4, 1.9, 3.2, 2.6, 2.8, 2.8, cliffDarkMat],
-    [3.8, 6.4, -0.8, 2.8, 2.8, 2.6, cliffRockMat],
+    [4.6, 3.8, 0.6, 3.6, 5.0, 3.8, cliffRockCol],
+    [5.4, 1.9, 3.2, 2.6, 2.8, 2.8, cliffDarkCol],
+    [3.8, 6.4, -0.8, 2.8, 2.8, 2.6, cliffRockCol],
     // Recessed wet rock lip & plunge ledge steps
-    [0.0, 6.4, 1.4, 3.0, 1.2, 1.8, cliffDarkMat],
-    [0.0, 2.4, 2.4, 3.2, 1.4, 1.6, cliffDarkMat],
+    [0.0, 6.4, 1.4, 3.0, 1.2, 1.8, cliffDarkCol],
+    [0.0, 2.4, 2.4, 3.2, 1.4, 1.6, cliffDarkCol],
     // Lush mossy crown pads atop upper ridges
-    [-3.6, 7.6, -0.6, 2.4, 0.85, 2.2, mossCapMat],
-    [3.8, 7.8, -0.8, 2.5, 0.90, 2.2, mossCapMat],
-    [0.0, 9.0, -2.4, 3.6, 0.95, 2.6, mossCapMat]
+    [-3.6, 7.6, -0.6, 2.4, 0.85, 2.2, mossCapCol],
+    [3.8, 7.8, -0.8, 2.5, 0.90, 2.2, mossCapCol],
+    [0.0, 9.0, -2.4, 3.6, 0.95, 2.6, mossCapCol]
   ];
-  cliffBlocks.forEach(([cx, cy, cz, sx, sy, sz, mat], idx) => {
-    const rock = new T.Mesh(new T.DodecahedronGeometry(1.0, 1), mat);
-    rock.position.set(cx, cy, cz);
-    rock.scale.set(sx, sy, sz);
-    rock.rotation.set(idx * 0.25, idx * 0.72, idx * 0.18);
-    rock.castShadow = true;
-    rock.receiveShadow = true;
-    wfGroup.add(rock);
-    occludeMeshes.push(rock);
+  const cliffPose = new T.Object3D();
+  const cliffGeos = cliffBlocks.map(([cx, cy, cz, sx, sy, sz, col], idx) => {
+    const g = new T.DodecahedronGeometry(1.0, 1);
+    cliffPose.position.set(cx, cy, cz);
+    cliffPose.scale.set(sx, sy, sz);
+    cliffPose.rotation.set(idx * 0.25, idx * 0.72, idx * 0.18);
+    cliffPose.updateMatrix();
+    g.applyMatrix4(cliffPose.matrix);
+    const cols = new Float32Array(g.attributes.position.count * 3);
+    for (let i = 0; i < cols.length; i += 3) col.toArray(cols, i);
+    g.setAttribute('color', new T.BufferAttribute(cols, 3));
+    return g;
   });
+  const cliffMesh = new T.Mesh(mergeGeometries(cliffGeos, false), cliffMat);
+  cliffGeos.forEach((g) => g.dispose());
+  cliffMesh.castShadow = true;
+  cliffMesh.receiveShadow = true;
+  wfGroup.add(cliffMesh);
+  occludeMeshes.push(cliffMesh);
 
   // Animated GLSL Cascading Waterfall Curtain
   const waterfallMat = new T.ShaderMaterial({
@@ -308,16 +318,14 @@ export function buildSwanLakeArchipelago(scene, lib) {
     wfPos.setZ(i, archZ);
   }
   wfPlane.computeVertexNormals();
-  const wfMesh = new T.Mesh(wfPlane, waterfallMat);
-  wfMesh.position.set(0.0, 3.7, 2.35);
-  wfGroup.add(wfMesh);
+  wfPlane.translate(0.0, 3.7, 2.35);
 
   // Secondary shimmering side cascade ribbon for lush multi-tier depth
   const wfSidePlane = new T.PlaneGeometry(2.0, 4.6, 8, 12);
-  const wfSideMesh = new T.Mesh(wfSidePlane, waterfallMat);
-  wfSideMesh.position.set(2.4, 2.25, 3.6);
-  wfSideMesh.rotation.y = 0.22;
-  wfGroup.add(wfSideMesh);
+  wfSidePlane.rotateY(0.22);
+  wfSidePlane.translate(2.4, 2.25, 3.6);
+  const waterfallMesh = new T.Mesh(mergeGeometries([wfPlane, wfSidePlane], false), waterfallMat);
+  wfGroup.add(waterfallMesh);
 
   // Foaming Plunge Ring & Rising Mist Puffs right where the waterfall hits the lake!
   const foamRingMat = new T.MeshBasicMaterial({
@@ -339,16 +347,15 @@ export function buildSwanLakeArchipelago(scene, lib) {
     opacity: 0.36,
     depthWrite: false
   });
-  const mistGeo = new T.SphereGeometry(1.05, 8, 6);
+  const mistInst = new T.InstancedMesh(new T.SphereGeometry(1.05, 8, 6), mistMat, 10);
+  mistInst.frustumCulled = false; // puffs drift every frame; the group is one cheap draw
+  wfGroup.add(mistInst);
+  pastelElements.push(mistInst);
   for (let i = 0; i < 10; i++) {
-    const m = new T.Mesh(mistGeo, mistMat);
     const phase = (i / 10) * Math.PI * 2;
     const baseX = (rng() - 0.5) * 4.6;
     const baseZ = 5.0 + (rng() - 0.5) * 2.2;
-    m.position.set(baseX, 0.6, baseZ);
-    wfGroup.add(m);
-    mistPuffs.push({ mesh: m, baseX, baseZ, phase, speed: 0.55 + rng() * 0.35 });
-    pastelElements.push(m);
+    mistPuffs.push({ baseX, baseZ, phase, speed: 0.55 + rng() * 0.35 });
   }
 
   // --------------------------------------------------------------------------
@@ -365,7 +372,6 @@ export function buildSwanLakeArchipelago(scene, lib) {
   moonTorus.castShadow = true;
   moonTorus.receiveShadow = true;
   archGroup.add(moonTorus);
-  occludeMeshes.push(moonTorus);
 
   // Two carved stone water-footings
   for (const s of [-1, 1]) {
@@ -373,7 +379,6 @@ export function buildSwanLakeArchipelago(scene, lib) {
     foot.position.set(s * ma.spanHalfX, 0.35, 0);
     foot.castShadow = true;
     archGroup.add(foot);
-    occludeMeshes.push(foot);
   }
 
   // Glowing Golden Crescent Crest hovering cleanly inside the top of the stone arch!
@@ -444,26 +449,32 @@ export function buildSwanLakeArchipelago(scene, lib) {
   });
   const giantLotuses = [];
   giantLotusSpots.forEach(([lx, lz, sc]) => {
-    const lg = new T.Group();
-    lg.position.set(lx, WATER_LEVEL + 0.04, lz);
-    lg.scale.setScalar(sc);
-    const pad = new T.Mesh(new T.CylinderGeometry(1.35, 1.42, 0.06, 14), gPadMat);
-    lg.add(pad);
-    for (let p = 0; p < 8; p++) {
-      const a = (p / 8) * Math.PI * 2;
-      const pet = new T.Mesh(new T.ConeGeometry(0.32, 0.82, 5), gPetalMat);
-      pet.position.set(Math.cos(a) * 0.58, 0.36, Math.sin(a) * 0.58);
-      pet.rotation.z = -Math.cos(a) * 0.72;
-      pet.rotation.x = Math.sin(a) * 0.72;
-      lg.add(pet);
-    }
-    const core = new T.Mesh(new T.SphereGeometry(0.32, 10, 8), warmLanternMat);
-    core.position.y = 0.42;
-    lg.add(core);
-    group.add(lg);
-    giantLotuses.push({ group: lg, baseY: WATER_LEVEL + 0.04, phase: lx * 0.2 + lz * 0.1 });
-    pastelElements.push(lg);
+    giantLotuses.push({ x: lx, z: lz, sc, baseY: WATER_LEVEL + 0.04, phase: lx * 0.2 + lz * 0.1 });
   });
+  const petalGeos = [];
+  for (let p = 0; p < 8; p++) {
+    const a = (p / 8) * Math.PI * 2;
+    dummy.position.set(Math.cos(a) * 0.58, 0.36, Math.sin(a) * 0.58);
+    dummy.rotation.set(Math.sin(a) * 0.72, 0, -Math.cos(a) * 0.72);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    petalGeos.push(new T.ConeGeometry(0.32, 0.82, 5).applyMatrix4(dummy.matrix));
+  }
+  const lotusCoreGeo = new T.SphereGeometry(0.32, 10, 8);
+  lotusCoreGeo.translate(0, 0.42, 0);
+  const lotusInsts = [
+    [new T.CylinderGeometry(1.35, 1.42, 0.06, 14), gPadMat],
+    [mergeGeometries(petalGeos, false), gPetalMat],
+    [lotusCoreGeo, warmLanternMat]
+  ].map(([geo, mat]) => {
+    const inst = new T.InstancedMesh(geo, mat, giantLotuses.length);
+    inst.frustumCulled = false;
+    inst.layers.set(1);
+    group.add(inst);
+    pastelElements.push(inst);
+    return inst;
+  });
+  petalGeos.forEach((g) => g.dispose());
 
   // School of 18 Shimmering Lake Koi swimming gently around the Koi Lagoon & Starlight Channel (1 InstancedMesh!)
   const koiCount = 18;
@@ -498,6 +509,22 @@ export function buildSwanLakeArchipelago(scene, lib) {
   group.add(lakeKoiInst);
   pastelElements.push(lakeKoiInst);
 
+  // Bake the 9 paper lanterns into one mesh
+  group.updateMatrixWorld(true);
+  const lanternGeos = staticLanterns.map((m) => {
+    const g = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrixWorld);
+    m.parent.remove(m);
+    m.geometry.dispose();
+    return g;
+  });
+  const lanternMesh = new T.Mesh(mergeGeometries(lanternGeos, false), warmLanternMat);
+  lanternGeos.forEach((g) => g.dispose());
+  group.add(lanternMesh);
+  pastelElements.push(lanternMesh);
+
+  // Everything not listed here is plain stone/wood/roof and joins the global static batch in main.js
+  const dynamicMeshes = [cliffMesh, waterfallMesh, lanternMesh, plungeRing, finial, hearth, crescentRing];
+
   function update(dt, t) {
     waterfallMat.uniforms.uTime.value = t;
     const hidePastel = cataclysmUniforms.uCataclysm.value > 0.22;
@@ -518,17 +545,24 @@ export function buildSwanLakeArchipelago(scene, lib) {
         const mp = mistPuffs[i];
         const cycle = (t * mp.speed + mp.phase) % 2.4;
         const u = cycle / 2.4;
-        mp.mesh.position.set(mp.baseX + Math.sin(t + mp.phase) * 0.35, 0.35 + u * 2.2, mp.baseZ + u * 0.6);
-        const s = 0.55 + Math.sin(u * Math.PI) * 0.95;
-        mp.mesh.scale.setScalar(s);
+        dummy.position.set(mp.baseX + Math.sin(t + mp.phase) * 0.35, 0.35 + u * 2.2, mp.baseZ + u * 0.6);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.setScalar(0.55 + Math.sin(u * Math.PI) * 0.95);
+        dummy.updateMatrix();
+        mistInst.setMatrixAt(i, dummy.matrix);
       }
+      mistInst.instanceMatrix.needsUpdate = true;
 
       // Giant lotuses softly bobbing
       for (let i = 0; i < giantLotuses.length; i++) {
         const gl = giantLotuses[i];
-        gl.group.position.y = gl.baseY + Math.sin(t * 1.3 + gl.phase) * 0.032;
-        gl.group.rotation.y = t * 0.08 + gl.phase;
+        dummy.position.set(gl.x, gl.baseY + Math.sin(t * 1.3 + gl.phase) * 0.032, gl.z);
+        dummy.rotation.set(0, t * 0.08 + gl.phase, 0);
+        dummy.scale.setScalar(gl.sc);
+        dummy.updateMatrix();
+        for (let k = 0; k < lotusInsts.length; k++) lotusInsts[k].setMatrixAt(i, dummy.matrix);
       }
+      for (let k = 0; k < lotusInsts.length; k++) lotusInsts[k].instanceMatrix.needsUpdate = true;
 
       // Swimming school of Lake Koi
       for (let i = 0; i < lakeKoi.length; i++) {
@@ -548,5 +582,5 @@ export function buildSwanLakeArchipelago(scene, lib) {
     }
   }
 
-  return { group, occludeMeshes, virtualLights, update };
+  return { group, occludeMeshes, dynamicMeshes, virtualLights, update };
 }

@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { createRng, batchStaticGroup } from './materials.js';
+import { createRng, batchStaticGroup, moodUniforms } from './materials.js';
 import {
   WATER_LEVEL,
   SWAN_LAKE,
@@ -370,6 +370,7 @@ function buildDistantMountainRidge(scene) {
   const segs = 160;
   const rows = 14;
   const span = 440;
+  const snowAt = [];
   const xOffset = 38;
   const positions = [];
   const colors = [];
@@ -409,6 +410,7 @@ function buildDistantMountainRidge(scene) {
       tmp.lerpColors(cBase, ridgeShade > 0.5 ? cSlope : cShadow, T.MathUtils.smoothstep(v, 0.12, 0.72));
       tmp.lerp(cSnow, snowMix * 0.90);
       colors.push(tmp.r, tmp.g, tmp.b);
+      snowAt.push(v, crestH);
     }
   }
 
@@ -429,10 +431,38 @@ function buildDistantMountainRidge(scene) {
   geo.setIndex(indices);
   geo.computeVertexNormals();
 
+  // Afternoon colours: grey-brown rock, broken snow, lavender haze at the foot, lit from the upper right
+  const afternoon = new Float32Array(colors.length);
+  const nrm = geo.attributes.normal;
+  const aHaze = new T.Color('#a893b8');
+  const aRock = new T.Color('#645a68');
+  const aRockLit = new T.Color('#9c877e');
+  const aSnow = new T.Color('#aba4c4');
+  const aSnowLit = new T.Color('#eedfd8');
+  const lit = new T.Color();
+  for (let i = 0; i < nrm.count; i++) {
+    const x = positions[i * 3];
+    const [v, crestH] = [snowAt[i * 2], snowAt[i * 2 + 1]];
+    const gully = Math.sin(x * 0.9 + v * 5.0) * 0.5 + Math.sin(x * 1.7 - v * 9.0) * 0.3;
+    const sunlit = T.MathUtils.clamp(nrm.getX(i) * 1.9 + 0.42 + gully * 0.42, 0, 1);
+    tmp.lerpColors(aRock, aRockLit, sunlit);
+    const line = 0.79 + gully * 0.15 + (1 - T.MathUtils.smoothstep(crestH, 9, 22)) * 0.45;
+    tmp.lerp(lit.lerpColors(aSnow, aSnowLit, sunlit), T.MathUtils.smoothstep(v, line, line + 0.06));
+    tmp.lerp(aHaze, 1 - T.MathUtils.smoothstep(v, 0.15, 0.55));
+    tmp.toArray(afternoon, i * 3);
+  }
+  geo.setAttribute('aAfternoon', new T.BufferAttribute(afternoon, 3));
+
   const mat = new T.MeshBasicMaterial({
     vertexColors: true,
     fog: false
   });
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uAfternoon = moodUniforms.uAfternoon;
+    shader.vertexShader =
+      'attribute vec3 aAfternoon;\nuniform float uAfternoon;\n' +
+      shader.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\n  vColor = mix(vColor, aAfternoon, uAfternoon);');
+  };
   const ridge = new T.Mesh(geo, mat);
   scene.add(ridge);
   return ridge;

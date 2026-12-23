@@ -29,6 +29,11 @@ export const windUniforms = {
   uWindAmp: { value: 1.0 }
 };
 
+// 0..1 while the Afternoon mood is showing: blends its painted sky and mountain colours in
+export const moodUniforms = {
+  uAfternoon: { value: 0.0 }
+};
+
 export const cataclysmUniforms = {
   uCataclysm: { value: 0.0 },
   uCataclysmTime: { value: 0.0 },
@@ -52,7 +57,9 @@ export function createMaterialLibrary(renderer) {
    * Combines without ever overwriting hooks:
    *  1) Optional GPU wind sway (sakura & evergreen crowns)
    *  2) Optional top-normal powdery winter snow dusting
-   *  3) Albion stylized soft-wrapped lighting: cool slate-lavender shadow lift + warm upward bounce + subtle Fresnel silhouette rim light
+   *  3) Optional `foliage`: opens camera-facing leaf cards (see foliageGeometry.js), wraps sunlight softly
+   *     around the canopy and lets it glow through when the sun is behind the leaves
+   *  4) Albion stylized soft-wrapped lighting: cool slate-lavender shadow lift + warm upward bounce + subtle Fresnel silhouette rim light
    */
   function applyStylizedShader(
     material,
@@ -64,10 +71,11 @@ export function createMaterialLibrary(renderer) {
       coolShadowLift = 0.12,
       shatter = false,
       groundCracks = false,
-      foliageBurn = false
+      foliageBurn = false,
+      foliage = null
     } = {}
   ) {
-    const key = `albion-s${snow ? `${snow.strength}-${snow.minY}` : 0}-w${wind ? `${wind.amp}-${wind.speed}` : 0}-r${rimStrength}-c${coolShadowLift}-sh${shatter ? 1 : 0}-gc${groundCracks ? 1 : 0}-fb${foliageBurn ? 1 : 0}`;
+    const key = `albion-s${snow ? `${snow.strength}-${snow.minY}` : 0}-w${wind ? `${wind.amp}-${wind.speed}` : 0}-r${rimStrength}-c${coolShadowLift}-sh${shatter ? 1 : 0}-gc${groundCracks ? 1 : 0}-fb${foliageBurn ? 1 : 0}-fo${foliage ? `${foliage.wrap}-${foliage.backlight}-${foliage.backColor.join()}` : 0}`;
     material.customProgramCacheKey = () => key;
     material.onBeforeCompile = (shader) => {
       if (wind) {
@@ -81,6 +89,7 @@ export function createMaterialLibrary(renderer) {
       const vDecls =
         (wind ? `uniform float uTime;\nuniform float uWindAmp;\n` : '') +
         `uniform float uCataclysm;\nuniform float uCataclysmTime;\nuniform vec3 uEpicenter;\n` +
+        (foliage ? `attribute vec3 aCard;\n` : '') +
         (shatter ? `attribute vec3 aShardCenter;\nattribute vec4 aShardSeed;\nvarying float vShardDamage;\n` : '') +
         `varying vec3 vAlbWorldPos;\nvarying vec3 vAlbWorldNormal;\n`;
       shader.vertexShader = vDecls + shader.vertexShader;
@@ -158,6 +167,22 @@ export function createMaterialLibrary(renderer) {
         shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', beginVertInject);
       }
 
+      if (foliage) {
+        shader.vertexShader = shader.vertexShader.replace(
+          '#include <project_vertex>',
+          `#include <project_vertex>
+          float cardSwing = sin(uTime * 1.6 + aCard.z * 6.2832 + wPhase) * 0.09 * uWindAmp;
+          vec2 cardOff = vec2(aCard.x - aCard.y * cardSwing, aCard.y + aCard.x * cardSwing);
+          // Hanging strands (below their own origin) swing more the lower they reach
+          cardOff.x += max(0.0, -position.y - 0.1) * cardSwing;
+          #ifdef USE_INSTANCING
+            cardOff *= length(instanceMatrix[0].xyz);
+          #endif
+          mvPosition.xy += cardOff;
+          gl_Position = projectionMatrix * mvPosition;`
+        );
+      }
+
       shader.vertexShader = shader.vertexShader.replace(
         '#include <worldpos_vertex>',
         `#include <worldpos_vertex>
@@ -218,6 +243,30 @@ export function createMaterialLibrary(renderer) {
             + 0.17 * cos(vAlbWorldPos.z * ${(ns * 1.9).toFixed(2)} - vAlbWorldPos.x * ${(ns * 0.7).toFixed(2)});
           float snowAmt = clamp(upMask * clamp(frostNoise, 0.26, 1.0) * ${snow.strength.toFixed(2)}, 0.0, ${snow.strength.toFixed(2)}) * (1.0 - uCataclysm);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.94, 0.97, 1.0), snowAmt);`
+        );
+      }
+
+      if (foliage) {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <lights_fragment_end>',
+          `#include <lights_fragment_end>
+          #if NUM_DIR_LIGHTS > 0
+          {
+            vec3 folL = directionalLights[0].direction;
+            vec3 folV = normalize(vViewPosition);
+            float folNL = dot(normal, folL);
+            // Soft wrap: light rolls around the canopy instead of cutting off at a hard line
+            float folWrap = folNL * 0.5 + 0.5;
+            folWrap = folWrap * folWrap - max(folNL, 0.0);
+            // Backlight: petals and needles glow when you look through them toward the sun
+            float folThrough = pow(clamp(dot(-folV, folL) * 0.6 + 0.4, 0.0, 1.0), 3.0) * (1.0 - 0.55 * abs(dot(normal, folV)));
+            reflectedLight.directDiffuse += directionalLights[0].color * diffuseColor.rgb * RECIPROCAL_PI
+              * (folWrap * ${foliage.wrap.toFixed(2)} + folThrough * ${foliage.backlight.toFixed(2)} * vec3(${foliage.backColor.map((v) => v.toFixed(2)).join(', ')}))
+              * (1.0 - uCataclysm);
+          }
+          #endif
+          // Sky light that Standard materials get from the environment map
+          reflectedLight.indirectDiffuse += diffuseColor.rgb * mix(vec3(0.17, 0.17, 0.20), vec3(0.27, 0.27, 0.33), normalize(vAlbWorldNormal).y * 0.5 + 0.5) * (1.0 - uCataclysm);`
         );
       }
 
@@ -330,6 +379,17 @@ export function createMaterialLibrary(renderer) {
     emissiveIntensity: 0.55
   });
   applyStylizedShader(barkMat, { rimStrength: 0.16, coolShadowLift: 0.14, foliageBurn: true });
+
+  // Trees tint the bark per vertex: grey-brown sakura, red-brown pine, mossy roots
+  const treeBarkMat = new T.MeshStandardMaterial({
+    map: proc.treeBarkColor,
+    bumpMap: proc.treeBarkBump,
+    bumpScale: 0.35,
+    vertexColors: true,
+    roughness: 0.94,
+    metalness: 0.0
+  });
+  applyStylizedShader(treeBarkMat, { rimStrength: 0.10, coolShadowLift: 0.06, foliageBurn: true });
 
   const stoneMat = new T.MeshStandardMaterial({
     map: proc.graniteColor,
@@ -516,24 +576,34 @@ export function createMaterialLibrary(renderer) {
   });
   const blossomCardMat = sakuraCardMat;
 
-  // Stylized dark evergreen pine alpha card (restored from pre-today 8b540c8)
-  const evergreenMat = new T.MeshStandardMaterial({
-    map: proc.evergreenCardTex,
-    alphaTest: 0.45,
-    side: T.DoubleSide,
-    roughness: 0.88,
-    metalness: 0.0
+  // Volumetric tree canopies: puffs of camera-facing cards (see foliageGeometry.js)
+  // Lambert, not Standard: canopies cover a lot of screen, and petals have no shine to pay for
+  const sakuraCanopyMat = new T.MeshLambertMaterial({
+    map: proc.blossomAtlasTex,
+    alphaTest: 0.4,
+    vertexColors: true
   });
-  applyStylizedShader(evergreenMat, {
-    wind: { heightStart: 0.15, amp: 0.032, speed: 1.1 },
-    rimStrength: 0.10,
-    rimColor: [0.76, 0.88, 0.95],
-    coolShadowLift: 0.14,
-    foliageBurn: true
+  applyStylizedShader(sakuraCanopyMat, {
+    wind: { usePosY: true, amp: 0.045, speed: 1.2 },
+    rimStrength: 0.05,
+    rimColor: [1.0, 0.90, 0.95],
+    coolShadowLift: 0.05,
+    foliageBurn: true,
+    foliage: { wrap: 0.8, backlight: 0.9, backColor: [1.0, 0.80, 0.84] }
   });
-
-  const grassCardMat = evergreenMat;
-  const shrubCardMat = evergreenMat;
+  const pineCanopyMat = new T.MeshLambertMaterial({
+    map: proc.pineAtlasTex,
+    alphaTest: 0.4,
+    vertexColors: true
+  });
+  applyStylizedShader(pineCanopyMat, {
+    wind: { usePosY: true, amp: 0.025, speed: 1.0 },
+    rimStrength: 0.04,
+    rimColor: [0.86, 0.94, 0.80],
+    coolShadowLift: 0.05,
+    foliageBurn: true,
+    foliage: { wrap: 0.9, backlight: 0.45, backColor: [0.95, 1.0, 0.62] }
+  });
 
   const foliage3DMat = new T.MeshStandardMaterial({
     vertexColors: true,
@@ -554,23 +624,6 @@ export function createMaterialLibrary(renderer) {
     rimStrength: 0.20,
     rimColor: [0.85, 0.96, 0.84],
     coolShadowLift: 0.16,
-    foliageBurn: true
-  });
-
-  // Solid faceted sakura canopy clumps (restored from pre-today 8b540c8)
-  const blossomClumpMat = new T.MeshStandardMaterial({
-    vertexColors: true,
-    roughness: 0.84,
-    metalness: 0.0,
-    emissive: new T.Color('#b0587e'),
-    emissiveIntensity: 0.2
-  });
-  applyStylizedShader(blossomClumpMat, {
-    wind: { usePosY: true, amp: 0.03, speed: 1.35 },
-    snow: { strength: 0.14, minY: 0.82, noiseScale: 1.6 },
-    rimStrength: 0.2,
-    rimColor: [1.0, 0.9, 0.95],
-    coolShadowLift: 0.1,
     foliageBurn: true
   });
 
@@ -1264,6 +1317,7 @@ export function createMaterialLibrary(renderer) {
       welcomeSignTex,
       glowTex,
       blossomTex,
+      skyAfternoonTex: proc.skyAfternoonTex,
       shrubLeafCardTex: proc.shrubLeafCardTex,
       grassTuftCardTex: proc.grassTuftCardTex,
       cherryPetalTex,
@@ -1293,12 +1347,11 @@ export function createMaterialLibrary(renderer) {
       hanjiMat,
       shojiMat,
       sakuraCardMat,
+      treeBarkMat,
+      sakuraCanopyMat,
+      pineCanopyMat,
       blossomCardMat,
-      evergreenMat,
-      grassCardMat,
-      shrubCardMat,
       shrubMat,
-      blossomClumpMat,
       foliage3DMat,
       dancheongSageMat,
       dancheongVermilionMat,

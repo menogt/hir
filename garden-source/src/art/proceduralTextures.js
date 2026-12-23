@@ -621,61 +621,209 @@ function buildSakuraAlphaCard(aniso) {
 }
 
 /**
- * 9. Bleed-Safe Stylized Painterly Evergreen Pine Bough Alpha Card (restored from pre-today 8b540c8)
+ * Alpha-card atlas from a painted canvas. Clear pixels are given `bleed`'s colour so mipmaps never
+ * pull in dark or white fringes (a canvas texture would drop that colour, a DataTexture keeps it).
+ * Row 0 of the canvas is v = 0.
  */
-function buildEvergreenAlphaCard(aniso) {
-  const rng = makeRng(909);
-  const [rgbCanvas, rgbCtx] = makeCanvas(512);
-  const [maskCanvas, maskCtx] = makeCanvas(512);
-
-  rgbCtx.fillStyle = '#245a48';
-  rgbCtx.fillRect(0, 0, 512, 512);
-  maskCtx.clearRect(0, 0, 512, 512);
-
-  for (let i = 0; i < 160; i++) {
-    const a = rng() * Math.PI * 2;
-    const rad = Math.pow(rng(), 0.65) * 172;
-    const cx = 256 + Math.cos(a) * rad;
-    const cy = 256 + Math.sin(a) * rad;
-    const tuftR = 24 + rng() * 26;
-    const topBias = 1 - cy / 512;
-    const col = topBias > 0.6 ? '#5ea85c' : topBias > 0.35 ? '#357a52' : '#1d4a40';
-
-    for (let n = 0; n < 6; n++) {
-      const na = (n / 6) * Math.PI * 2 + rng() * 0.4;
-      const nx = cx + Math.cos(na) * tuftR;
-      const ny = cy + Math.sin(na) * tuftR;
-      rgbCtx.strokeStyle = col;
-      rgbCtx.lineWidth = 8.5 + rng() * 5.0;
-      rgbCtx.lineCap = 'round';
-      rgbCtx.beginPath();
-      rgbCtx.moveTo(cx, cy);
-      rgbCtx.lineTo(nx, ny);
-      rgbCtx.stroke();
-
-      maskCtx.strokeStyle = '#ffffff';
-      maskCtx.lineWidth = 10.0;
-      maskCtx.lineCap = 'round';
-      maskCtx.beginPath();
-      maskCtx.moveTo(cx, cy);
-      maskCtx.lineTo(nx, ny);
-      maskCtx.stroke();
+function atlasTex(ctx, size, bleed, aniso) {
+  const img = ctx.getImageData(0, 0, size, size);
+  const d = new Uint8Array(img.data.buffer.slice(0));
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] < 24) {
+      d[i] = bleed[0];
+      d[i + 1] = bleed[1];
+      d[i + 2] = bleed[2];
     }
   }
+  const tex = new T.DataTexture(d, size, size, T.RGBAFormat);
+  tex.colorSpace = T.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = T.ClampToEdgeWrapping;
+  tex.anisotropy = Math.min(4, aniso);
+  tex.generateMipmaps = true;
+  tex.minFilter = T.LinearMipmapLinearFilter;
+  tex.magFilter = T.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
 
-  const [outCanvas, outCtx] = makeCanvas(512);
-  const rgbData = rgbCtx.getImageData(0, 0, 512, 512);
-  const maskData = maskCtx.getImageData(0, 0, 512, 512);
-  const outImg = outCtx.createImageData(512, 512);
-  for (let i = 0; i < rgbData.data.length; i += 4) {
-    outImg.data[i] = rgbData.data[i];
-    outImg.data[i + 1] = rgbData.data[i + 1];
-    outImg.data[i + 2] = rgbData.data[i + 2];
-    outImg.data[i + 3] = maskData.data[i + 3];
+/**
+ * Sakura canopy atlas: three blossom clusters, one hanging strand and one opaque patch (canopy core).
+ * Painted almost white: the canopy geometry supplies the pink.
+ */
+function buildBlossomAtlas(aniso) {
+  const rng = makeRng(4207);
+  const [, ctx] = makeCanvas(512);
+
+  function flower(x, y, r, tone) {
+    const rot = rng() * Math.PI * 2;
+    const squash = 0.72 + rng() * 0.28;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rng() * Math.PI);
+    ctx.scale(1, squash);
+    ctx.rotate(rot);
+    for (let p = 0; p < 5; p++) {
+      ctx.save();
+      ctx.rotate((p / 5) * Math.PI * 2);
+      const lift = tone * (0.95 + rng() * 0.09);
+      const px = (v) => Math.min(255, Math.round(v * lift));
+      const g = ctx.createLinearGradient(0, 0, 0, r);
+      g.addColorStop(0, `rgb(${px(236)},${px(204)},${px(222)})`);
+      g.addColorStop(0.45, `rgb(${px(250)},${px(236)},${px(246)})`);
+      g.addColorStop(1, `rgb(${px(255)},${px(252)},${px(255)})`);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.bezierCurveTo(-r * 0.62, r * 0.3, -r * 0.5, r * 0.98, -r * 0.1, r);
+      ctx.lineTo(0, r * 0.86);
+      ctx.lineTo(r * 0.1, r);
+      ctx.bezierCurveTo(r * 0.5, r * 0.98, r * 0.62, r * 0.3, 0, 0);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(186,120,164,0.30)';
+      ctx.lineWidth = Math.max(1, r * 0.05);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.fillStyle = 'rgba(208,120,164,0.7)';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,226,170,0.9)';
+    for (let s = 0; s < 5; s++) {
+      const a = (s / 5) * Math.PI * 2 + 0.6;
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * r * 0.24, Math.sin(a) * r * 0.24, Math.max(1, r * 0.05), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
-  outCtx.putImageData(outImg, 0, 0);
 
-  return toTex(outCanvas, { srgb: true, clamp: true, aniso });
+  for (const [tx, ty] of [[0, 0], [256, 0], [0, 256]]) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(tx + 2, ty + 2, 252, 252);
+    ctx.clip();
+    for (const [count, spread, tone] of [[16, 98, 0.86], [14, 94, 0.94], [10, 78, 1.0]]) {
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2 + rng() * 0.8;
+        const rad = Math.sqrt((i + 0.6) / count) * spread;
+        flower(tx + 128 + Math.cos(a * 2.4) * rad, ty + 128 + Math.sin(a * 2.4) * rad, 24 + rng() * 9, tone);
+      }
+    }
+    ctx.restore();
+  }
+
+  // Hanging strand (128 x 256): full at the top, single small blossoms at the tip
+  for (let i = 0; i < 58; i++) {
+    const t = i / 57;
+    const w = 44 * (1 - t * 0.8);
+    flower(320 + (rng() - 0.5) * 2 * w, 276 + t * 216, 19 - t * 8, 0.86 + rng() * 0.14);
+  }
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(388, 256, 124, 256);
+  return atlasTex(ctx, 512, [246, 218, 226], aniso);
+}
+
+/** Korean pine atlas: three fans of long needles plus an opaque patch, painted as light values. */
+function buildPineAtlas(aniso) {
+  const rng = makeRng(5113);
+  const [, ctx] = makeCanvas(512);
+  function fan(x, y, len, tone) {
+    const needles = 34;
+    for (let i = 0; i < needles; i++) {
+      // Mostly up and out, a few drooping
+      const a = -Math.PI / 2 + ((i / (needles - 1)) * 2 - 1) * 2.05 + (rng() - 0.5) * 0.12;
+      const l = len * (0.78 + rng() * 0.3) * (1 - Math.abs(a + Math.PI / 2) * 0.12);
+      const ex = x + Math.cos(a) * l;
+      const ey = y + Math.sin(a) * l;
+      const nx = -Math.sin(a) * 2.5;
+      const ny = Math.cos(a) * 2.5;
+      const g = ctx.createLinearGradient(x, y, ex, ey);
+      const v0 = Math.round(118 * tone);
+      const v1 = Math.round(Math.min(255, 250 * tone * (0.9 + rng() * 0.14)));
+      g.addColorStop(0, `rgb(${v0},${v0},${v0})`);
+      g.addColorStop(1, `rgb(${v1},${v1},${Math.round(v1 * 0.94)})`);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(x - nx, y - ny);
+      ctx.lineTo(x + nx, y + ny);
+      ctx.lineTo(ex + nx * 0.3, ey + ny * 0.3);
+      ctx.lineTo(ex - nx * 0.3, ey - ny * 0.3);
+      ctx.fill();
+    }
+  }
+  for (const [tx, ty] of [[0, 0], [256, 0], [0, 256]]) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(tx + 2, ty + 2, 252, 252);
+    ctx.clip();
+    for (const [count, spread, tone, yy] of [[7, 74, 0.66, 150], [6, 62, 0.84, 158], [4, 44, 1.0, 172]]) {
+      for (let i = 0; i < count; i++) {
+        const u = count === 1 ? 0 : (i / (count - 1)) * 2 - 1;
+        fan(tx + 128 + u * spread + (rng() - 0.5) * 14, ty + yy + Math.abs(u) * 14 + (rng() - 0.5) * 34, 66 + rng() * 16, tone);
+      }
+    }
+    ctx.restore();
+  }
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(388, 256, 124, 256);
+  return atlasTex(ctx, 512, [150, 150, 142], aniso);
+}
+
+/**
+ * Tree bark: long interlocking plates with dark furrows, painted as light values (the trunk's
+ * vertex colours tint it). Tiles in both directions.
+ */
+function buildTreeBarkMaps(aniso) {
+  const rng = makeRng(6121);
+  const [cCol, ctxC] = makeCanvas(512);
+  const [cBmp, ctxB] = makeCanvas(512);
+  ctxC.fillStyle = '#a29a95';
+  ctxC.fillRect(0, 0, 512, 512);
+  ctxB.fillStyle = '#1c1c1c';
+  ctxB.fillRect(0, 0, 512, 512);
+  const cols = 7;
+  const cw = 512 / cols;
+  for (let c = 0; c < cols; c++) {
+    let y = -rng() * 120;
+    while (y < 512) {
+      const h = 90 + rng() * 130;
+      const w = cw * (0.70 + rng() * 0.22);
+      const x = c * cw + (cw - w) / 2 + (rng() - 0.5) * 10;
+      const v = 196 + rng() * 40;
+      const bend = (rng() - 0.5) * 22;
+      for (const oy of [0, -512, 512]) {
+        for (const ox of [0, -512, 512]) {
+          const X = x + ox;
+          const Y = y + oy;
+          if (X > 520 || X + w < -8 || Y > 520 || Y + h < -8) continue;
+          for (const [ctx, bump] of [[ctxC, false], [ctxB, true]]) {
+            const g = ctx.createLinearGradient(X, 0, X + w, 0);
+            const s = (k) => {
+              const q = Math.round(bump ? k * 225 : v * (0.76 + k * 0.28));
+              return bump ? `rgb(${q},${q},${q})` : `rgb(${q},${Math.round(q * 0.975)},${Math.round(q * 0.95)})`;
+            };
+            g.addColorStop(0, s(0.35));
+            g.addColorStop(0.28, s(1));
+            g.addColorStop(0.7, s(0.85));
+            g.addColorStop(1, s(0.2));
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.moveTo(X + w * 0.5, Y);
+            ctx.bezierCurveTo(X + w * 1.1, Y + h * 0.15, X + w + bend, Y + h * 0.8, X + w * 0.5 + bend * 0.4, Y + h - 5);
+            ctx.bezierCurveTo(X + bend, Y + h * 0.8, X - w * 0.1, Y + h * 0.15, X + w * 0.5, Y);
+            ctx.fill();
+          }
+        }
+      }
+      y += h * 0.86;
+    }
+  }
+  return {
+    treeBarkColor: toTex(cCol, { srgb: true, aniso }),
+    treeBarkBump: toTex(cBmp, { srgb: false, aniso })
+  };
 }
 
 /**
@@ -814,6 +962,124 @@ function buildSpringSkyTexture(aniso) {
   tex.anisotropy = aniso;
   tex.needsUpdate = true;
   return tex;
+}
+
+/**
+ * Afternoon sky: painted lavender-to-peach dome with heaped cream clouds (Afternoon mood only).
+ */
+function buildAfternoonSkyTexture() {
+  const rng = makeRng(2207);
+  const W = 2048;
+  const H = 1024;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d');
+
+  // Blue-lavender overhead melting into a peach horizon (row 512)
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0.0, '#5668a6');
+  grad.addColorStop(0.2, '#7178b4');
+  grad.addColorStop(0.33, '#9187bd');
+  grad.addColorStop(0.42, '#b898bb');
+  grad.addColorStop(0.475, '#d9abb0');
+  grad.addColorStop(0.505, '#e6c0ab');
+  grad.addColorStop(0.56, '#a899ab');
+  grad.addColorStop(1.0, '#7b7a86');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Value noise that wraps around the dome
+  const lattice = new Float32Array(256 * 256);
+  for (let i = 0; i < lattice.length; i++) lattice[i] = rng();
+  function noise(x, y, period) {
+    const x0 = Math.floor(x);
+    const y0 = Math.floor(y);
+    let fx = x - x0;
+    let fy = y - y0;
+    fx = fx * fx * (3 - 2 * fx);
+    fy = fy * fy * (3 - 2 * fy);
+    const xa = ((x0 % period) + period) % period;
+    const xb = (xa + 1) % period;
+    const ya = (y0 & 255) * 256;
+    const yb = ((y0 + 1) & 255) * 256;
+    const top = lattice[ya + xa] + (lattice[ya + xb] - lattice[ya + xa]) * fx;
+    const low = lattice[yb + xa] + (lattice[yb + xb] - lattice[yb + xa]) * fx;
+    return top + (low - top) * fy;
+  }
+  // Rounded, cauliflower-like bumps: 1 at the crown of each billow, creases between them
+  const billow = (x, y, period) => Math.sqrt(Math.abs(noise(x, y, period) * 2 - 1));
+
+  // Heaped cumulus banks: [centre x, flat base y, half width, height]
+  const banks = [];
+  for (let i = 0; i < 10; i++) banks.push([(i + rng() * 0.6) * (W / 10), 474 + rng() * 14, 90 + rng() * 80, 26 + rng() * 22]);
+  for (let i = 0; i < 8; i++) banks.push([(i + 0.2 + rng() * 0.6) * (W / 8), 428 + rng() * 30, 90 + rng() * 80, 58 + rng() * 48]);
+  for (let i = 0; i < 4; i++) banks.push([(i + rng() * 0.8) * (W / 4), 322 + rng() * 40, 110 + rng() * 90, 36 + rng() * 24]);
+
+  const Y0 = 200;
+  const rows = 300;
+  const density = new Float32Array(W * rows);
+  for (const [cx, base, hw, h] of banks) {
+    const reach = hw * 1.25;
+    const skew = (rng() - 0.5) * 0.7;
+    const crownAt = rng() * 6.28;
+    for (let y = Math.max(0, Math.floor(base - h * 1.5 - Y0)); y < Math.min(rows, base + 16 - Y0); y++) {
+      const up = (base - (y + Y0)) / h; // 0 at the flat base, 1 at the crown
+      for (let dx = -Math.floor(reach); dx <= reach; dx++) {
+        const u = dx / hw;
+        const dome = (1 - u * u) * (0.72 + 0.28 * Math.sin(u * 4.5 + crownAt) + skew * u);
+        const col = (((Math.floor(cx) + dx) % W) + W) % W;
+        const row = y + Y0;
+        const belly = (noise(col / 32, 9.5, 64) - 0.5) * 0.3;
+        let d = up >= belly ? dome - up : dome - up + (up - belly) * 5;
+        if (d < -0.6) continue;
+        // Bend the noise so its grid never shows
+        const px = col + (noise(col / 32, row / 30, 64) - 0.5) * 17;
+        const py = row + (noise(col / 32 + 19, row / 30, 64) - 0.5) * 15;
+        d += (billow(px / 32, py / 27, 64) - 0.58) * 0.80 + (billow(px / 16 + 7, py / 14, 128) - 0.58) * 0.42 + (billow(px / 8 + 3, py / 7.5, 256) - 0.55) * 0.16;
+        const k = y * W + col;
+        if (d > density[k]) density[k] = d;
+      }
+    }
+  }
+  const img = ctx.getImageData(0, Y0, W, rows);
+  const shade = [128, 112, 168];
+  const body = [190, 154, 180];
+  const crown = [242, 212, 190];
+  const step = (e0, e1, v) => {
+    const t = Math.min(1, Math.max(0, (v - e0) / (e1 - e0)));
+    return t * t * (3 - 2 * t);
+  };
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < W; x++) {
+      const d = density[y * W + x];
+      if (d <= 0.02) continue;
+      // Less cloud toward the upper right means this spot faces the sun
+      const near = density[Math.max(0, y - 5) * W + ((x + 4) % W)];
+      const far = density[Math.max(0, y - 15) * W + ((x + 11) % W)];
+      const lit = 0.40 + (d - near) * 0.85 + (d - far) * 0.55;
+      const a0 = step(0.02, 0.2, d) * 0.96;
+      const w1 = step(0.12, 0.5, lit);
+      const w2 = step(0.48, 0.92, lit);
+      const k = (y * W + x) * 4;
+      for (let c3 = 0; c3 < 3; c3++) {
+        let v = shade[c3] + (body[c3] - shade[c3]) * w1;
+        v += (crown[c3] - v) * w2;
+        img.data[k + c3] += (v - img.data[k + c3]) * a0;
+      }
+    }
+  }
+  ctx.putImageData(img, 0, Y0);
+
+  // Warm haze over the horizon
+  const haze = ctx.createLinearGradient(0, 430, 0, 540);
+  haze.addColorStop(0, 'rgba(236,200,182,0)');
+  haze.addColorStop(0.7, 'rgba(236,202,182,0.45)');
+  haze.addColorStop(1, 'rgba(220,186,182,0.2)');
+  ctx.fillStyle = haze;
+  ctx.fillRect(0, 430, W, 110);
+
+  return toTex(c, { srgb: true, aniso: 1 });
 }
 
 /**
@@ -1458,7 +1724,9 @@ export function createProceduralPBRTextures(aniso = 4) {
   const bark = buildCherryBarkMaps(aniso);
   const grass = buildMossyGrassMaps(aniso);
   const sakuraCardTex = buildSakuraAlphaCard(aniso);
-  const evergreenCardTex = buildEvergreenAlphaCard(aniso);
+  const blossomAtlasTex = buildBlossomAtlas(aniso);
+  const pineAtlasTex = buildPineAtlas(aniso);
+  const treeBark = buildTreeBarkMaps(aniso);
   const shrubLeafCardTex = buildShrubLeafAlphaCard(aniso);
   const grassTuftCardTex = buildGrassTuftAlphaCard(aniso);
   const skyTex = buildSpringSkyTexture(aniso);
@@ -1478,8 +1746,11 @@ export function createProceduralPBRTextures(aniso = 4) {
     ...hanji,
     ...bark,
     ...grass,
+    skyAfternoonTex: buildAfternoonSkyTexture(),
     sakuraCardTex,
-    evergreenCardTex,
+    blossomAtlasTex,
+    pineAtlasTex,
+    ...treeBark,
     shrubLeafCardTex,
     grassTuftCardTex,
     skyTex,

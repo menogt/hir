@@ -42,7 +42,8 @@ import {
   windUniforms,
   createRng,
   createMaterialLibrary,
-  globalBatchStaticScene
+  globalBatchStaticScene,
+  moodUniforms
 } from './src/art/materials.js';
 import { getTerrainHeight, buildTerrainAndFoliage } from './src/art/terrain.js';
 import { buildSakuraTrees } from './src/art/trees.js';
@@ -126,6 +127,17 @@ const { textures } = lib;
 
 // Rich hand-painted stylized sky dome & procedural PMREM environment reflections
 const skyMat = new T.MeshBasicMaterial({ map: textures.skyTex, side: T.BackSide, fog: false });
+// The Afternoon mood has its own painted sky, blended in by moodUniforms.uAfternoon
+skyMat.onBeforeCompile = (shader) => {
+  shader.uniforms.uAfternoon = moodUniforms.uAfternoon;
+  shader.uniforms.uAfternoonSky = { value: textures.skyAfternoonTex };
+  shader.fragmentShader =
+    'uniform float uAfternoon;\nuniform sampler2D uAfternoonSky;\n' +
+    shader.fragmentShader.replace(
+      '#include <map_fragment>',
+      'diffuseColor *= mix(texture2D(map, vMapUv), texture2D(uAfternoonSky, vMapUv), uAfternoon);'
+    );
+};
 const skyDome = new T.Mesh(new T.SphereGeometry(295, 36, 20), skyMat);
 skyDome.position.set(0, 0, 48);
 skyDome.rotation.y = Math.PI * 0.5;
@@ -133,9 +145,12 @@ scene.add(skyDome);
 
 const pmrem = new T.PMREMGenerator(renderer);
 const envScene = new T.Scene();
-envScene.add(new T.Mesh(new T.SphereGeometry(20, 24, 16), skyMat.clone()));
-const envRT = pmrem.fromScene(envScene, 0.04);
-scene.environment = envRT.texture;
+const envSkyMat = new T.MeshBasicMaterial({ map: textures.skyTex, side: T.BackSide });
+envScene.add(new T.Mesh(new T.SphereGeometry(20, 24, 16), envSkyMat));
+const envDay = pmrem.fromScene(envScene, 0.04).texture;
+envSkyMat.map = textures.skyAfternoonTex;
+const envAfternoon = pmrem.fromScene(envScene, 0.04).texture;
+scene.environment = envDay;
 scene.environmentIntensity = 0.5;
 pmrem.dispose();
 
@@ -215,7 +230,9 @@ function updateSunShadowCenter(cx, cz, force = false) {
   renderer.shadowMap.needsUpdate = true;
 }
 
-const coolFill = new T.DirectionalLight('#6b88ff', 0.36);
+const FILL_DAY = new T.Color('#6b88ff');
+const FILL_AFTERNOON = new T.Color('#c3a6ee');
+const coolFill = new T.DirectionalLight(FILL_DAY, 0.36);
 coolFill.position.set(-24, 18, -22);
 scene.add(coolFill);
 
@@ -357,10 +374,13 @@ const staticArchBatch = globalBatchStaticScene(
     palace.group,
     lanterns.group,
     shrineGroup,
+    pavilion.swanPier.group,
+    pavilion.balloonPad.group,
+    swanLakeWorld.group,
     ...landmarkGroups
   ],
   lib,
-  dynamicSkipList
+  [...dynamicSkipList, ...swanLakeWorld.dynamicMeshes]
 );
 
 // Solid architectural surfaces used by the 3D camera obstruction raycaster (walls, ceilings, roofs, arches)
@@ -849,18 +869,18 @@ const MOOD_PRESETS = [
   {
     key: 'golden',
     label: 'Afternoon',
-    bg: new T.Color('#c79786'),
-    fog: new T.Color('#d4a994'),
-    fogDensity: 0.0024,
-    skyTint: new T.Color('#ffdec2'),
-    sunColor: new T.Color('#ffbe70'),
-    sunInt: 2.65,
-    hemiSky: new T.Color('#eba886'),
-    hemiGround: new T.Color('#424426'),
-    hemiInt: 0.62,
-    lightScale: 1.08,
+    bg: new T.Color('#d3bfd2'),
+    fog: new T.Color('#d8c0cc'),
+    fogDensity: 0.0026,
+    skyTint: new T.Color('#ffffff'),
+    sunColor: new T.Color('#ffd8ac'),
+    sunInt: 2.6,
+    hemiSky: new T.Color('#d6c6ec'),
+    hemiGround: new T.Color('#74704c'),
+    hemiInt: 0.8,
+    lightScale: 0.8,
     starOp: 0.0,
-    moonOp: 0.08
+    moonOp: 0.0
   },
   {
     key: 'twilight',
@@ -1091,6 +1111,7 @@ if ($('entryStatusExtra')) $('entryStatusExtra').textContent = entryGreeting.ext
 moodIndex = getRealTimeMoodIndex();
 {
   const initMood = MOOD_PRESETS[moodIndex];
+  moodUniforms.uAfternoon.value = initMood.key === 'golden' ? 1 : 0;
   scene.background.copy(initMood.bg);
   scene.fog.color.copy(initMood.fog);
   scene.fog.density = initMood.fogDensity;
@@ -3562,6 +3583,10 @@ function frame(now) {
   const cAmt = catState.intensity;
   const targetMood = MOOD_PRESETS[moodIndex];
   const moodLerp = reduced ? 1 : 1 - Math.exp(-dt * 2.8);
+  const afternoonTarget = targetMood.key === 'golden' ? 1 - cAmt : 0;
+  moodUniforms.uAfternoon.value = T.MathUtils.lerp(moodUniforms.uAfternoon.value, afternoonTarget, moodLerp);
+  scene.environment = moodUniforms.uAfternoon.value > 0.5 ? envAfternoon : envDay;
+  coolFill.color.lerpColors(FILL_DAY, FILL_AFTERNOON, moodUniforms.uAfternoon.value);
   scene.background.lerp(targetMood.bg, moodLerp);
   scene.fog.color.lerp(targetMood.fog, moodLerp);
   scene.fog.density = T.MathUtils.lerp(scene.fog.density, targetMood.fogDensity, moodLerp);
