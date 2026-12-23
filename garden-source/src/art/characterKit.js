@@ -1,7 +1,7 @@
 import * as T from 'three';
 
 /**
- * Tools for characters that are modelled in code (characterHerbalist.js):
+ * Tools for characters that are modelled in code (characterHerbalist.js, characterSeonbi.js):
  *  - ModelBuilder collects grids, tubes and ellipsoids into ONE skinned mesh with one painted texture
  *  - createAvatarSkeleton makes the bones that createRiggedCharacterAvatar() animates
  *  - the painters draw gold embroidery (cranes, lotuses, blossoms, vines) onto a canvas
@@ -183,7 +183,33 @@ export class ModelBuilder {
   }
 }
 
-// ---------------------------------------------------------------------------- embroidery
+// ---------------------------------------------------------------------------- painting
+/** Square canvas with two helpers: draw inside one region [x, y, w, h], and make a linear gradient. */
+export function createPainter(size) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const g = canvas.getContext('2d');
+  return {
+    canvas,
+    g,
+    inRegion([x, y, w, h], draw) {
+      g.save();
+      g.beginPath();
+      g.rect(x, y, w, h);
+      g.clip();
+      g.translate(x, y);
+      draw(w, h);
+      g.restore();
+    },
+    fade(x0, y0, x1, y1, stops) {
+      const f = g.createLinearGradient(x0, y0, x1, y1);
+      stops.forEach(([at, col]) => f.addColorStop(at, col));
+      return f;
+    }
+  };
+}
+
+// Embroidery
 const GOLD = ['#f1d27c', '#d9ab4a', '#b98a35'];
 export function goldInk(g, x, y, h, colours = GOLD) {
   const ink = g.createLinearGradient(x, y - h, x, y + h);

@@ -249,3 +249,33 @@ export function addHand(m, s, skin) {
   });
   m.tube([spot(0.012, 0.018, -0.002), spot(0.036, 0.034, -0.007), spot(0.057, 0.041, -0.012), spot(0.061, 0.0415, -0.013)], (t) => [0.0095, 0.009, 0.0072, 0.003][Math.round(t * 3)], V(0, 0, 1), uv, HANDW, { nu: 8, shade: () => 0.97 });
 }
+
+/** Ornamental knot: four loops around a heart. */
+export function addKnot(m, c, r, cord, heart, w) {
+  for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+    const loop = Array.from({ length: 11 }, (_, i) => {
+      const a = (i / 10) * Math.PI * 2;
+      return c.clone().add(V((dx * 0.62 + Math.cos(a) * 0.46) * r, (dy * 0.62 + Math.sin(a) * 0.46) * r, 0.002));
+    });
+    m.tube(loop, () => r * 0.13, V(0, 0, 1), () => cord, w, { nu: 6, caps: false });
+  }
+  m.ellipsoid(c.clone().add(V(0, 0, 0.003)), [r * 0.32, r * 0.32, r * 0.24], heart, w, { nu: 8, nv: 5 });
+}
+
+/** Silk tassel hanging from `top` to `end` under a round cap. */
+export function addTassel(m, top, end, cap, silk, w, r = 0.0155) {
+  m.ellipsoid(top, [r * 0.68, r * 0.9, r * 0.68], cap, w, { nu: 10, nv: 6 });
+  m.tube([top.clone().add(V(0, -0.008, 0)), top.clone().lerp(end, 0.3), top.clone().lerp(end, 0.7), end], (t) => lerp(r * 0.62, r, t), V(1, 0, 0), () => silk, w, { nu: 14, shade: (u, t) => (t > 0.99 ? 0.7 : 0.88 + 0.12 * Math.sin(u * Math.PI * 14)) });
+}
+
+// ---------------------------------------------------------------------------- movement
+export const toward = (from, to, k) => from + (to - from) * k;
+
+/** Sitting on the floor under a long skirt: shins tucked back. */
+export function kneel(b, amount) {
+  if (amount < 0.01) return;
+  for (const side of ['Left', 'Right']) {
+    b[`${side}Thigh`].rotation.x = toward(b[`${side}Thigh`].rotation.x, 1.42, amount);
+    b[`${side}Foot`].rotation.x = toward(b[`${side}Foot`].rotation.x, 0.9, amount);
+  }
+}

@@ -94,6 +94,7 @@ function enhanceRiggedMaterial(origMat, cacheKey, faceSpec, isPrince = false, sk
           spread.y = max(low, 0.05 * exp(-over * 11.0) + 0.012 + 0.012 * sin(around * 9.0) * smoothstep(0.02, 0.15, over));
           spread.xz += normalize(position.xz) * (over * 0.85 + 0.05 * smoothstep(0.9, 0.4, position.y));
           spread.z += 0.11 * smoothstep(0.85, 0.3, position.y) * smoothstep(-0.05, 0.3, position.z);
+          if (aCloth > 1.1) spread.y = max(0.006, spread.y - 0.012);
           if (aCloth > 1.5) spread = vec3(spread.x * 0.8, 0.004, spread.z * 0.8);
           transformed = mix(transformed, spread, pool);
         }`

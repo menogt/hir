@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { createRiggedCharacterAvatar } from './hanbokGirlAvatar.js';
-import { EYE, HEAD_Y, addCollar, addHand, addHead, headAt, onHead, paintFace } from './characterParts.js';
-import { ModelBuilder, V, clamp, createAvatarSkeleton, curve, goldInk, lerp, paintBlossom, paintCrane, paintLeaf, paintLotus, paintVine, smoothstep } from './characterKit.js';
+import { EYE, HEAD_Y, addCollar, addHand, addHead, addKnot, addTassel, headAt, kneel, onHead, paintFace, toward } from './characterParts.js';
+import { ModelBuilder, V, clamp, createAvatarSkeleton, createPainter, curve, goldInk, lerp, paintBlossom, paintCrane, paintLeaf, paintLotus, paintVine, smoothstep } from './characterKit.js';
 
 /**
  * The noblewoman herbalist: sage vest with gold cranes, cream sleeves with plum cuffs, a coral chima with a
@@ -30,23 +30,7 @@ const SWATCH = Object.fromEntries(Object.keys(COLOURS).map((k, i) => [k, [16 + (
 let texture = null;
 function paintTexture() {
   if (texture) return texture;
-  const c = document.createElement('canvas');
-  c.width = c.height = SIZE;
-  const g = c.getContext('2d');
-  const inRegion = ([x, y, w, h], draw) => {
-    g.save();
-    g.beginPath();
-    g.rect(x, y, w, h);
-    g.clip();
-    g.translate(x, y);
-    draw(w, h);
-    g.restore();
-  };
-  const fade = (x0, y0, x1, y1, stops) => {
-    const f = g.createLinearGradient(x0, y0, x1, y1);
-    stops.forEach(([at, col]) => f.addColorStop(at, col));
-    return f;
-  };
+  const { canvas, g, inRegion, fade } = createPainter(SIZE);
   const weave = (w, h, alpha) => {
     for (let i = 0; i < w * h * 0.012; i++) {
       g.fillStyle = `rgba(${i % 2 ? '255,250,240' : '90,40,40'},${alpha})`;
@@ -174,7 +158,7 @@ function paintTexture() {
   }
   inRegion(FACE, paintFace(g, { skin: COLOURS.skin, lashes: true, brow: [10, 1], lip: '#e58a82', blush: 0.42 }));
 
-  texture = new T.CanvasTexture(c);
+  texture = new T.CanvasTexture(canvas);
   texture.colorSpace = T.SRGBColorSpace;
   return texture;
 }
@@ -455,14 +439,7 @@ function buildGeometry(index) {
   m.tube([0.9, 0.86, 0.82, 0.77, 0.72, 0.67].map((y) => hang(y, 0.022)), () => 0.0032, V(1, 0, 0), flat('gold'), swing, { nu: 6 });
   const knot = (y, r) => {
     const c = hang(y, 0.026);
-    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
-      const loopPts = Array.from({ length: 11 }, (_, i) => {
-        const a = (i / 10) * Math.PI * 2;
-        return c.clone().add(V((dx * 0.62 + Math.cos(a) * 0.46) * r, (dy * 0.62 + Math.sin(a) * 0.46) * r, 0.002));
-      });
-      m.tube(loopPts, () => r * 0.13, V(0, 0, 1), flat('gold'), TASSEL, { nu: 6, caps: false });
-    }
-    m.ellipsoid(c.clone().add(V(0, 0, 0.003)), [r * 0.32, r * 0.32, r * 0.24], sw('goldDeep'), TASSEL, { nu: 8, nv: 5 });
+    addKnot(m, c, r, sw('gold'), sw('goldDeep'), TASSEL);
   };
   knot(0.838, 0.021);
   knot(0.722, 0.021);
@@ -474,9 +451,7 @@ function buildGeometry(index) {
   m.ellipsoid(jade.clone().add(V(0, 0, 0.005)), [0.011, 0.011, 0.007], sw('gold'), TASSEL, { nu: 10, nv: 6 });
   for (const dx of [-0.012, 0.013]) {
     const top = hang(0.692, 0.028).add(V(dx, 0, 0));
-    m.ellipsoid(top, [0.0105, 0.014, 0.0105], sw('gold'), TASSEL, { nu: 10, nv: 6 });
-    const end = hang(0.535, 0.03).add(V(dx * 1.5, 0, 0));
-    m.tube([top.clone().add(V(0, -0.008, 0)), top.clone().lerp(end, 0.3), top.clone().lerp(end, 0.7), end], (t) => lerp(0.0095, 0.0155, t), V(1, 0, 0), flat('tassel'), TASSEL, { nu: 14, shade: (u, t) => (t > 0.99 ? 0.7 : 0.88 + 0.12 * Math.sin(u * Math.PI * 14)) });
+    addTassel(m, top, hang(0.535, 0.03).add(V(dx * 1.5, 0, 0)), sw('gold'), sw('tassel'), TASSEL);
   }
 
   m.onSkirt = 0;
@@ -513,18 +488,11 @@ function createExtras() {
   let still = 0;
   let fan = 0;
   let drag = 0;
-  const toward = (from, to, k) => from + (to - from) * k;
   const q = new T.Quaternion();
   const facing = new T.Quaternion();
   const tilt = new T.Euler();
   return (b, { dt, time, walk, speed, sit, floorSit, emote, handsFree }) => {
-    // On the floor she kneels: shins tucked back under the skirt
-    if (floorSit > 0.01) {
-      for (const side of ['Left', 'Right']) {
-        b[`${side}Thigh`].rotation.x = toward(b[`${side}Thigh`].rotation.x, 1.42, floorSit);
-        b[`${side}Foot`].rotation.x = toward(b[`${side}Foot`].rotation.x, 0.9, floorSit);
-      }
-    }
+    kneel(b, floorSit);
     // Ribbon: trails behind at speed, hangs straight when she bends forward
     drag = toward(drag, speed, Math.min(1, dt * 4));
     const lean = b.Spine.rotation.x + b.Neck.rotation.x + b.Head.rotation.x + b.Pelvis.rotation.x;
