@@ -59,7 +59,9 @@ export function createMaterialLibrary(renderer) {
    *  2) Optional top-normal powdery winter snow dusting
    *  3) Optional `foliage`: opens camera-facing leaf cards (see foliageGeometry.js), wraps sunlight softly
    *     around the canopy and lets it glow through when the sun is behind the leaves
-   *  4) Albion stylized soft-wrapped lighting: cool slate-lavender shadow lift + warm upward bounce + subtle Fresnel silhouette rim light
+   *  4) Optional `moss` (grows on upward faces), `groundLit` (grass blades take the lawn's light on both
+   *     sides) and `ragged` (path edges break up into the grass, driven by the aEdge attribute)
+   *  5) Albion stylized soft-wrapped lighting: cool slate-lavender shadow lift + warm upward bounce + subtle Fresnel silhouette rim light
    */
   function applyStylizedShader(
     material,
@@ -72,10 +74,13 @@ export function createMaterialLibrary(renderer) {
       shatter = false,
       groundCracks = false,
       foliageBurn = false,
-      foliage = null
+      foliage = null,
+      moss = null,
+      groundLit = false,
+      ragged = false
     } = {}
   ) {
-    const key = `albion-s${snow ? `${snow.strength}-${snow.minY}` : 0}-w${wind ? `${wind.amp}-${wind.speed}` : 0}-r${rimStrength}-c${coolShadowLift}-sh${shatter ? 1 : 0}-gc${groundCracks ? 1 : 0}-fb${foliageBurn ? 1 : 0}-fo${foliage ? `${foliage.wrap}-${foliage.backlight}-${foliage.backColor.join()}` : 0}`;
+    const key = `albion-s${snow ? `${snow.strength}-${snow.minY}` : 0}-w${wind ? `${wind.amp}-${wind.speed}` : 0}-r${rimStrength}-c${coolShadowLift}-sh${shatter ? 1 : 0}-gc${groundCracks ? 1 : 0}-fb${foliageBurn ? 1 : 0}-fo${foliage ? `${foliage.wrap}-${foliage.backlight}-${foliage.backColor.join()}` : 0}-m${moss ? `${moss.minY}-${moss.strength}` : 0}-gl${groundLit ? 1 : 0}-rg${ragged ? 1 : 0}`;
     material.customProgramCacheKey = () => key;
     material.onBeforeCompile = (shader) => {
       if (wind) {
@@ -90,6 +95,7 @@ export function createMaterialLibrary(renderer) {
         (wind ? `uniform float uTime;\nuniform float uWindAmp;\n` : '') +
         `uniform float uCataclysm;\nuniform float uCataclysmTime;\nuniform vec3 uEpicenter;\n` +
         (foliage ? `attribute vec3 aCard;\n` : '') +
+        (ragged ? `attribute float aEdge;\nvarying float vEdge;\n` : '') +
         (shatter ? `attribute vec3 aShardCenter;\nattribute vec4 aShardSeed;\nvarying float vShardDamage;\n` : '') +
         `varying vec3 vAlbWorldPos;\nvarying vec3 vAlbWorldNormal;\n`;
       shader.vertexShader = vDecls + shader.vertexShader;
@@ -192,6 +198,7 @@ export function createMaterialLibrary(renderer) {
         #endif
         albWp = modelMatrix * albWp;
         vAlbWorldPos = albWp.xyz;
+        ${ragged ? 'vEdge = aEdge;' : ''}
         vec3 albWn = objectNormal;
         #ifdef USE_INSTANCING
           albWn = mat3(instanceMatrix) * albWn;
@@ -229,9 +236,48 @@ export function createMaterialLibrary(renderer) {
         `uniform float uCataclysm;\nuniform float uCataclysmTime;\nuniform vec3 uEpicenter;\n` +
         (shatter ? `varying float vShardDamage;\n` : '') +
         `varying vec3 vAlbWorldPos;\nvarying vec3 vAlbWorldNormal;\n` +
+        (ragged ? `varying float vEdge;\n` : '') +
+        (ragged || moss
+          ? `float softHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+          float softNoise(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(softHash(i), softHash(i + vec2(1.0, 0.0)), f.x), mix(softHash(i + vec2(0.0, 1.0)), softHash(i + vec2(1.0, 1.0)), f.x), f.y);
+          }\n`
+          : '') +
         voronoiHelper +
         shader.fragmentShader;
 
+      if (ragged) {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+          float edgeNoise = softNoise(vAlbWorldPos.xz * 2.1) * 0.62 + softNoise(vAlbWorldPos.xz * 6.7) * 0.38;
+          float edgeAt = vEdge + (edgeNoise - 0.5) * 0.85;
+          if (vEdge < 0.98 && edgeAt < 0.26) discard;
+          // Damp, mossy soil where gravel thins out into the lawn
+          float edgeSoil = (1.0 - smoothstep(0.26, 0.85, edgeAt)) * (1.0 - smoothstep(0.80, 1.0, vEdge));
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.52, 0.56, 0.30), edgeSoil * 0.85);`
+        );
+      }
+      if (moss) {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+          vec2 mossUv = vAlbWorldPos.xz + vAlbWorldPos.y * 0.7;
+          float mossNoise = softNoise(mossUv * 3.4) * 0.6 + softNoise(mossUv * 11.0) * 0.4;
+          float mossAmt = smoothstep(${moss.minY.toFixed(2)}, ${(moss.minY + 0.16).toFixed(2)}, normalize(vAlbWorldNormal).y + (mossNoise - 0.5) * 0.62) * ${moss.strength.toFixed(2)};
+          vec3 mossCol = mix(vec3(0.105, 0.175, 0.035), vec3(0.30, 0.40, 0.085), mossNoise);
+          diffuseColor.rgb = mix(diffuseColor.rgb, mossCol, mossAmt);`
+        );
+      }
+      if (groundLit) {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <normal_fragment_begin>',
+          '#include <normal_fragment_begin>\n  normal = normalize(vNormal);'
+        );
+      }
       if (snow) {
         const ns = snow.noiseScale || 0.9;
         shader.fragmentShader = shader.fragmentShader.replace(
@@ -332,7 +378,7 @@ export function createMaterialLibrary(renderer) {
         `vec3 albN = normalize(vAlbWorldNormal);
         vec3 albV = normalize(cameraPosition - vAlbWorldPos);
         // Double-sided alpha cards: use the visible face's normal so back faces don't glow
-        albN = gl_FrontFacing ? albN : -albN;
+        ${groundLit ? '' : 'albN = gl_FrontFacing ? albN : -albN;'}
         float albFres = pow(1.0 - clamp(dot(albN, albV), 0.0, 1.0), 2.8);
         float albUp = clamp(albN.y * 0.5 + 0.5, 0.0, 1.0);
         // Soft-stepped Genshin cel luminance band: lifts sunlit key side into warm painterliness & keeps shadows vibrant
@@ -406,19 +452,20 @@ export function createMaterialLibrary(renderer) {
     shatter: true
   });
 
-  // Original chiseled flat-shaded weathered granite boulder material (restored from pre-today 8b540c8)
+  // Weathered granite boulders: brushed stone skin, bevelled shape, moss on whatever faces the sky
   const boulderMat = new T.MeshStandardMaterial({
-    bumpMap: proc.grassBump,
-    bumpScale: 0.018,
-    roughness: 0.90,
-    metalness: 0.02,
-    flatShading: true,
+    map: proc.rockColor,
+    bumpMap: proc.rockBump,
+    bumpScale: 0.6,
+    roughness: 0.92,
+    metalness: 0.0,
     vertexColors: true
   });
   applyStylizedShader(boulderMat, {
-    snow: { strength: 0.14, minY: 0.80, noiseScale: 1.25 },
-    rimStrength: 0.22,
-    coolShadowLift: 0.16
+    snow: { strength: 0.10, minY: 0.84, noiseScale: 1.25 },
+    moss: { minY: 0.78, strength: 0.95 },
+    rimStrength: 0.08,
+    coolShadowLift: 0.10
   });
 
   // Hand-painted natural weathered granite flagstone for entrance stepping stones (zero brick grid!)
@@ -461,7 +508,7 @@ export function createMaterialLibrary(renderer) {
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1
   });
-  applyStylizedShader(gravelMat, { rimStrength: 0.04, coolShadowLift: 0.08, groundCracks: true });
+  applyStylizedShader(gravelMat, { rimStrength: 0.04, coolShadowLift: 0.08, groundCracks: true, ragged: true });
 
   const groundMat = new T.MeshStandardMaterial({
     map: proc.grassColor,
@@ -611,20 +658,28 @@ export function createMaterialLibrary(renderer) {
     roughness: 0.86,
     metalness: 0.0
   });
-  const shrubMat = new T.MeshStandardMaterial({
-    vertexColors: true,
-    bumpMap: proc.grassBump,
-    bumpScale: 0.028,
-    roughness: 0.88,
-    metalness: 0.0,
-    flatShading: true
+  const shrubMat = new T.MeshLambertMaterial({
+    map: proc.shrubAtlasTex,
+    alphaTest: 0.4,
+    vertexColors: true
   });
   applyStylizedShader(shrubMat, {
-    snow: { strength: 0.16, minY: 0.78, noiseScale: 1.45 },
-    rimStrength: 0.20,
-    rimColor: [0.85, 0.96, 0.84],
-    coolShadowLift: 0.16,
-    foliageBurn: true
+    wind: { usePosY: true, amp: 0.02, speed: 1.3 },
+    rimStrength: 0.04,
+    rimColor: [0.88, 0.96, 0.80],
+    coolShadowLift: 0.05,
+    foliageBurn: true,
+    foliage: { wrap: 0.8, backlight: 0.5, backColor: [0.95, 1.0, 0.6] }
+  });
+
+  // Grass blades and wildflowers: plain triangles lit like the lawn they grow from
+  const grassMat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
+  applyStylizedShader(grassMat, {
+    wind: { usePosY: true, amp: 0.16, speed: 1.7 },
+    rimStrength: 0.0,
+    coolShadowLift: 0.03,
+    foliageBurn: true,
+    groundLit: true
   });
 
   const dancheongSageMat = new T.MeshStandardMaterial({
@@ -1352,6 +1407,7 @@ export function createMaterialLibrary(renderer) {
       pineCanopyMat,
       blossomCardMat,
       shrubMat,
+      grassMat,
       foliage3DMat,
       dancheongSageMat,
       dancheongVermilionMat,

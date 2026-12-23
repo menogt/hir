@@ -827,6 +827,7 @@ function applyQualityPreset(level) {
     activeLightCount = LIGHT_POOL_SIZE;
   }
   atmosphere.setQuality(level);
+  terrainRes.groundCover.setDensity(level);
   snowfall.setQuality(level, renderer.getPixelRatio());
   glowPointsMat.uniforms.uPixelRatio.value = renderer.getPixelRatio();
   composer.setSize(innerWidth, innerHeight);

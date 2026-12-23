@@ -725,6 +725,147 @@ function buildBlossomAtlas(aniso) {
   return atlasTex(ctx, 512, [246, 218, 226], aniso);
 }
 
+/** Shrub atlas: three sprays of broad leaves (light values), two azalea blooms and an opaque patch. */
+function buildShrubAtlas(aniso) {
+  const rng = makeRng(7331);
+  const [, ctx] = makeCanvas(512);
+  function leaf(x, y, len, ang, tone) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(ang);
+    const w = len * (0.36 + rng() * 0.1);
+    const v = (k) => Math.min(255, Math.round(k * tone));
+    const g = ctx.createLinearGradient(0, 0, len, 0);
+    g.addColorStop(0, `rgb(${v(150)},${v(158)},${v(146)})`);
+    g.addColorStop(1, `rgb(${v(244)},${v(250)},${v(226)})`);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.bezierCurveTo(len * 0.25, -w, len * 0.75, -w * 0.85, len, 0);
+    ctx.bezierCurveTo(len * 0.75, w * 0.85, len * 0.25, w, 0, 0);
+    ctx.fill();
+    // Shaded lower half and a pale midrib
+    ctx.fillStyle = 'rgba(40,60,40,0.16)';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.bezierCurveTo(len * 0.25, w, len * 0.75, w * 0.85, len, 0);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,236,0.4)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(len * 0.08, 0);
+    ctx.lineTo(len * 0.9, 0);
+    ctx.stroke();
+    ctx.restore();
+  }
+  for (const [tx, ty] of [[0, 0], [256, 0], [0, 256]]) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(tx + 2, ty + 2, 252, 252);
+    ctx.clip();
+    for (const [count, spread, tone] of [[34, 74, 0.62], [28, 62, 0.82], [18, 42, 1.0]]) {
+      for (let i = 0; i < count; i++) {
+        const a = i * 2.4 + rng() * 0.6;
+        const d = Math.sqrt((i + 0.5) / count) * spread;
+        leaf(tx + 128 + Math.cos(a) * d, ty + 128 + Math.sin(a) * d, 40 + rng() * 16, a + (rng() - 0.5) * 1.1, tone);
+      }
+    }
+    ctx.restore();
+  }
+  // Azaleas: broad ruffled petals, deeper throat
+  for (const [bx, by, turn] of [[320, 320, 0.2], [320, 448, 0.9]]) {
+    for (let p = 0; p < 5; p++) {
+      ctx.save();
+      ctx.translate(bx, by);
+      ctx.rotate(turn + (p / 5) * Math.PI * 2);
+      const g = ctx.createLinearGradient(0, 0, 0, 58);
+      g.addColorStop(0, 'rgb(206,72,120)');
+      g.addColorStop(0.35, 'rgb(240,146,178)');
+      g.addColorStop(1, 'rgb(255,206,220)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.bezierCurveTo(-42, 16, -30, 60, -8, 57);
+      ctx.quadraticCurveTo(0, 51, 8, 58);
+      ctx.bezierCurveTo(32, 60, 40, 16, 0, 0);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(190,80,124,0.4)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.strokeStyle = 'rgba(255,238,214,0.95)';
+    ctx.lineWidth = 2.4;
+    for (let s = 0; s < 5; s++) {
+      const a = turn + s * 1.25 + 0.5;
+      ctx.beginPath();
+      ctx.moveTo(bx, by);
+      ctx.lineTo(bx + Math.cos(a) * 20, by + Math.sin(a) * 20);
+      ctx.stroke();
+    }
+  }
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(388, 256, 124, 256);
+  return atlasTex(ctx, 512, [170, 178, 160], aniso);
+}
+
+/** Boulder skin: soft brushed granite with a few long cracks, painted as light values. Tiles. */
+function buildRockMaps(aniso) {
+  const rng = makeRng(8087);
+  const [cCol, ctxC] = makeCanvas(512);
+  const [cBmp, ctxB] = makeCanvas(512);
+  ctxC.fillStyle = '#d6d4d2';
+  ctxC.fillRect(0, 0, 512, 512);
+  ctxB.fillStyle = '#909090';
+  ctxB.fillRect(0, 0, 512, 512);
+  const tiled = (x, y, reach, draw) => {
+    for (const ox of [-512, 0, 512]) for (const oy of [-512, 0, 512]) {
+      if (x + ox > -reach && x + ox < 512 + reach && y + oy > -reach && y + oy < 512 + reach) draw(x + ox, y + oy);
+    }
+  };
+  for (let i = 0; i < 260; i++) {
+    const rx = 16 + rng() * 52;
+    const ry = 6 + rng() * 16;
+    const rot = -0.7 + (rng() - 0.5) * 0.7;
+    const light = rng() > 0.48;
+    const cool = rng() > 0.5;
+    const col = light ? 'rgba(248,244,236,0.20)' : cool ? 'rgba(140,146,162,0.20)' : 'rgba(158,148,138,0.20)';
+    tiled(rng() * 512, rng() * 512, rx, (x, y) => {
+      ctxC.fillStyle = col;
+      ctxC.beginPath();
+      ctxC.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2);
+      ctxC.fill();
+      ctxB.fillStyle = light ? 'rgba(210,210,210,0.16)' : 'rgba(80,80,80,0.16)';
+      ctxB.beginPath();
+      ctxB.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2);
+      ctxB.fill();
+    });
+  }
+  for (let i = 0; i < 9; i++) {
+    const pts = [];
+    let a = rng() * 6.28;
+    let px = 0;
+    let py = 0;
+    for (let k = 0; k < 7; k++) {
+      pts.push([px, py]);
+      a += (rng() - 0.5) * 1.1;
+      px += Math.cos(a) * (18 + rng() * 26);
+      py += Math.sin(a) * (18 + rng() * 26);
+    }
+    tiled(rng() * 512, rng() * 512, 260, (x, y) => {
+      for (const [ctx, col, w, off] of [[ctxC, 'rgba(255,252,244,0.5)', 2.6, 2.2], [ctxC, 'rgba(84,82,94,0.55)', 2.4, 0], [ctxB, 'rgba(10,10,10,0.8)', 4, 0]]) {
+        ctx.strokeStyle = col;
+        ctx.lineWidth = w;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        pts.forEach(([qx, qy], k) => (k ? ctx.lineTo(x + qx + off, y + qy + off) : ctx.moveTo(x + qx + off, y + qy + off)));
+        ctx.stroke();
+      }
+    });
+  }
+  return { rockColor: toTex(cCol, { srgb: true, aniso }), rockBump: toTex(cBmp, { srgb: false, aniso }) };
+}
+
 /** Korean pine atlas: three fans of long needles plus an opaque patch, painted as light values. */
 function buildPineAtlas(aniso) {
   const rng = makeRng(5113);
@@ -1727,6 +1868,8 @@ export function createProceduralPBRTextures(aniso = 4) {
   const blossomAtlasTex = buildBlossomAtlas(aniso);
   const pineAtlasTex = buildPineAtlas(aniso);
   const treeBark = buildTreeBarkMaps(aniso);
+  const shrubAtlasTex = buildShrubAtlas(aniso);
+  const rock = buildRockMaps(aniso);
   const shrubLeafCardTex = buildShrubLeafAlphaCard(aniso);
   const grassTuftCardTex = buildGrassTuftAlphaCard(aniso);
   const skyTex = buildSpringSkyTexture(aniso);
@@ -1751,6 +1894,8 @@ export function createProceduralPBRTextures(aniso = 4) {
     blossomAtlasTex,
     pineAtlasTex,
     ...treeBark,
+    shrubAtlasTex,
+    ...rock,
     shrubLeafCardTex,
     grassTuftCardTex,
     skyTex,

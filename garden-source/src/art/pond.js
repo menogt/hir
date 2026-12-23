@@ -9,6 +9,7 @@ import {
   pondSignedDistance,
   lakeSignedDistance,
   waterSignedDistance,
+  getPlacedObstacles,
   pathCorridorSignedDistance,
   isOnBridge,
   isOnSwanPier
@@ -547,7 +548,15 @@ export function buildReflectivePond(scene, lib) {
     reedSpots.push([rx, rz, 0.78 + rng() * 0.48, rng() * Math.PI * 2]);
   }
   const reedInst = new T.InstancedMesh(reedGeo, reedMat, Math.max(1, reedSpots.length));
+  const boulders = getPlacedObstacles().filter((o) => o.kind === 'boulder');
   reedSpots.forEach(([rx, rz, sc, rot], i) => {
+    // A reed that would sprout through a boulder grows beside it instead
+    const rock = boulders.find((o) => Math.hypot(o.x - rx, o.z - rz) < o.radius * 1.15);
+    if (rock) {
+      const a = Math.atan2(rz - rock.z, rx - rock.x);
+      rx = rock.x + Math.cos(a) * rock.radius * 1.2;
+      rz = rock.z + Math.sin(a) * rock.radius * 1.2;
+    }
     dummy.position.set(rx, WATER_LEVEL - 0.05, rz);
     dummy.rotation.set(0, rot, 0);
     dummy.scale.setScalar(sc);

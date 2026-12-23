@@ -298,42 +298,42 @@ export function buildSakuraTrees(scene, lib) {
   }
 
   // ============================================================================
-  // CURATED HERO TREES MATCHING REFERENCE PHOTO FRAMING (ALL PASS canPlace!)
+  // CURATED HERO TREES (every entry passes canPlace; a blocked one would silently not appear)
   // ============================================================================
   // Left foreground & mid-left sakura canopies framing the tea house + lush center-back blossom bank
+  const BANK = { allowBankEdge: true, minPondMargin: 0.5, minPathMargin: 0.25 };
   const heroSakuras = [
-    [-15.2, 10.6, 1.24, 1.6, -0.4],
-    [-16.2, 3.2, 1.32, 1.8, -0.3],
-    [-16.6, -2.0, 1.22, 1.5, -0.2],
+    [-20.6, 10, 1.12, 1.6, -0.4, BANK],
+    [-19.2, 2, 1.32, 1.8, -0.3, BANK],
+    [-14.5, -4.9, 0.9, 1.5, -0.2, BANK],
     // Center-back continuous billowy cherry blossom ridge framing the distant mountain
     [-7.2, -13.4, 1.22, 0.5, 0.7],
-    [-3.4, -14.2, 1.28, 0.2, 0.8],
-    [0.4, -14.8, 1.24, 0.0, 0.7],
-    [4.2, -14.4, 1.26, -0.3, 0.8],
-    [-12.4, -17.6, 1.22, 0.6, 0.5],
-    [-5.2, -20.5, 1.28, 0.3, 0.4],
-    [5.2, -20.4, 1.26, -0.4, 0.4],
-    [12.8, -16.8, 1.22, -0.6, 0.5],
+    [-3, -14.1, 1.28, 0.2, 0.8, BANK],
+    [1.2, -14, 1.24, 0.0, 0.7, BANK],
+    [-11.3, -14.2, 1.12, 0.6, 0.5, BANK],
+    [-6, -23.4, 1.28, 0.3, 0.4, BANK],
+    [8.3, -24.6, 1.12, -0.4, 0.4, BANK],
+    [17, -18.6, 1.22, -0.6, 0.5, BANK],
     // Right foreground & mid-right sakura canopies arching over the right bank & jeongja
-    [12.6, 9.2, 1.36, -1.9, -0.4],
-    [14.6, 0.4, 1.30, -1.8, -0.3],
-    [15.8, -8.8, 1.24, -1.3, 0.2],
-    [11.2, 14.0, 1.22, -1.6, -0.5],
+    [14.4, 14.7, 1.12, -1.9, -0.4, BANK],
+    [16, 0.2, 1.30, -1.8, -0.3, BANK],
+    [20.4, -10.7, 1.24, -1.3, 0.2, BANK],
+    [8.6, 20.3, 1.22, -1.6, -0.5, BANK],
     // Outer soft enclosure trees
-    [-18.8, -10.8, 1.18, 0.8, 0.2],
-    [17.6, 1.6, 1.20, -0.8, 0.1],
-    [-14.6, 16.4, 1.16, 1.1, -0.6],
+    [-24.2, -12.2, 1.18, 0.8, 0.2, BANK],
+    [19, 1.7, 1.12, -0.8, 0.1, BANK],
+    [-14.6, 19.2, 1.16, 1.1, -0.6, BANK],
     // Moon Island cherry blossom & Expanded North-West Blossom Promenade + 10x Swan Lake Archipelago trees!
-    [41.6, -6.25, 0.88, 0.2, 0.1, { ignoreKeepOutKinds: ['island'], allowBankEdge: true, minPondMargin: 0.25 }],
-    [28.5, 16.0, 1.18, -0.3, -0.5, { allowBankEdge: true, minPondMargin: 0.55 }],
+    [40.7, -6.8, 0.88, 0.2, 0.1, { ignoreKeepOutKinds: ['island'], allowBankEdge: true, minPondMargin: 0.25 }],
+    [27.7, 16, 1.18, -0.3, -0.5, { allowBankEdge: true, minPondMargin: 0.55 }],
     // Dedicated hero cherry blossom trees arching directly over The Red Panda Corner (-32.8, -33.8)!
-    [-36.5, -37.5, 1.38, 2.4, 2.2, { allowBankEdge: true, minPondMargin: 0.5 }],
-    [-29.8, -38.0, 1.24, -1.6, 1.9, { allowBankEdge: true, minPondMargin: 0.5 }],
+    [-36.3, -37.5, 1.38, 2.4, 2.2, { allowBankEdge: true, minPondMargin: 0.5 }],
+    [-30, -37.9, 1.24, -1.6, 1.9, { allowBankEdge: true, minPondMargin: 0.5 }],
     // Framing sakura trees along the expanded North-West Blossom Promenade
     [-25.2, -31.8, 1.24, 0.5, 0.4],
     [-19.8, -42.5, 1.28, 0.3, 0.8],
     [-7.4, -43.0, 1.26, -0.2, 0.7],
-    [5.8, -42.6, 1.30, -0.4, 0.7],
+    [5.5, -43.8, 1.30, -0.4, 0.7, BANK],
     [16.8, -38.4, 1.24, -0.6, 0.5],
     [-38.8, -27.2, 1.22, 0.8, 0.2],
     [-39.2, -16.2, 1.18, 0.7, -0.2],

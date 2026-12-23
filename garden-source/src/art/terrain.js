@@ -1,6 +1,9 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createRng, batchStaticGroup, moodUniforms } from './materials.js';
+import { createPuffGeometry } from './foliageGeometry.js';
+import { createBoulderGeometry } from './rocks.js';
+import { buildGroundCover } from './groundCover.js';
 import {
   WATER_LEVEL,
   SWAN_LAKE,
@@ -39,13 +42,20 @@ export function pathX() {
 
 /**
  * Builds a smooth terrain-conforming pale-gravel ribbon along a CatmullRomCurve3.
+ * `aEdge` runs from 1 on the path to 0 out in the grass; the gravel shader breaks the surface up along it.
  */
 function buildPathRibbonGeometry(curve, divisions, halfWidth, yLift = 0.024) {
   const pts = curve.getPoints(divisions);
   const positions = [];
   const uvs = [];
+  const edges = [];
   const indices = [];
   let accumLen = 0;
+  const outer = halfWidth + 0.36;
+  const offsets = [-outer, -halfWidth, -halfWidth + 0.5, halfWidth - 0.5, halfWidth, outer];
+  const lifts = [0.004, yLift * 0.7, yLift, yLift, yLift * 0.7, 0.004];
+  const edgeVals = [0, 0.55, 1, 1, 0.55, 0];
+  const across = offsets.length;
 
   for (let i = 0; i < pts.length; i++) {
     const p = pts[i];
@@ -58,25 +68,23 @@ function buildPathRibbonGeometry(curve, divisions, halfWidth, yLift = 0.024) {
     const nx = -tz / len;
     const nz = tx / len;
 
-    // 4-vertex cross-section: outer feathered edge -> crown left -> crown right -> outer feathered edge
-    const offsets = [-halfWidth - 0.16, -halfWidth * 0.82, halfWidth * 0.82, halfWidth + 0.16];
-    const lifts = [-0.012, yLift, yLift, -0.012];
-    const uVals = [0.0, 0.14, 0.86, 1.0];
-
-    for (let k = 0; k < 4; k++) {
+    for (let k = 0; k < across; k++) {
       const wx = p.x + nx * offsets[k];
       const wz = p.z + nz * offsets[k];
       // Do not dip gravel ribbon into open water under the bridge span
       const baseH = isOnBridge(wx, wz, 0.1, 0.4) ? 0.04 : getGroundHeight(wx, wz);
       const wy = Math.max(WATER_LEVEL + 0.16, baseH) + lifts[k];
       positions.push(wx, wy, wz);
-      uvs.push(uVals[k], accumLen * 0.38);
+      uvs.push(0.5 + offsets[k] / (2 * halfWidth + 0.32), accumLen * 0.38);
+      // Where another path crosses, this ribbon's edge is mid-path: keep it solid
+      const inside = 1 - T.MathUtils.smoothstep(pathCorridorSignedDistance(wx, wz), -0.9, -0.35);
+      edges.push(Math.max(edgeVals[k], inside));
     }
 
     if (i < pts.length - 1) {
-      const r0 = i * 4;
-      const r1 = (i + 1) * 4;
-      for (let k = 0; k < 3; k++) {
+      const r0 = i * across;
+      const r1 = (i + 1) * across;
+      for (let k = 0; k < across - 1; k++) {
         indices.push(r0 + k, r0 + k + 1, r1 + k);
         indices.push(r0 + k + 1, r1 + k + 1, r1 + k);
       }
@@ -86,6 +94,7 @@ function buildPathRibbonGeometry(curve, divisions, halfWidth, yLift = 0.024) {
   const geo = new T.BufferGeometry();
   geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
   geo.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
+  geo.setAttribute('aEdge', new T.Float32BufferAttribute(edges, 1));
   geo.setIndex(indices);
   geo.computeVertexNormals();
   return geo;
@@ -123,243 +132,6 @@ function createSteppingStoneGeometry(rng) {
   }
   geo.computeVertexNormals();
   return geo;
-}
-
-/**
- * Chiseled, faceted Albion Online style weathered granite boulder geometry
- * with crisp planar bevel cuts, flat face normals, and baked vertical AO/sunlit vertex colors.
- */
-function createMossyBoulderGeometry(rng) {
-  // Detail-2 icosphere (320 faces) carved by many random cleave planes → bold chiseled rock facets
-  const baseGeo = new T.IcosahedronGeometry(1, 1);
-  const pos = baseGeo.attributes.position;
-  const v = new T.Vector3();
-  const off1 = rng() * 10;
-  const off2 = rng() * 10;
-
-  const cleavePlanes = [];
-  for (let i = 0; i < 13; i++) {
-    const theta = rng() * Math.PI * 2;
-    const ny = i < 3 ? 0.75 + rng() * 0.25 : -0.15 + rng() * 0.85;
-    const nr = Math.sqrt(Math.max(0, 1 - ny * ny));
-    cleavePlanes.push({
-      n: new T.Vector3(Math.cos(theta) * nr, ny, Math.sin(theta) * nr).normalize(),
-      d: 0.6 + rng() * 0.22
-    });
-  }
-
-  for (let i = 0; i < pos.count; i++) {
-    v.fromBufferAttribute(pos, i);
-    const angular =
-      Math.sin(v.x * 2.1 + off1) * Math.cos(v.y * 1.9 + off2) * 0.12 +
-      Math.sin(v.z * 3.4 - off1) * 0.06;
-    v.multiplyScalar(1.0 + angular);
-    // Slightly taller-than-wide silhouette, flattened solidly into the bank
-    v.y *= 0.92;
-    if (v.y < -0.22) v.y = -0.22 + (v.y + 0.22) * 0.2;
-
-    for (let p = 0; p < cleavePlanes.length; p++) {
-      const cp = cleavePlanes[p];
-      const proj = v.dot(cp.n);
-      if (proj > cp.d) v.addScaledVector(cp.n, -(proj - cp.d));
-    }
-    pos.setXYZ(i, v.x, v.y, v.z);
-  }
-
-  const geo = baseGeo.toNonIndexed();
-  baseGeo.dispose();
-  geo.computeVertexNormals();
-
-  const gPos = geo.attributes.position;
-  const gNorm = geo.attributes.normal;
-  const cols = new Float32Array(gPos.count * 3);
-  const cBaseAO = new T.Color('#4a4655');   // cool crevice shadow at the base
-  const cMidStone = new T.Color('#8f877b'); // warm hand-painted granite midtone
-  const cSunTop = new T.Color('#d8ccb4');   // warm sunlit ridge highlight
-  const cMossDeep = new T.Color('#46703a');
-  const cMossLit = new T.Color('#7ea24a');
-  const tmp = new T.Color();
-  const faceTint = new T.Color();
-
-  for (let f = 0; f < gPos.count; f += 3) {
-    // Face-level values so every chiseled plane reads as one painted stroke
-    const cy = (gPos.getY(f) + gPos.getY(f + 1) + gPos.getY(f + 2)) / 3;
-    const cx = (gPos.getX(f) + gPos.getX(f + 1) + gPos.getX(f + 2)) / 3;
-    const cz = (gPos.getZ(f) + gPos.getZ(f + 1) + gPos.getZ(f + 2)) / 3;
-    const ny = gNorm.getY(f);
-    const hNorm = T.MathUtils.clamp((cy + 0.25) / 0.95, 0, 1);
-    const upFacet = T.MathUtils.clamp(ny * 0.5 + 0.5, 0, 1);
-    const shadeT = T.MathUtils.clamp(hNorm * 0.55 + upFacet * 0.45, 0, 1);
-    if (shadeT < 0.5) tmp.lerpColors(cBaseAO, cMidStone, shadeT / 0.5);
-    else tmp.lerpColors(cMidStone, cSunTop, (shadeT - 0.5) / 0.5);
-
-    // Painterly jitter per chiseled plane (all triangles on one cleave plane share a tone)
-    let planeId = -1;
-    for (let p = 0; p < cleavePlanes.length; p++) {
-      const cp = cleavePlanes[p];
-      let onPlane = true;
-      for (let k = 0; k < 3 && onPlane; k++) {
-        v.fromBufferAttribute(gPos, f + k);
-        if (Math.abs(v.dot(cp.n) - cp.d) > 0.02) onPlane = false;
-      }
-      if (onPlane) { planeId = p; break; }
-    }
-    const j = Math.sin((planeId >= 0 ? planeId * 17.3 + off1 : cx * 3.1 + cz * 2.7) * 12.9898) * 43758.5453;
-    const r = planeId >= 0 ? j - Math.floor(j) : 0.5;
-    faceTint.setRGB(0.88 + r * 0.22, 0.89 + r * 0.19, 0.9 + (1 - r) * 0.12);
-    tmp.multiply(faceTint);
-
-    // Moss caps: soft green blanket on upward-facing upper planes, ragged edge via noise
-    const mossNoise = Math.sin(cx * 7.1 + off1) * Math.cos(cz * 6.3 + off2) * 0.18;
-    const mossAmt = T.MathUtils.smoothstep(ny + mossNoise, 0.5, 0.82) * T.MathUtils.smoothstep(hNorm, 0.25, 0.6);
-    if (mossAmt > 0.01) {
-      const moss = new T.Color().lerpColors(cMossDeep, cMossLit, T.MathUtils.clamp(ny * 1.1 - 0.1 + r * 0.2, 0, 1));
-      tmp.lerp(moss, mossAmt * 0.85);
-    }
-    for (let k = 0; k < 3; k++) {
-      cols[(f + k) * 3] = tmp.r;
-      cols[(f + k) * 3 + 1] = tmp.g;
-      cols[(f + k) * 3 + 2] = tmp.b;
-    }
-  }
-  geo.setAttribute('color', new T.BufferAttribute(cols, 3));
-  return geo;
-}
-
-/**
- * Chunky stylized Albion Online faceted layered shrub cushion
- * (sculpted low-poly multi-lobe foliage puffs with crisp flat planes and painted AO gradient).
- */
-function createShrubCushionGeometry(rng) {
-  const parts = [];
-  // Irregular multi-lobe clump: one big crown lobe + a ring of smaller lobes
-  const lobeSpecs = [{ x: 0.0, y: 0.42, z: 0.0, rx: 0.9, ry: 0.6, rz: 0.84 }];
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2 + rng() * 0.4;
-    const d = 0.42 + rng() * 0.16;
-    const r = 0.42 + rng() * 0.2;
-    lobeSpecs.push({ x: Math.cos(a) * d, y: 0.22 + rng() * 0.16, z: Math.sin(a) * d, rx: r, ry: r * 0.78, rz: r });
-  }
-
-  const cBase = new T.Color('#1b4032'); // deep teal ground AO
-  const cMid = new T.Color('#3f8040');  // lush leaf green
-  const cTop = new T.Color('#9fcb55');  // warm sunlit leaf tips
-  const tmp = new T.Color();
-  const v = new T.Vector3();
-  const c = new T.Vector3();
-  const n = new T.Vector3();
-  const e1 = new T.Vector3();
-  const e2 = new T.Vector3();
-
-  const shadeFor = (wy, ny, jitter) => {
-    const hNorm = T.MathUtils.clamp(wy / 0.95, 0, 1);
-    const facetSun = T.MathUtils.clamp(ny * 0.5 + 0.5, 0, 1);
-    const t = T.MathUtils.clamp(hNorm * 0.6 + facetSun * 0.4 + jitter, 0, 1);
-    if (t < 0.48) tmp.lerpColors(cBase, cMid, t / 0.48);
-    else tmp.lerpColors(cMid, cTop, (t - 0.48) / 0.52);
-    return tmp;
-  };
-
-  const lobeGeo = (s, scale, seed) => {
-    const g = new T.IcosahedronGeometry(1, 1);
-    const ni = g.toNonIndexed();
-    g.dispose();
-    const pos = ni.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      let x = pos.getX(i);
-      let y = pos.getY(i);
-      let z = pos.getZ(i);
-      const bump = 1 + Math.sin(x * 5.2 + seed) * Math.cos(z * 4.8 - seed) * 0.08;
-      x *= s.rx * bump * scale;
-      y = (y < -0.15 ? -0.15 + (y + 0.15) * 0.2 : y) * s.ry * bump * scale;
-      z *= s.rz * bump * scale;
-      pos.setXYZ(i, x + s.x, Math.max(0.02, y + s.y), z + s.z);
-    }
-    return ni;
-  };
-
-  for (let l = 0; l < lobeSpecs.length; l++) {
-    const s = lobeSpecs[l];
-    const seed = l * 3.7 + rng() * 6;
-
-    // 1) Solid inner core (fills gaps between leaves)
-    const core = lobeGeo(s, 0.86, seed);
-    core.computeVertexNormals();
-    {
-      const pos = core.attributes.position;
-      const cols = new Float32Array(pos.count * 3);
-      for (let i = 0; i < pos.count; i++) {
-        shadeFor(pos.getY(i), core.attributes.normal.getY(i), -0.12);
-        cols.set([tmp.r * 0.82, tmp.g * 0.82, tmp.b * 0.86], i * 3);
-      }
-      core.setAttribute('color', new T.BufferAttribute(cols, 3));
-    }
-    parts.push(core);
-
-    // 2) Outer leaf shingles: every facet becomes an enlarged, outward-tilted leaf plate
-    const shell = lobeGeo(s, 1.0, seed);
-    const pos = shell.attributes.position;
-    for (let f = 0; f < pos.count; f += 3) {
-      v.fromBufferAttribute(pos, f);
-      e1.fromBufferAttribute(pos, f + 1).sub(v);
-      e2.fromBufferAttribute(pos, f + 2).sub(v);
-      n.crossVectors(e1, e2).normalize();
-      c.set(0, 0, 0);
-      for (let k = 0; k < 3; k++) c.add(v.fromBufferAttribute(pos, f + k));
-      c.multiplyScalar(1 / 3);
-      const grow = 1.28 + rng() * 0.22;
-      const lift = 0.03 + rng() * 0.05;
-      for (let k = 0; k < 3; k++) {
-        v.fromBufferAttribute(pos, f + k).sub(c).multiplyScalar(grow);
-        // tip the leaf's lowest corner outward so plates overlap like shingles
-        const tip = k === 0 ? 0.05 : 0;
-        v.add(c).addScaledVector(n, lift + tip);
-        pos.setXYZ(f + k, v.x, Math.max(0.02, v.y), v.z);
-      }
-    }
-    shell.computeVertexNormals();
-    const sNorm = shell.attributes.normal;
-    const cols = new Float32Array(pos.count * 3);
-    for (let f = 0; f < pos.count; f += 3) {
-      const jitter = (rng() - 0.5) * 0.22;
-      const cy = (pos.getY(f) + pos.getY(f + 1) + pos.getY(f + 2)) / 3;
-      shadeFor(cy, sNorm.getY(f), jitter);
-      for (let k = 0; k < 3; k++) cols.set([tmp.r, tmp.g, tmp.b], (f + k) * 3);
-    }
-    shell.setAttribute('color', new T.BufferAttribute(cols, 3));
-    parts.push(shell);
-  }
-
-  // 3) Tiny blossoms dotted over the crown (pink, cream, a few golden centres)
-  const blossomCols = ['#f4a9c4', '#fbe3ec', '#ffd27a', '#f08bb0'];
-  for (let b = 0; b < 14; b++) {
-    const a = rng() * Math.PI * 2;
-    const d = Math.sqrt(rng()) * 0.95;
-    const fx = Math.cos(a) * d;
-    const fz = Math.sin(a) * d;
-    const fy = 0.36 + (1 - d) * 0.62 + rng() * 0.06;
-    const fl = new T.OctahedronGeometry(0.055 + rng() * 0.03, 0);
-    fl.scale(1, 0.55, 1);
-    fl.translate(fx, fy, fz);
-    const ni = fl.toNonIndexed();
-    fl.dispose();
-    ni.computeVertexNormals();
-    const col = new T.Color(blossomCols[b % blossomCols.length]);
-    const cols = new Float32Array(ni.attributes.position.count * 3);
-    for (let i = 0; i < ni.attributes.position.count; i++) cols.set([col.r, col.g, col.b], i * 3);
-    ni.setAttribute('color', new T.BufferAttribute(cols, 3));
-    ni.deleteAttribute('uv');
-    parts.push(ni);
-  }
-
-  parts.forEach((p) => {
-    if (!p.attributes.uv) {
-      p.setAttribute('uv', new T.BufferAttribute(new Float32Array(p.attributes.position.count * 2), 2));
-    }
-  });
-  const merged = mergeGeometries(parts, false);
-  parts.forEach((p) => p.dispose());
-  return merged;
 }
 
 /**
@@ -468,26 +240,99 @@ function buildDistantMountainRidge(scene) {
   return ridge;
 }
 
+const LAWN = { size: 292, segments: 232, cx: 38, cz: 26 };
+
+/** Height of the visible lawn mesh (its grid is coarser than getGroundHeight), so small plants sit on it. */
+function createLawnSampler(geometry) {
+  const pos = geometry.attributes.position;
+  const step = LAWN.size / LAWN.segments;
+  const row = LAWN.segments + 1;
+  return (x, z) => {
+    const gx = T.MathUtils.clamp((x - LAWN.cx + LAWN.size / 2) / step, 0, LAWN.segments - 0.001);
+    const gz = T.MathUtils.clamp((z - LAWN.cz + LAWN.size / 2) / step, 0, LAWN.segments - 0.001);
+    const i = Math.floor(gz) * row + Math.floor(gx);
+    const u = gx % 1;
+    const v = gz % 1;
+    const [a, b, c, d] = [pos.getY(i), pos.getY(i + 1), pos.getY(i + row), pos.getY(i + row + 1)];
+    // Same diagonal as PlaneGeometry's two triangles per cell
+    return u + v < 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
+  };
+}
+
+/** Soft contact shade painted into the lawn under rocks and shrubs. */
+function shadeLawnUnder(geometry, objects) {
+  const col = geometry.attributes.color;
+  const pos = geometry.attributes.position;
+  const step = LAWN.size / LAWN.segments;
+  const row = LAWN.segments + 1;
+  for (const o of objects) {
+    const reach = o.sx * 1.1 + step;
+    const gx = (o.x - LAWN.cx + LAWN.size / 2) / step;
+    const gz = (o.z - LAWN.cz + LAWN.size / 2) / step;
+    const span = Math.ceil(reach / step);
+    for (let j = Math.floor(gz) - span; j <= gz + span; j++) {
+      for (let i = Math.floor(gx) - span; i <= gx + span; i++) {
+        if (i < 0 || j < 0 || i >= row || j >= row) continue;
+        const k = j * row + i;
+        const near = 1 - Math.hypot(pos.getX(k) - o.x, pos.getZ(k) - o.z) / reach;
+        if (near <= 0) continue;
+        const shade = 1 - 0.42 * near;
+        col.setXYZ(k, col.getX(k) * shade, col.getY(k) * shade, col.getZ(k) * (shade * 0.94 + 0.06));
+      }
+    }
+  }
+  col.needsUpdate = true;
+}
+
+/** Azalea cushion: a many-lobed cloud of leaf sprays with a scatter of single pink blooms. */
+function createAzaleaGeometry(rng) {
+  const cell = (x, y) => ({ u0: (x + 0.01), v0: (y + 0.01), u1: (x + 0.49), v1: (y + 0.49) });
+  const bloom = (y) => ({ u0: 0.504, v0: y + 0.004, u1: 0.746, v1: y + 0.246 });
+  const deep = new T.Color('#23502c');
+  const leaf = new T.Color('#4f8a38');
+  const tip = new T.Color('#a5c95a');
+  const geo = createPuffGeometry({
+    rng,
+    cards: 120,
+    cardSize: 0.27,
+    flat: 0.8,
+    lobes: 8,
+    lobeDepth: 0.2,
+    minY: -0.35,
+    upBias: 0.3,
+    ramp: (t, out) => (t < 0.55 ? out.lerpColors(deep, leaf, t / 0.55) : out.lerpColors(leaf, tip, (t - 0.55) / 0.45)),
+    coreColor: new T.Color('#1f4427'),
+    shellJitter: 0.14,
+    coreScale: 0.84,
+    coreDetail: 1,
+    tiles: [cell(0, 0), cell(0.5, 0), cell(0, 0.5)],
+    coreUv: [0.88, 0.75],
+    blooms: { count: 17, size: 0.105, tiles: [bloom(0.5), bloom(0.75)], colors: ['#ffffff', '#ffe9ee', '#fff4ec'] }
+  });
+  geo.translate(0, 0.28, 0);
+  return geo;
+}
+
 export function buildTerrainAndFoliage(scene, lib) {
   const rng = createRng(1042);
   const { materials } = lib;
   const dummy = new T.Object3D();
 
   // 1. Sculpted mossy Korean spring terrain mesh (expanded to support the full 5-zone Joseon Palace + Expanded Secret Garden + 10x Swan Lake Archipelago)
-  const gGeo = new T.PlaneGeometry(292, 292, 232, 232);
+  const gGeo = new T.PlaneGeometry(LAWN.size, LAWN.size, LAWN.segments, LAWN.segments);
   gGeo.rotateX(-Math.PI / 2);
   const pos = gGeo.attributes.position;
   const col = new Float32Array(pos.count * 3);
-  const cMoss = new T.Color('#5f9a3c');
+  const cMoss = new T.Color('#6ba341');
   const cMossLight = new T.Color('#93c24c');
-  const cBank = new T.Color('#3a7840');
+  const cBank = new T.Color('#4c8a3f');
   const cPondBed = new T.Color('#1f4a4c');
   const cPocket = new T.Color('#b49a6c');
   const tmp = new T.Color();
 
   for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i) + 38.0;
-    const z = pos.getZ(i) + 26.0;
+    const x = pos.getX(i) + LAWN.cx;
+    const z = pos.getZ(i) + LAWN.cz;
     pos.setX(i, x);
     pos.setZ(i, z);
     const y = getGroundHeight(x, z);
@@ -796,7 +641,9 @@ export function buildTerrainAndFoliage(scene, lib) {
     }
   }
 
-  const boulderGeo = createMossyBoulderGeometry(rng);
+  // The old boulder shape drew 41 numbers from this generator. Skipping them keeps every shrub in its place.
+  for (let i = 0; i < 41; i++) rng();
+  const boulderGeo = createBoulderGeometry(createRng(5150));
   const boulderMat = materials.boulderMat || materials.stoneMat;
   const boulderInst = new T.InstancedMesh(boulderGeo, boulderMat, Math.max(1, boulderData.length));
   boulderInst.castShadow = false;
@@ -804,10 +651,9 @@ export function buildTerrainAndFoliage(scene, lib) {
   boulderData.forEach((b, i) => {
     dummy.position.set(b.x, b.y, b.z);
     dummy.rotation.set(b.rx, b.ry, b.rz);
-    dummy.scale.set(b.sx, b.sy, b.sz);
+    dummy.scale.set(b.sx, b.sy * 1.25, b.sz);
     dummy.updateMatrix();
     boulderInst.setMatrixAt(i, dummy.matrix);
-    // Keep neutral-bright variation so baked Albion rock facet colors & sunlit bevels pop cleanly
     const shade = 0.88 + rng() * 0.18;
     boulderInst.setColorAt(i, new T.Color(shade * 1.0, shade * 0.98, shade * 0.97));
   });
@@ -904,8 +750,8 @@ export function buildTerrainAndFoliage(scene, lib) {
     }
   }
 
-  const shrubGeo = createShrubCushionGeometry(rng);
-  const shrubMat = materials.shrubMat || materials.foliage3DMat;
+  const shrubGeo = createAzaleaGeometry(createRng(777));
+  const shrubMat = materials.shrubMat;
   const shrubInst = new T.InstancedMesh(shrubGeo, shrubMat, Math.max(1, shrubData.length));
   shrubInst.castShadow = false;
   shrubInst.receiveShadow = true;
@@ -921,8 +767,12 @@ export function buildTerrainAndFoliage(scene, lib) {
   shrubInst.count = shrubData.length;
   scene.add(shrubInst);
 
-  // 7. Distant hazy snow-capped blue Korean mountain ridge
+  // 7. Contact shade, then grass, wildflowers and edging cobbles
+  shadeLawnUnder(gGeo, [...boulderData, ...shrubData]);
+  const groundCover = buildGroundCover(scene, materials, { heightAt: createLawnSampler(gGeo), boulders: boulderData, shrubs: shrubData });
+
+  // 8. Distant hazy snow-capped blue Korean mountain ridge
   const mountainRidge = buildDistantMountainRidge(scene);
 
-  return { ground, gravelMesh, stepInst, boulderInst, shrubInst, ropeGroup, mountainRidge };
+  return { ground, gravelMesh, stepInst, boulderInst, shrubInst, ropeGroup, mountainRidge, groundCover };
 }
