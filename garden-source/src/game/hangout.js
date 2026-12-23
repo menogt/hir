@@ -334,6 +334,7 @@ body.capturing-postcard #rpgChatBox { visibility: hidden !important; }
 }
 #chatDock #toggleEmotesBtn,
 #chatDock #togglePickerBtn,
+#chatDock #closeChatBtn,
 #chatDock #expandChatBtn {
   width: 28px; padding: 0; display: grid; place-items: center; font-size: 14px;
   border-color: rgba(255,255,255,0.2); background: rgba(255,255,255,0.06); color: #fff;
@@ -341,6 +342,27 @@ body.capturing-postcard #rpgChatBox { visibility: hidden !important; }
 #chatDock #toggleEmotesBtn.open,
 #chatDock #togglePickerBtn.open,
 #chatDock #expandChatBtn.open { border-color: #f5d292; background: rgba(245,210,146,0.22); color: #f5d292; }
+
+/* closed: only a round button with the number of unread messages is left */
+#chatOpenBtn {
+  display: none; position: relative; width: 42px; height: 42px; min-height: 42px; padding: 0; border-radius: 50%;
+  place-items: center; font-size: 18px; cursor: pointer; pointer-events: auto; color: #fff7ea;
+  background: rgba(18, 22, 34, 0.62); border: 1px solid rgba(242, 229, 201, 0.34); backdrop-filter: blur(10px);
+  transition: border-color .2s, background .2s;
+}
+#chatOpenBtn:hover, #chatOpenBtn.has-unread { border-color: #f5d292; background: rgba(40, 36, 44, 0.82); }
+#chatOpenBtn .chat-unread {
+  position: absolute; top: -5px; right: -7px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px;
+  display: grid; place-items: center; background: #d8486b; color: #fff; border: 1.5px solid rgba(18, 22, 34, 0.9);
+  font: 700 11px/1 'DM Sans', sans-serif; font-variant-numeric: tabular-nums;
+}
+#chatOpenBtn .chat-unread[hidden] { display: none; }
+#chatOpenBtn .chat-unread.pop { animation: chatUnreadPop .32s ease-out; }
+@keyframes chatUnreadPop { 45% { transform: scale(1.35); } }
+@media (prefers-reduced-motion: reduce) { #chatOpenBtn .chat-unread.pop { animation: none; } }
+#rpgChatBox.closed { width: auto; }
+#rpgChatBox.closed > :not(#chatOpenBtn) { display: none !important; }
+#rpgChatBox.closed #chatOpenBtn { display: grid; }
 
 #minigameHud {
   position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 33;
@@ -471,12 +493,20 @@ export function createHangout(ctx) {
     <input id="chatInput" type="text" maxlength="160" placeholder="Press Enter to chat…" autocomplete="off" />
     <button type="button" id="togglePickerBtn" title="Emojis &amp; Cute Stickers">😊</button>
     <button type="button" id="toggleEmotesBtn" title="3D Character Emotes &amp; Sit (1–6, N)">✨</button>
-    <button type="button" id="expandChatBtn" title="Expand / Collapse chat history">⤢</button>`;
+    <button type="button" id="expandChatBtn" title="Expand / Collapse chat history">⤢</button>
+    <button type="button" id="closeChatBtn" title="Close chat (new messages are counted)" aria-label="Close chat">✕</button>`;
   chatBox.appendChild(chatDock);
+  if (matchMedia('(pointer: coarse)').matches) chatDock.querySelector('#chatInput').placeholder = 'Chat…';
+
+  const chatOpenBtn = document.createElement('button');
+  chatOpenBtn.id = 'chatOpenBtn';
+  chatOpenBtn.type = 'button';
+  chatOpenBtn.innerHTML = '💬<span class="chat-unread" hidden></span>';
+  chatBox.appendChild(chatOpenBtn);
   document.body.appendChild(chatBox);
 
   // Keep mouse wheel scrolling & clicking inside chat/picker from zooming or rotating the 3D camera
-  [chatWrap, chatPicker, emoteBar, chatDock].forEach((el) => {
+  [chatWrap, chatPicker, emoteBar, chatDock, chatOpenBtn].forEach((el) => {
     el.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
     el.addEventListener('pointerdown', (e) => e.stopPropagation());
   });
@@ -485,6 +515,55 @@ export function createHangout(ctx) {
   let chatFocusTimer = null;
   let chatFocused = false;
   let chatExpanded = false;
+  // Closed chat: when it was closed (0 = open; kept for the next visit) and which messages came in since
+  const CLOSED_KEY = 'hir_chat_closed_at';
+  let chatClosedAt = 0;
+  try {
+    chatClosedAt = Number(localStorage.getItem(CLOSED_KEY)) || 0;
+  } catch {
+    // storage unavailable: the chat simply starts open
+  }
+  const unread = new Set();
+
+  function renderUnread() {
+    const badge = chatOpenBtn.querySelector('.chat-unread');
+    const n = unread.size;
+    const text = n > 99 ? '99+' : String(n);
+    if (n && badge.textContent !== text) {
+      badge.classList.remove('pop');
+      void badge.offsetWidth; // restart the little pop
+      badge.classList.add('pop');
+    }
+    badge.textContent = text;
+    badge.hidden = !n;
+    chatOpenBtn.classList.toggle('has-unread', n > 0);
+    chatOpenBtn.title = n ? `Open chat · ${n} unread` : 'Open chat (Enter)';
+    chatOpenBtn.setAttribute('aria-label', n ? `Open chat, ${n} unread message${n > 1 ? 's' : ''}` : 'Open chat');
+  }
+  function countUnread(id) {
+    if (!chatClosedAt) return;
+    unread.add(id);
+    renderUnread();
+  }
+  function setChatClosed(on) {
+    if (on) {
+      closeChat();
+      setChatExpanded(false);
+      emoteBar.hidden = true;
+      toggleEmotesBtn.classList.remove('open');
+    }
+    chatClosedAt = on ? Date.now() : 0;
+    unread.clear();
+    try {
+      if (on) localStorage.setItem(CLOSED_KEY, String(chatClosedAt));
+      else localStorage.removeItem(CLOSED_KEY);
+    } catch {
+      // not remembered, still works for this visit
+    }
+    chatBox.classList.toggle('closed', on);
+    renderUnread();
+    if (!on) renderChatFeed(true);
+  }
 
   // 3. Mini-game & Boss HUD banner
   const mgHud = document.createElement('div');
@@ -578,6 +657,10 @@ export function createHangout(ctx) {
     } catch {
       // fresh room chat
     }
+    // messages that came in while the chat was closed on an earlier visit
+    unread.clear();
+    if (chatClosedAt) chatHistory.forEach((m) => !m.self && m.ts > chatClosedAt && unread.add(m.id));
+    renderUnread();
     renderChatFeed(true);
   }
 
@@ -611,6 +694,7 @@ export function createHangout(ctx) {
 
   function pushChat(from, text, self = false, { sticker = '', id = '', ts = Date.now(), sync = false } = {}) {
     const cleanId = id || `${ts}_${Math.random().toString(36).slice(2, 7)}`;
+    if (!self) countUnread(cleanId);
     if (chatHistory.some((m) => m.id === cleanId)) return;
     chatHistory.push({
       id: cleanId,
@@ -645,6 +729,8 @@ export function createHangout(ctx) {
         ts: Number(m.ts) || Date.now(),
         self: !!myName && String(m.from || '').toLowerCase() === myName
       });
+      const added = chatHistory[chatHistory.length - 1];
+      if (!added.self && added.ts > chatClosedAt) countUnread(cid);
       changed = true;
     }
     if (!changed) return;
@@ -728,6 +814,7 @@ export function createHangout(ctx) {
     if (document.pointerLockElement) {
       document.exitPointerLock?.();
     }
+    if (chatClosedAt) setChatClosed(false);
     chatFocused = true;
     chatBox.classList.add('typing');
     chatWrap.classList.remove('dimmed');
@@ -793,6 +880,9 @@ export function createHangout(ctx) {
       togglePickerBtn.classList.remove('open');
     }
   };
+  chatDock.querySelector('#closeChatBtn').onclick = () => setChatClosed(true);
+  chatOpenBtn.onclick = () => setChatClosed(false);
+  chatBox.classList.toggle('closed', chatClosedAt > 0);
   expandChatBtn.onclick = () => setChatExpanded(!chatExpanded);
   chatHead.querySelector('#rpgChatHeadToggle').onclick = () => setChatExpanded(!chatExpanded);
 

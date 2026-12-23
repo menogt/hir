@@ -22,6 +22,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Two new playable characters**: a noblewoman herbalist (sage jeogori, coral chima, braided updo) and a seonbi scholar (navy durumagi, horsehair gat, bamboo flute). Pick them under Party & Games; your friend sees them too.
 - **Pedal together** in the Swan Boat: the passenger's `W/A/S/D` now pedals and leans too, and pedalling at the same time is faster.
 - **Reset the Swan Boat**: pedalling without moving offers `R` to put the boat back at the pier, and there is a Reset button under Party & Games. Riders keep their seats.
+- **Close the chat**: the `✕` next to the chat field folds it into a small round button that counts unread messages. Click it or press `Enter` to open the chat again; the choice is kept for the next visit.
+- **Weather & Sky and Graphics menus**: Winter, Afternoon and Twilight, and Low, Medium and High, are listed by name and picked directly (click, or `V` and a number key) instead of being stepped through.
 
 ### Changed
 - Landmarks along the path are decoration for visitors now; the organ can still be played.

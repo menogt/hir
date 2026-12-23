@@ -85,6 +85,7 @@ import { buildDetailedBoyAvatar, BOY_WARDROBE_OUTFITS } from './src/art/characte
 import { buildHerbalistAvatar, HERBALIST_OUTFITS } from './src/art/characterHerbalist.js';
 import { buildHat, buildSeonbiAvatar, SEONBI_OUTFITS } from './src/art/characterSeonbi.js';
 import { buildAvatarShaderProbe } from './src/art/hanbokGirlAvatar.js';
+import { createOptionMenu } from './src/ui/optionMenu.js';
 import { createGame } from './src/game/game.js';
 import { isFestivalActive } from './src/game/christmas.js';
 import './style.css';
@@ -852,6 +853,7 @@ composer.addPass(outputPass);
 composer.addPass(gradePass);
 
 const QUALITY_LEVELS = ['low', 'medium', 'high'];
+let qualityMenu = null;
 let qualityIndex = mobile ? 1 : 2;
 let usePostFX = true;
 
@@ -906,17 +908,41 @@ function applyQualityPreset(level) {
   bloomPass.setSize(innerWidth, innerHeight);
   gradePass.setResolution(innerWidth, innerHeight, renderer.getPixelRatio());
   renderer.shadowMap.needsUpdate = true;
-  const qLabel = $('qualityButton')?.querySelector('.slot-label');
   const qText = level.charAt(0).toUpperCase() + level.slice(1);
-  if (qLabel) qLabel.textContent = qText;
-  else if ($('qualityButton')) $('qualityButton').textContent = `quality: ${level}`;
+  $('qualityButton').querySelector('.slot-label').textContent = qText;
+  $('qualityButton').title = `Graphics: ${qText}`;
+  qualityMenu?.refresh();
 }
 applyQualityPreset(QUALITY_LEVELS[qualityIndex]);
 
-$('qualityButton').onclick = () => {
-  qualityIndex = (qualityIndex + 1) % QUALITY_LEVELS.length;
-  applyQualityPreset(QUALITY_LEVELS[qualityIndex]);
+function setQuality(level) {
+  const idx = QUALITY_LEVELS.indexOf(level);
+  if (idx < 0) return;
+  qualityIndex = idx;
+  applyQualityPreset(level);
+}
+const beforeOptionMenu = () => {
+  exitCanvasPointerLock(true);
+  closeTodayDrawer();
+  game?.hud.closeAdventure();
+  $('map').hidden = true;
+  $('journal').hidden = true;
 };
+qualityMenu = createOptionMenu({
+  button: $('qualityButton'),
+  title: 'Graphics',
+  options: [
+    { id: 'low', icon: '🌱', label: 'Low', hint: 'Smoothest · no shadows' },
+    { id: 'medium', icon: '🌿', label: 'Medium', hint: 'Balanced · shadows on' },
+    { id: 'high', icon: '🌸', label: 'High', hint: 'Best looking · sharp with soft glow' }
+  ],
+  getValue: () => QUALITY_LEVELS[qualityIndex],
+  onPick: (level) => {
+    setQuality(level);
+    showStatusToast(`Graphics: ${level.charAt(0).toUpperCase() + level.slice(1)}`, 2200);
+  },
+  onOpen: beforeOptionMenu
+});
 
 // ============================================================================
 // SKY / LIGHTING MOOD PRESETS (Spring Daylight · Golden Afternoon · Quiet Twilight)
@@ -925,6 +951,8 @@ const MOOD_PRESETS = [
   {
     key: 'daylight',
     label: 'Winter',
+    icon: '❄',
+    hint: 'Snowfall and Christmas lights',
     bg: new T.Color('#4a4d90'),
     fog: new T.Color('#57548e'),
     fogDensity: 0.0044,
@@ -941,6 +969,8 @@ const MOOD_PRESETS = [
   {
     key: 'golden',
     label: 'Afternoon',
+    icon: '☀',
+    hint: 'Warm sun and falling petals',
     bg: new T.Color('#d3bfd2'),
     fog: new T.Color('#d8c0cc'),
     fogDensity: 0.0026,
@@ -957,6 +987,8 @@ const MOOD_PRESETS = [
   {
     key: 'twilight',
     label: 'Twilight',
+    icon: '🌙',
+    hint: 'Moon, stars and lanterns',
     bg: new T.Color('#2b3957'),
     fog: new T.Color('#3d4d6e'),
     fogDensity: 0.0042,
@@ -978,19 +1010,24 @@ function setMoodByKey(key, silent = false) {
   const idx = MOOD_PRESETS.findIndex((m) => m.key === key);
   if (idx < 0) return;
   moodIndex = idx;
-  const mLabel = $('moodButton')?.querySelector('.slot-label');
-  if (mLabel) mLabel.textContent = MOOD_PRESETS[moodIndex].label;
-  else if ($('moodButton')) $('moodButton').textContent = `sky: ${MOOD_PRESETS[moodIndex].label.toLowerCase()}`;
-  if (!silent) showStatusToast(`Sky mood: ${MOOD_PRESETS[moodIndex].label}`, 2200);
+  showMoodOnButton();
+  if (!silent) showStatusToast(`Weather: ${MOOD_PRESETS[moodIndex].label}`, 2200);
 }
-function cycleMood() {
-  moodIndex = (moodIndex + 1) % MOOD_PRESETS.length;
-  const mLabel = $('moodButton')?.querySelector('.slot-label');
-  if (mLabel) mLabel.textContent = MOOD_PRESETS[moodIndex].label;
-  else if ($('moodButton')) $('moodButton').textContent = `sky: ${MOOD_PRESETS[moodIndex].label.toLowerCase()}`;
-  showStatusToast(`Sky mood: ${MOOD_PRESETS[moodIndex].label}`, 2200);
+const moodMenu = createOptionMenu({
+  button: $('moodButton'),
+  title: 'Weather & Sky',
+  options: MOOD_PRESETS.map((m) => ({ id: m.key, icon: m.icon, label: m.label, hint: m.hint })),
+  getValue: () => MOOD_PRESETS[moodIndex].key,
+  onPick: (key) => setMoodByKey(key),
+  onOpen: beforeOptionMenu
+});
+function showMoodOnButton() {
+  const { icon, label } = MOOD_PRESETS[moodIndex];
+  $('moodButton').querySelector('.slot-icon').textContent = icon;
+  $('moodButton').querySelector('.slot-label').textContent = label;
+  $('moodButton').title = `Weather & Sky: ${label} (V)`;
+  moodMenu.refresh();
 }
-$('moodButton')?.addEventListener('click', cycleMood);
 
 // ============================================================================
 // STATUS TOAST, PROGRESS, INDEXEDDB PHOTOS & SYNTHESIZED SOUNDSCAPE
@@ -1201,8 +1238,7 @@ moodIndex = getRealTimeMoodIndex();
   moonHalo.material.opacity = initMood.moonOp;
   moonHalo.visible = initMood.moonOp > 0.02;
   curMoodLightScale = initMood.lightScale;
-  const mLabel = $('moodButton')?.querySelector('.slot-label');
-  if (mLabel) mLabel.textContent = initMood.label;
+  showMoodOnButton();
 }
 
 allInteractiveNodes.forEach((node, idx) => {
@@ -3027,7 +3063,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyJ' && !e.repeat) $('journalButton').click();
   if (e.code === 'KeyT' && !e.repeat && started) toggleTour();
   if (e.code === 'KeyL' && !e.repeat && started) releaseWishLanternAtPlayer();
-  if (e.code === 'KeyV' && !e.repeat && started) cycleMood();
+  if (e.code === 'KeyV' && !e.repeat && started) moodMenu.toggle();
   if (e.code === 'KeyP' && !e.repeat && started) toggleMouseLock();
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
@@ -4825,13 +4861,7 @@ window.testRuinPhysics = (x, z, curY = 0) => ({
 if (new URLSearchParams(location.search).get('world') === 'ruined') {
   triggerWorldCataclysm(true, { instant: true });
 }
-window.setQualityPreset = (level) => {
-  const idx = QUALITY_LEVELS.indexOf(level);
-  if (idx >= 0) {
-    qualityIndex = idx;
-    applyQualityPreset(level);
-  }
-};
+window.setQualityPreset = setQuality;
 window.teleportPlayer = (x, z, targetYaw = 0, targetPitch = null) => {
   overrideCameraView = null;
   seatedSpot = null;
