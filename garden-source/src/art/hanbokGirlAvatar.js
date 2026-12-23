@@ -44,7 +44,7 @@ function getContactShadowTexture() {
  * animated facial expressions (blinking, gentle eye glance, joyful curved ^ ^ eyes & cheek blush),
  * and optional blue-fabric-only hue recoloring for live Wardrobe switching.
  */
-function enhanceRiggedMaterial(origMat, cacheKey, faceSpec, isPrince = false) {
+function enhanceRiggedMaterial(origMat, cacheKey, faceSpec, isPrince = false, skirtPools = 0) {
   const mat = origMat.clone();
   if (mat.map) {
     mat.map.colorSpace = T.SRGBColorSpace;
@@ -73,12 +73,32 @@ function enhanceRiggedMaterial(origMat, cacheKey, faceSpec, isPrince = false) {
     uCataclysmTime: cataclysmUniforms.uCataclysmTime,
     uIsPrince: { value: isPrince ? 1.0 : 0.0 },
     uPrinceChairSit: { value: 0.0 },
-    uPrinceFloorSit: { value: 0.0 }
+    uPrinceFloorSit: { value: 0.0 },
+    uSkirtPool: { value: 0.0 }
   };
 
-  mat.customProgramCacheKey = () => `${cacheKey}-v8-${isPrince ? 'p' : 'g'}`;
+  mat.customProgramCacheKey = () => `${cacheKey}-v8-${isPrince ? 'p' : 'g'}${skirtPools ? '-pool' : ''}`;
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
+    if (skirtPools) {
+      // Sitting on the floor: the skirt sinks with her and spreads out in a circle, further in front over the knees
+      shader.vertexShader = 'uniform float uSkirtPool;\nattribute float aCloth;\n' + shader.vertexShader.replace(
+        '#include <skinning_vertex>',
+        `#include <skinning_vertex>
+        float pool = uSkirtPool * min(aCloth, 1.0) * smoothstep(0.0, 0.12, 0.92 - position.y);
+        if (pool > 0.001) {
+          float low = position.y - ${skirtPools.toFixed(3)};
+          float over = max(0.0, 0.05 - low);
+          float around = atan(position.x, position.z);
+          vec3 spread = position;
+          spread.y = max(low, 0.05 * exp(-over * 11.0) + 0.012 + 0.012 * sin(around * 9.0) * smoothstep(0.02, 0.15, over));
+          spread.xz += normalize(position.xz) * (over * 0.85 + 0.05 * smoothstep(0.9, 0.4, position.y));
+          spread.z += 0.11 * smoothstep(0.85, 0.3, position.y) * smoothstep(-0.05, 0.3, position.z);
+          if (aCloth > 1.5) spread = vec3(spread.x * 0.8, 0.004, spread.z * 0.8);
+          transformed = mix(transformed, spread, pool);
+        }`
+      );
+    }
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -307,12 +327,17 @@ function bowCurve(et) {
 }
 
 /**
- * Shared 17-bone Rigged Chibi Avatar Factory for both Hanbok Girl & Korean Prince.
+ * Shared 17-bone Rigged Chibi Avatar Factory for Hanbok Girl, Korean Prince and the characters modelled in code.
+ * The body comes from `modelUrl`, or from `buildModel()` returning a group with the same bones; `animateExtras`
+ * then moves whatever that model adds (ribbons, tassels, a fan).
  * Supports smooth walking/running, breathing idle, sitting anywhere, and synced RPG emotes
  * ('wave', 'cheer', 'dance', 'laugh', 'sparkler', 'sit', 'bow') with zero per-frame allocations!
  */
 export function createRiggedCharacterAvatar(scene, {
   modelUrl,
+  buildModel = null,
+  animateExtras = null,
+  skirtPools = 0, // how far this character sinks when sitting on the floor, if the skirt should spread out there
   shaderKey,
   faceSpec,
   isPrince = false,
@@ -506,9 +531,9 @@ export function createRiggedCharacterAvatar(scene, {
     }
   }
 
-  loadCachedGltf(modelUrl)
-    .then((gltf) => {
-      const clone = SkeletonUtils.clone(gltf.scene);
+  const modelReady = buildModel ? Promise.resolve().then(buildModel) : loadCachedGltf(modelUrl).then((gltf) => SkeletonUtils.clone(gltf.scene));
+  modelReady
+    .then((clone) => {
       riggedRoot = clone;
 
       const boneMap = {};
@@ -523,7 +548,7 @@ export function createRiggedCharacterAvatar(scene, {
           obj.receiveShadow = true;
           obj.frustumCulled = false;
           if (obj.material) {
-            charMat = enhanceRiggedMaterial(obj.material, shaderKey, faceSpec, isPrince);
+            charMat = enhanceRiggedMaterial(obj.material, shaderKey, faceSpec, isPrince, skirtPools);
             obj.material = charMat;
           }
         }
@@ -548,7 +573,7 @@ export function createRiggedCharacterAvatar(scene, {
       updateAvatar(0.016, 0, 0, false);
     })
     .catch((err) => {
-      console.error(`Failed to load ${modelUrl}:`, err);
+      console.error(`Failed to load ${modelUrl || shaderKey}:`, err);
     });
 
   let walkPhase = 0;
@@ -713,7 +738,10 @@ export function createRiggedCharacterAvatar(scene, {
     return false;
   }
 
+  let handAskedAt = -10; // something held (a sparkler) follows the right hand while this is recent
+  let clock = 0;
   function getRightHandWorldPos(outVec = _handWorldTmp) {
+    handAskedAt = clock;
     if (bones.RightHand) {
       bones.RightHand.updateWorldMatrix(true, false);
       return outVec.setFromMatrixPosition(bones.RightHand.matrixWorld);
@@ -723,6 +751,7 @@ export function createRiggedCharacterAvatar(scene, {
 
   function updateAvatar(dt, time, speed, reducedMotion = false) {
     if (!riggedRoot || !bones.Pelvis) return;
+    clock += dt;
     // undo last frame's hand-hold IK so the animation below starts from its own pose
     if (ik.touched) {
       ik.touched.forEach((bone, i) => bone.quaternion.copy(ik.saved[i]));
@@ -1223,6 +1252,18 @@ export function createRiggedCharacterAvatar(scene, {
     // hand in hand: the arm itself is posed by solveHandHold() once both characters are placed
     handHoldBlend += ((handHoldSide ? 1 : 0) - handHoldBlend) * Math.min(1, dt * 6);
 
+    if (skirtPools && charMat) charMat.userData.hanbokUniforms.uSkirtPool.value = sitBlend * (1 - elevatedW);
+    animateExtras?.(bones, {
+      dt,
+      time,
+      walk: s,
+      speed: smoothSpeed,
+      sit: sitBlend,
+      floorSit: sitBlend * (1 - elevatedW),
+      emote: activeEmote?.id || null,
+      handsFree: !handHoldSide && !vehicleSit && clock - handAskedAt > 0.5
+    });
+
     // CORRUPTED UNDEAD PRINCE: Zombie hunch, outstretched crooked arms, dragging limp, spasmodic head twitches & dark aura!
     if (isPrince) {
       const zAmt = cataclysmUniforms.uCataclysm.value;
@@ -1309,6 +1350,7 @@ export function createRiggedCharacterAvatar(scene, {
       return activeEmote?.id || null;
     },
     getRightHandWorldPos,
+    getHandWorldPosition: getRightHandWorldPos,
     setHandHold,
     solveHandHold,
     getArmInfo,
