@@ -2,6 +2,7 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createProceduralPBRTextures } from './proceduralTextures.js';
 import { SHELTER_GLSL, shelterUniforms } from './shelter.js';
+import { writeMemory } from './memoryText.js';
 
 export const PALETTE = {
   blossomDeep: '#D98DA9',
@@ -988,12 +989,12 @@ export function createMaterialLibrary(renderer) {
   pctx.fillStyle = '#4e3c30';
   pctx.textAlign = 'center';
   pctx.font = '600 18px "Plus Jakarta Sans", sans-serif';
-  pctx.fillText('JULY 27, 2026 · UNIVERSITY', 256, 232);
+  writeMemory(pctx, 'JULY 27, 2026 · UNIVERSITY', 256, 232);
   pctx.font = 'italic 600 28px "Cormorant Garamond", Georgia, serif';
-  pctx.fillText('Sustainability Group Photo', 256, 268);
+  writeMemory(pctx, 'Sustainability Group Photo', 256, 268);
   pctx.fillStyle = '#7d6858';
   pctx.font = '500 15px "Plus Jakarta Sans", sans-serif';
-  pctx.fillText('[ Reserved for Real Group Photograph ]', 256, 304);
+  writeMemory(pctx, '[ Reserved for Real Group Photograph ]', 256, 304);
   const assignmentPlaceholderTex = new T.CanvasTexture(phCanvas);
   assignmentPlaceholderTex.colorSpace = T.SRGBColorSpace;
 
@@ -1049,7 +1050,7 @@ export function createMaterialLibrary(renderer) {
   phCtx.fillStyle = 'rgba(255, 246, 235, 0.9)';
   phCtx.textAlign = 'center';
   phCtx.font = '300 54px "Plus Jakarta Sans", sans-serif';
-  phCtx.fillText('18:42', 128, 128);
+  writeMemory(phCtx, '18:42', 128, 128);
   // Warm notification card ("Hi") — high contrast against bloom
   phCtx.fillStyle = 'rgba(34, 28, 44, 0.92)';
   phCtx.strokeStyle = '#e8b878';
@@ -1061,10 +1062,10 @@ export function createMaterialLibrary(renderer) {
   phCtx.fillStyle = '#e8b878';
   phCtx.textAlign = 'left';
   phCtx.font = '700 16px "Plus Jakarta Sans", sans-serif';
-  phCtx.fillText('NEW MESSAGE', 42, 234);
+  writeMemory(phCtx, 'NEW MESSAGE', 42, 234);
   phCtx.fillStyle = '#fff5e6';
   phCtx.font = '700 30px "Plus Jakarta Sans", sans-serif';
-  phCtx.fillText('“Hi”', 42, 272);
+  writeMemory(phCtx, '“Hi”', 42, 272);
   const phoneLockTex = new T.CanvasTexture(phoneCanvas);
   phoneLockTex.colorSpace = T.SRGBColorSpace;
 
@@ -1138,7 +1139,7 @@ export function createMaterialLibrary(renderer) {
   wbCtx.fillStyle = '#24477a';
   wbCtx.textAlign = 'center';
   wbCtx.font = '700 42px "Comic Sans MS", "Segoe Print", "Plus Jakarta Sans", cursive, sans-serif';
-  wbCtx.fillText('web project!!', 0, 0);
+  writeMemory(wbCtx, 'web project!!', 0, 0);
   // Marker underline flourish
   wbCtx.strokeStyle = '#c84b6b';
   wbCtx.lineWidth = 5;
@@ -1151,7 +1152,7 @@ export function createMaterialLibrary(renderer) {
   // Small corner note "Web Project — Study Room"
   wbCtx.fillStyle = '#53687e';
   wbCtx.font = '600 16px "Plus Jakarta Sans", sans-serif';
-  wbCtx.fillText('Web Project · Study Room 02', 32, 282);
+  writeMemory(wbCtx, 'Web Project · Study Room 02', 32, 282);
   const whiteboardTex = new T.CanvasTexture(wbCanvas);
   whiteboardTex.colorSpace = T.SRGBColorSpace;
 
@@ -1274,13 +1275,13 @@ export function createMaterialLibrary(renderer) {
   chCtx.fillStyle = '#6e4e58';
   chCtx.textAlign = 'center';
   chCtx.font = 'italic 600 30px "Cormorant Garamond", Georgia, serif';
-  chCtx.fillText('Her Little Childhood Self', 256, 224);
+  writeMemory(chCtx, 'Her Little Childhood Self', 256, 224);
   chCtx.fillStyle = '#9c7883';
   chCtx.font = '500 16px "DM Sans", sans-serif';
-  chCtx.fillText('Preschool Photograph Placeholder', 256, 260);
+  writeMemory(chCtx, 'Preschool Photograph Placeholder', 256, 260);
   chCtx.fillStyle = '#b98f9b';
   chCtx.font = '500 14px "DM Sans", sans-serif';
-  chCtx.fillText('✿  warm cream · blush pink · soft peach  ✿', 256, 298);
+  writeMemory(chCtx, '✿  warm cream · blush pink · soft peach  ✿', 256, 298);
   const childhoodPhotoTex = new T.CanvasTexture(chCanvas);
   childhoodPhotoTex.colorSpace = T.SRGBColorSpace;
 

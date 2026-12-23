@@ -123,15 +123,16 @@ export function getEntryGreeting({
     lead = DAILY_WHISPERS[idx];
   }
 
-  const trailLabel =
-    memoriesFound >= totalMemories
+  const trailLabel = !totalMemories
+    ? '✿ Blossom Realm'
+    : memoriesFound >= totalMemories
       ? '✿ All Memories Found'
       : `✿ ${memoriesFound} / ${totalMemories} Memories`;
 
   let extraLabel;
   if (wishLanternCount > 0) {
     extraLabel = `✦ ${wishLanternCount} Wish ${wishLanternCount === 1 ? 'Lantern' : 'Lanterns'} Aloft`;
-  } else if (memoriesFound >= totalMemories) {
+  } else if (totalMemories && memoriesFound >= totalMemories) {
     extraLabel = '❀ Lotus in Full Bloom';
   } else if (memoriesFound >= 5) {
     extraLabel = '❀ Lotus Unfurling';

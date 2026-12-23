@@ -23,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Pedal together** in the Swan Boat: the passenger's `W/A/S/D` now pedals and leans too, and pedalling at the same time is faster.
 
 ### Changed
+- Landmarks along the path are decoration for visitors now; the organ can still be played.
 - **Garden graphics upgrade**: new sakura and Korean pines, azalea bushes, bevelled mossy granite, swaying grass and wildflowers, and path edges that fade into the lawn.
 - Tea house, pavilion and palace roofs have real tile sizes and upswept corners; beams are painted in muted dancheong colours and stonework is laid at one scale.
 - The pond has a pebble shore, clear shallows and a thin foam line; the Afternoon mood has a new painted sky.

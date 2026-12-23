@@ -18,6 +18,12 @@ function profileFromUrl() {
 /** the shared room whose save slot is active, or null for the normal profile */
 export const activeProfile = profileFromUrl();
 
+/**
+ * The memory texts open only inside this room; everywhere else the landmarks are just decoration.
+ * Checked in the page only.
+ */
+export const MEMORIES_READABLE = activeProfile === 'DEMEN';
+
 if (activeProfile) {
   try {
     const proto = Storage.prototype;

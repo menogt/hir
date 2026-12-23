@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { writeMemory } from './memoryText.js';
 
 /**
  * Helper to draw/redraw the dynamic 3D canvas texture for the "48% Unlocked" Progress Board.
@@ -31,12 +32,12 @@ export function drawProgressBoardCanvas(ctx, w, h, pct, lockedHit = false) {
   ctx.fillStyle = '#f5d292';
   ctx.font = 'bold 26px "DM Sans", sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('✦ UNLOCKING PROGRESS ✦', w * 0.5, 62);
+  writeMemory(ctx, '✦ UNLOCKING PROGRESS ✦', w * 0.5, 62);
 
   // Big percentage figure
   ctx.fillStyle = lockedHit ? '#ffb4c8' : '#fff8ec';
   ctx.font = 'bold 64px "DM Sans", sans-serif';
-  ctx.fillText(`${pct.toFixed(1)}%`, w * 0.5, 142);
+  writeMemory(ctx, `${pct.toFixed(1)}%`, w * 0.5, 142);
 
   // Progress Bar Track
   const barX = 48;
@@ -65,7 +66,7 @@ export function drawProgressBoardCanvas(ctx, w, h, pct, lockedHit = false) {
   // Footer caption
   ctx.fillStyle = lockedHit ? '#ffd6e2' : '#d8cab8';
   ctx.font = '600 21px "DM Sans", sans-serif';
-  ctx.fillText(lockedHit ? '🔒 Capped at 48.0% for now!' : 'Tap board to unlock +0.5%', w * 0.5, 250);
+  writeMemory(ctx, lockedHit ? '🔒 Capped at 48.0% for now!' : 'Tap board to unlock +0.5%', w * 0.5, 250);
 }
 
 /**
@@ -406,12 +407,12 @@ export function buildExtraMemoryLandmark({ g, memory, lib, x, y, z, animated, ad
       // Big glowing 5:07
       ctx.fillStyle = '#ffffff';
       ctx.font = 'bold 124px "DM Sans", sans-serif';
-      ctx.fillText('5:07', 256, 224);
+      writeMemory(ctx, '5:07', 256, 224);
 
       // JA-ELA destination bar
       ctx.fillStyle = '#f5d292';
       ctx.font = 'bold 54px "DM Sans", sans-serif';
-      ctx.fillText('JA-ELA', 256, 306);
+      writeMemory(ctx, 'JA-ELA', 256, 306);
 
       const signTex = new T.CanvasTexture(canvas);
       signTex.colorSpace = T.SRGBColorSpace;
@@ -804,10 +805,10 @@ export function buildExtraMemoryLandmark({ g, memory, lib, x, y, z, animated, ad
       dctx.fillStyle = '#ffe6a8';
       dctx.font = 'bold 30px "DM Sans", sans-serif';
       dctx.textAlign = 'center';
-      dctx.fillText('DEC 10', 128, 88);
+      writeMemory(dctx, 'DEC 10', 128, 88);
       dctx.fillStyle = '#d4e2ff';
       dctx.font = 'bold 21px "DM Sans", sans-serif';
-      dctx.fillText('EXTRA TIME', 128, 192);
+      writeMemory(dctx, 'EXTRA TIME', 128, 192);
       // Golden clock hands paused gently around 5:15
       dctx.strokeStyle = '#ffd978';
       dctx.lineCap = 'round';

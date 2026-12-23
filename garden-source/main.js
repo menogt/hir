@@ -1,4 +1,4 @@
-import './src/profile.js'; // must stay first: selects the save slot before anything reads storage
+import { MEMORIES_READABLE } from './src/profile.js'; // must stay first: selects the save slot before anything reads storage
 import * as T from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -338,6 +338,12 @@ function triggerWorldCataclysm(corrupt, { instant = false } = {}) {
 const layoutAudit = validateLayout();
 
 const animatedProps = {};
+// Outside the memory room only the organ can be used (to play it), without its story
+const canOpenNode = (node) => MEMORIES_READABLE || node.type !== 'memory' || node.id === 'memory-07';
+const nodeLabel = (node) => {
+  if (node.type !== 'memory') return node.name;
+  return MEMORIES_READABLE ? `${node.code} · ${node.title}` : node.id === 'memory-07' ? 'The Choir Organ' : 'Along the garden path';
+};
 const landmarkHitTargets = [];
 const landmarkGroups = [];
 const landmarkFairyLights = [];
@@ -728,7 +734,7 @@ const ringColorTmp = new T.Color();
 const rings = allInteractiveNodes.map((node, idx) => {
   const ry = getTerrainHeight(node.location.x, node.location.z) + 0.036;
   const isMemory = node.type === 'memory';
-  const baseScale = isMemory ? 0.92 : 1.12;
+  const baseScale = !canOpenNode(node) ? 0 : isMemory ? 0.92 : 1.12;
   ringDummy.position.set(node.location.x, ry, node.location.z);
   ringDummy.rotation.set(0, 0, 0);
   ringDummy.scale.setScalar(baseScale);
@@ -1161,7 +1167,7 @@ try {
 const entryGreeting = getEntryGreeting({
   visitCount,
   memoriesFound: foundMemories.size,
-  totalMemories: publicMemories.length,
+  totalMemories: MEMORIES_READABLE ? publicMemories.length : 0,
   wishLanternCount: skyLanterns.length
 });
 
@@ -1535,6 +1541,14 @@ function playCandlePuff(relight = false) {
 // UI PANELS: MAP, COMPACT JOURNAL, PHOTO VIEWER & INTERACTION
 // ============================================================================
 function updateProgressUI() {
+  if (!MEMORIES_READABLE) {
+    $('count').textContent = `${foundDiscoveries.size} / ${ORIGINAL_DISCOVERIES.length} discoveries`;
+    if ($('trailFill')) $('trailFill').style.width = `${Math.round((foundDiscoveries.size / ORIGINAL_DISCOVERIES.length) * 100)}%`;
+    $('journalButton').style.setProperty('display', 'none', 'important'); // the bar's own style beats `hidden`
+    $('mapMemories').closest('.map-section').hidden = true;
+    renderMapAndJournal();
+    return;
+  }
   $('count').textContent = `${foundDiscoveries.size} / ${ORIGINAL_DISCOVERIES.length} discoveries · ${foundMemories.size} / ${publicMemories.length} memories`;
   $('journalCount').textContent = `${foundMemories.size}/${publicMemories.length}`;
   const pct = Math.round(((foundDiscoveries.size + foundMemories.size) / allInteractiveNodes.length) * 100);
@@ -1555,6 +1569,7 @@ function renderMapAndJournal() {
     discContainer.appendChild(btn);
   });
 
+  if (!MEMORIES_READABLE) return;
   const memContainer = $('mapMemories');
   memContainer.innerHTML = '';
   publicMemories.forEach((m, idx) => {
@@ -1987,7 +2002,7 @@ function toggleTour() {
   $('tourButton')?.setAttribute('aria-pressed', 'true');
   const lbl = $('tourButton')?.querySelector('.slot-label');
   if (lbl) lbl.textContent = 'Stop';
-  showStatusToast('✦ Guided Memory Walk started — sit back & enjoy', 3400);
+  showStatusToast('✦ Guided walk started — sit back & enjoy', 3400);
 }
 $('tourButton')?.addEventListener('click', toggleTour);
 
@@ -2124,6 +2139,7 @@ $('memoryActionBtn')?.addEventListener('click', () => {
 
 function checkTrailComplete() {
   if (
+    MEMORIES_READABLE &&
     !trailCompleteTriggered &&
     foundDiscoveries.size === ORIGINAL_DISCOVERIES.length &&
     foundMemories.size === publicMemories.length
@@ -2306,6 +2322,7 @@ document.addEventListener('pointerlockchange', () => {
 });
 
 function openNodePanel(node, nodeIdx) {
+  if (!canOpenNode(node)) return;
   exitCanvasPointerLock(true);
   activeNode = node;
   setSceneFocus('overview');
@@ -2332,6 +2349,15 @@ function openNodePanel(node, nodeIdx) {
     if (node.id === 'discovery-03') ghostShyTimer = 2.0;
     if (node.id === 'discovery-04') opening = 1;
     if (isFirstTime) showRpgBanner('GARDEN DISCOVERY', node.name);
+  } else if (!MEMORIES_READABLE) {
+    $('chapter').textContent = 'CHOIR ORGAN';
+    $('memoryDate').textContent = '';
+    $('themeLine').hidden = true;
+    $('title').textContent = nodeLabel(node);
+    $('copy').textContent = 'Play a few notes on the keys below. A friend in your room hears them too.';
+    $('photoContainer').hidden = true;
+    $('photoPlaceholder').hidden = true;
+    $('closeMessage').textContent = 'keep walking →';
   } else {
     foundMemories.add(node.id);
     $('chapter').textContent = `${node.code} · MEMORY TRAIL`;
@@ -2364,7 +2390,7 @@ function openNodePanel(node, nodeIdx) {
     }
   }
 
-  if (NEW_FEATURE_MEMORY_IDS.includes(node.id)) {
+  if (MEMORIES_READABLE && NEW_FEATURE_MEMORY_IDS.includes(node.id)) {
     seenNewIds = markNewIdSeen(node.id);
   }
   setRingColor(nodeIdx, '#f5d292');
@@ -2886,6 +2912,7 @@ $('closeMap').onclick = () => {
 };
 
 $('journalButton').onclick = () => {
+  if (!MEMORIES_READABLE) return; // also reached with J
   const open = $('journal').hidden;
   if (open) exitCanvasPointerLock(true);
   closeTodayDrawer();
@@ -3086,7 +3113,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
     tapNdc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
     raycaster.setFromCamera(tapNdc, camera);
     for (const target of landmarkHitTargets) {
-      if (raycaster.intersectObject(target.group, true).length > 0) {
+      if (canOpenNode(allInteractiveNodes[target.nodeIdx]) && raycaster.intersectObject(target.group, true).length > 0) {
         const node = allInteractiveNodes[target.nodeIdx];
         const dist = Math.hypot(node.location.x - player.position.x, node.location.z - player.position.z);
         if (isOnFoot() && dist <= (node.interactionRadius || 3.2) + 1.4) {
@@ -3154,7 +3181,7 @@ const scoredLights = virtualLights.map((vl) => {
 
 // Position guiding firefly at initial unvisited target
 {
-  const firstUnvisited = publicMemories.find((m) => !foundMemories.has(m.id));
+  const firstUnvisited = MEMORIES_READABLE ? publicMemories.find((m) => !foundMemories.has(m.id)) : ORIGINAL_DISCOVERIES.find((d) => !foundDiscoveries.has(d.id));
   const gx = firstUnvisited ? firstUnvisited.location.x : 0;
   const gz = firstUnvisited ? firstUnvisited.location.z : -41;
   guideOrb.position.set(gx, getTerrainHeight(gx, gz) + 1.55, gz);
@@ -3480,6 +3507,7 @@ function drawMinimap(t, nextRingIdx) {
 
   // Waypoint markers (visited = champagne gold, next target = pulsing sakura pink, unvisited = soft violet)
   allInteractiveNodes.forEach((node, idx) => {
+    if (!canOpenNode(node)) return;
     const mx = toMapX(node.location.x);
     const my = toMapY(node.location.z);
     if (Math.hypot(mx - cx, my - cy) > cx - 5) return;
@@ -3578,7 +3606,7 @@ function frame(now) {
         if (tourPauseTimer <= 0) {
           tourPauseTimer = 4.2;
           showStatusToast(
-            `✦ Guided Tour · ${stopNode.type === 'memory' ? `${stopNode.code} ${stopNode.title}` : stopNode.name}`,
+            `✦ Guided Tour · ${nodeLabel(stopNode)}`,
             3800
           );
           if (stopNode.id === 'discovery-04') opening = 1;
@@ -3589,7 +3617,7 @@ function frame(now) {
             tourStep++;
             if (tourStep >= tourStops.length) {
               stopTour();
-              showStatusToast('✿ Guided Memory Walk complete', 4200);
+              showStatusToast('✿ Guided walk complete', 4200);
             }
           }
         }
@@ -3842,6 +3870,7 @@ function frame(now) {
   nearSeat = null;
   let minDist = 3.6;
   allInteractiveNodes.forEach((node, idx) => {
+    if (!canOpenNode(node)) return;
     const radius = node.interactionRadius || 3.2;
     const d = Math.hypot(node.location.x - player.position.x, node.location.z - player.position.z);
     if (d < Math.min(minDist, radius)) {
@@ -3941,8 +3970,8 @@ function frame(now) {
     $('place').textContent = nearSeat.place;
   } else if (nearest >= 0) {
     const node = allInteractiveNodes[nearest];
-    $('interact').textContent = `${node.interactLabel}${mobile ? '' : ' · E'}`;
-    $('place').textContent = node.type === 'memory' ? `${node.code} · ${node.title.toUpperCase()}` : node.name;
+    $('interact').textContent = `${!MEMORIES_READABLE && node.type === 'memory' ? 'Play the choir organ' : node.interactLabel}${mobile ? '' : ' · E'}`;
+    $('place').textContent = nodeLabel(node).toUpperCase();
   } else if (nearLivingAction === 'royalDrum') {
     $('interact').textContent = `Strike the Royal Sinmungo Drum${mobile ? '' : ' · E'}`;
     $('place').textContent = 'ROYAL SINMUNGO DRUM PAVILION';
@@ -3951,7 +3980,7 @@ function frame(now) {
   }
 
   // Guiding firefly hovering over the next unvisited memory + gentle ground ring pulse
-  const nextMemIdx = publicMemories.findIndex((m) => !foundMemories.has(m.id));
+  const nextMemIdx = MEMORIES_READABLE ? publicMemories.findIndex((m) => !foundMemories.has(m.id)) : -1;
   let guideRingIdx = -1;
   let gx = 0;
   let gz = -41;
@@ -3965,8 +3994,14 @@ function frame(now) {
     questTargetNode = targetNode;
     questTargetLabel = `${String(nextMemIdx + 1).padStart(2, '0')} · ${targetNode.title}`;
   } else {
-    guideRingIdx = ORIGINAL_DISCOVERIES.findIndex((d) => d.id === 'discovery-04');
+    const nextDiscovery = MEMORIES_READABLE ? -1 : ORIGINAL_DISCOVERIES.findIndex((d) => !foundDiscoveries.has(d.id));
+    guideRingIdx = nextDiscovery >= 0 ? nextDiscovery : ORIGINAL_DISCOVERIES.findIndex((d) => d.id === 'discovery-04');
     questTargetNode = allInteractiveNodes[guideRingIdx];
+    if (nextDiscovery >= 0) {
+      gx = questTargetNode.location.x;
+      gz = questTargetNode.location.z;
+      questTargetLabel = `${questTargetNode.chapterNumber} · ${questTargetNode.name}`;
+    }
   }
   const orbBobX = reduced ? 0 : Math.sin(t * 1.4) * 0.34;
   const orbBobY = reduced ? 0 : Math.sin(t * 2.2) * 0.2;
