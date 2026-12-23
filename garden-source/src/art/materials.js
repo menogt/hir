@@ -258,7 +258,10 @@ export function createMaterialLibrary(renderer) {
           if (vEdge < 0.98 && edgeAt < 0.26) discard;
           // Damp, mossy soil where gravel thins out into the lawn
           float edgeSoil = (1.0 - smoothstep(0.26, 0.85, edgeAt)) * (1.0 - smoothstep(0.80, 1.0, vEdge));
-          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.52, 0.56, 0.30), edgeSoil * 0.85);`
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.52, 0.56, 0.30), edgeSoil * 0.85);
+          // Wet pebbles just above the pond's water line (y = -0.14); paths lie higher and stay dry
+          float wet = 1.0 - smoothstep(-0.12, 0.0, vAlbWorldPos.y + (edgeNoise - 0.5) * 0.07);
+          diffuseColor.rgb *= mix(vec3(1.0), vec3(0.46, 0.50, 0.50), wet);`
         );
       }
       if (moss) {
@@ -549,7 +552,7 @@ export function createMaterialLibrary(renderer) {
   applyStylizedShader(woodDarkMat, { rimStrength: 0.18, coolShadowLift: 0.15, shatter: true });
 
   const roofTileMat = new T.MeshStandardMaterial({
-    color: '#9ba8b8',
+    color: '#8b93a4',
     map: proc.giwaColor,
     bumpMap: proc.giwaBump,
     bumpScale: 0.092,
@@ -559,15 +562,15 @@ export function createMaterialLibrary(renderer) {
     side: T.DoubleSide
   });
   applyStylizedShader(roofTileMat, {
-    snow: { strength: 0.26, minY: 0.66, noiseScale: 1.05 },
-    rimStrength: 0.20,
+    snow: { strength: 0.14, minY: 0.78, noiseScale: 1.05 },
+    rimStrength: 0.10,
     coolShadowLift: 0.12,
     shatter: true
   });
 
   // Deep Joseon charcoal-slate Giwa roof ceramic tiles for the Royal Palace complex (crisp dark silhouette!)
   const palaceRoofMat = new T.MeshStandardMaterial({
-    color: '#4e5868',
+    color: '#626a78',
     map: proc.giwaColor,
     bumpMap: proc.giwaBump,
     bumpScale: 0.135,

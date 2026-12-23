@@ -105,6 +105,24 @@ export function buildReflectivePond(scene, lib) {
         return min(a, b) - h * h * k * 0.25;
       }
 
+      // Same outline as pondSignedDistance() in layout.js: < 0 in the water
+      float pondDistance(vec2 p) {
+        float north = (length((p + vec2(0.15, 6.1)) / vec2(4.55, 5.25)) - 1.0) * 4.7;
+        float south = (length((p - vec2(0.25, 5.1)) / vec2(5.35, 4.95)) - 1.0) * 5.0;
+        float waist = (length(p / vec2(2.55, 3.35)) - 1.0) * 2.75;
+        float ang = atan(p.y, p.x);
+        return lSmin(lSmin(north, south, 1.35), waist, 1.15) + sin(ang * 4.0 + 0.6) * 0.14 + cos(ang * 5.0 - 0.4) * 0.1;
+      }
+      // x = shallow tint, y = foam: thin broken lines lapping at the pebbles
+      vec2 pondShore(vec2 p, float t) {
+        float d = max(0.0, -pondDistance(p) - 0.15);
+        float wob = sin(p.x * 3.1 + t * 0.7) * 0.5 + sin(p.y * 3.7 - t * 0.55 + p.x * 1.3) * 0.5;
+        float reach = 0.09 + 0.05 * wob + 0.03 * sin(t * 0.9 + p.x + p.y);
+        float edge = 1.0 - smoothstep(reach * 0.5, reach, d);
+        float second = (1.0 - smoothstep(0.0, 0.03, abs(d - 0.30 - 0.07 * wob - 0.05 * sin(t * 0.6)))) * smoothstep(0.1, 0.7, wob);
+        return vec2(1.0 - smoothstep(0.0, 1.5, d), clamp(edge * 0.8 + second * 0.45, 0.0, 1.0));
+      }
+
       void main() {
         vec3 viewDir = normalize(cameraPosition - vWorldPos);
         // Very gentle spring breeze micro-ripples
@@ -118,6 +136,13 @@ export function buildReflectivePond(scene, lib) {
         float glint = smoothstep(0.92, 1.0, (r1 * r2) * 0.5 + 0.5) * 0.14;
         vec3 col = skyMix + uBlossomTint * 0.06 + vec3(glint);
         float alpha = mix(0.16, 0.30, fresnel);
+        // Clear teal shallows over the reflection, then foam at the water line
+        vec2 shore = pondShore(vWorldPos.xz, uTime);
+        float shallow = shore.x * shore.x * (0.62 - fresnel * 0.25);
+        col = mix(col, vec3(0.13, 0.36, 0.36) + glint, shallow / max(alpha, shallow));
+        alpha = max(alpha, shallow);
+        col = mix(col, uSkyHorizon * 0.35 + vec3(0.62), shore.y);
+        alpha = mix(alpha, 0.85, shore.y);
         if (uCataclysm > 0.001) {
           // 82% pitch-dark cooled obsidian crust split by 18% sharp angular glowing magma fissures (NO polka dots!)
           vec2 flow = vec2(uTime * 0.06, -uTime * 0.04);
@@ -217,6 +242,24 @@ export function buildReflectivePond(scene, lib) {
         return min(a, b) - h * h * k * 0.25;
       }
 
+      // Same outline as pondSignedDistance() in layout.js: < 0 in the water
+      float pondDistance(vec2 p) {
+        float north = (length((p + vec2(0.15, 6.1)) / vec2(4.55, 5.25)) - 1.0) * 4.7;
+        float south = (length((p - vec2(0.25, 5.1)) / vec2(5.35, 4.95)) - 1.0) * 5.0;
+        float waist = (length(p / vec2(2.55, 3.35)) - 1.0) * 2.75;
+        float ang = atan(p.y, p.x);
+        return lSmin(lSmin(north, south, 1.35), waist, 1.15) + sin(ang * 4.0 + 0.6) * 0.14 + cos(ang * 5.0 - 0.4) * 0.1;
+      }
+      // x = shallow tint, y = foam: thin broken lines lapping at the pebbles
+      vec2 pondShore(vec2 p, float t) {
+        float d = max(0.0, -pondDistance(p) - 0.15);
+        float wob = sin(p.x * 3.1 + t * 0.7) * 0.5 + sin(p.y * 3.7 - t * 0.55 + p.x * 1.3) * 0.5;
+        float reach = 0.09 + 0.05 * wob + 0.03 * sin(t * 0.9 + p.x + p.y);
+        float edge = 1.0 - smoothstep(reach * 0.5, reach, d);
+        float second = (1.0 - smoothstep(0.0, 0.03, abs(d - 0.30 - 0.07 * wob - 0.05 * sin(t * 0.6)))) * smoothstep(0.1, 0.7, wob);
+        return vec2(1.0 - smoothstep(0.0, 1.5, d), clamp(edge * 0.8 + second * 0.45, 0.0, 1.0));
+      }
+
       void main() {
         vec3 viewDir = normalize(cameraPosition - vWorldPos);
         float d1 = dot(vWorldPos.xz, vec2(0.82, 0.57));
@@ -292,6 +335,13 @@ export function buildReflectivePond(scene, lib) {
         float foamWave = sin(shoreDist * 6.5 - uTime * 2.4 + w1 * 1.4) * 0.5 + 0.5;
         float foamLine = smoothstep(0.95, 0.08, shoreDist) * smoothstep(0.45, 0.88, foamWave + (1.0 - clamp(shoreDist, 0.0, 1.0)) * 0.55) * waterZone;
         col = mix(col, uFoamColor, foamLine * 0.64 * uMode);
+
+        // Garden pond: teal shallows and a thin foam edge, in place of the lake's wide foam ring
+        if (abs(vWorldPos.x) < 8.0 && abs(vWorldPos.z) < 14.0) {
+          vec2 shore = pondShore(vWorldPos.xz, uTime * uMode);
+          col = mix(col, vec3(0.16, 0.42, 0.42), shore.x * shore.x * 0.55);
+          col = mix(col, uSkyHorizon * 0.35 + vec3(0.62), shore.y * 0.85);
+        }
 
         // Crisp anime sun sparkle glint
         vec3 reflDir = reflect(-normalize(uLightDir), n);

@@ -90,9 +90,9 @@ function createStone({ rng, detail, planes, bevel, centre, size, floor }) {
 /** A boulder about 1 unit in radius: one main block with two smaller ones split off its flank. */
 export function createBoulderGeometry(rng) {
   const parts = [
-    createStone({ rng, detail: 4, planes: 8, bevel: 22, centre: [-0.1, 0.08, 0.02], size: [0.88, 1.0, 0.84], floor: -0.4 }),
-    createStone({ rng, detail: 2, planes: 6, bevel: 14, centre: [0.58, -0.08, 0.3], size: [0.48, 0.52, 0.46], floor: -0.35 }),
-    createStone({ rng, detail: 2, planes: 6, bevel: 14, centre: [0.28, -0.12, -0.6], size: [0.4, 0.42, 0.36], floor: -0.35 })
+    createStone({ rng, detail: 4, planes: 8, bevel: 22, centre: [-0.1, 0.08, 0.02], size: [0.88, 1.0, 0.84], floor: -0.55 }),
+    createStone({ rng, detail: 2, planes: 6, bevel: 14, centre: [0.58, -0.14, 0.3], size: [0.48, 0.58, 0.46], floor: -0.62 }),
+    createStone({ rng, detail: 2, planes: 6, bevel: 14, centre: [0.28, -0.18, -0.6], size: [0.4, 0.48, 0.36], floor: -0.62 })
   ];
   const g = mergeGeometries(parts, false);
   parts.forEach((p) => p.dispose());

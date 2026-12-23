@@ -1,4 +1,7 @@
 import * as T from 'three';
+import { GIWA_COLUMNS, GIWA_ROWS } from './roof.js';
+
+const TILE = 0.42; // spacing of the painted tile columns and rows on palace roofs
 
 /**
  * Curved Korean Paljak / Ujingak Giwa Roof geometry with concave catenary sag
@@ -14,8 +17,10 @@ export function createPalaceRoofGeometry(width, depth, height, overhang = 0.95, 
   const indices = [];
   const rHalf = Math.min(halfW * 0.74, ridgeLen * 0.5);
 
-  function addSlope(pTopL, pTopR, pBotL, pBotR, uScale, vScale) {
+  const eaveLift = (edge) => Math.pow(edge, 2.8) * height * 0.24;
+  function addSlope(pTopL, pTopR, pBotL, pBotR, alongZ) {
     const baseIdx = positions.length / 3;
+    const slopeLen = Math.hypot(alongZ ? halfW - rHalf : halfD, height);
     for (let iv = 0; iv <= segV; iv++) {
       const v = iv / segV;
       // Graceful concave Korean Giwa roof curve anchored cleanly at eave (y = -0.18) with subtle corner upturn
@@ -29,14 +34,13 @@ export function createPalaceRoofGeometry(width, depth, height, overhang = 0.95, 
         const botY = T.MathUtils.lerp(pBotL.y, pBotR.y, u);
         const botZ = T.MathUtils.lerp(pBotL.z, pBotR.z, u);
         const edgeDist = Math.abs(u - 0.5) * 2.0;
-        const cornerLift = Math.pow(edgeDist, 2.8) * Math.pow(v, 2.6) * height * 0.15;
+        const cornerLift = eaveLift(edgeDist) * Math.pow(v, 2.6);
+        const px = T.MathUtils.lerp(topX, botX, v);
+        const pz = T.MathUtils.lerp(topZ, botZ, v);
 
-        positions.push(
-          T.MathUtils.lerp(topX, botX, v),
-          T.MathUtils.lerp(topY, botY, v) + sag + cornerLift,
-          T.MathUtils.lerp(topZ, botZ, v)
-        );
-        uvs.push(u * uScale, v * vScale);
+        positions.push(px, T.MathUtils.lerp(topY, botY, v) + sag + cornerLift, pz);
+        // Measured in metres, so tile columns run straight down the slope at one size on every roof
+        uvs.push((alongZ ? pz : px) / (TILE * GIWA_COLUMNS), (v * slopeLen) / (TILE * GIWA_ROWS));
       }
     }
     const stride = segU + 1;
@@ -63,19 +67,27 @@ export function createPalaceRoofGeometry(width, depth, height, overhang = 0.95, 
   const bBL = new T.Vector3(-halfW, eaveY, -halfD);
   const bBR = new T.Vector3(halfW, eaveY, -halfD);
 
-  addSlope(tL, tR, bFL, bFR, Math.max(2.6, halfW * 0.72), 1.8);
-  addSlope(tR, tL, bBR, bBL, Math.max(2.6, halfW * 0.72), 1.8);
-  addSlope(tRF, tRB, bFR, bBR, Math.max(1.8, halfD * 0.72), 1.8);
-  addSlope(tLB, tLF, bBL, bFL, Math.max(1.8, halfD * 0.72), 1.8);
+  addSlope(tL, tR, bFL, bFR, false);
+  addSlope(tR, tL, bBR, bBL, false);
+  addSlope(tRF, tRB, bFR, bBR, true);
+  addSlope(tLB, tLF, bBL, bFL, true);
 
   // Solid underside eave soffit closure so the roof reads as a substantial timber-backed Korean Giwa structure
   const soffitIdx = positions.length / 3;
   const sW = halfW - 0.14;
   const sD = halfD - 0.14;
   const sY = eaveY + 0.04;
-  positions.push(-sW, sY, sD, sW, sY, sD, sW, sY, -sD, -sW, sY, -sD);
-  uvs.push(0, 0, 1, 0, 1, 1, 0, 1);
-  indices.push(soffitIdx, soffitIdx + 2, soffitIdx + 1, soffitIdx, soffitIdx + 3, soffitIdx + 2);
+  // A fan from the centre whose rim follows the lifted corners
+  positions.push(0, sY, 0);
+  uvs.push(0.02, 0.02);
+  const rim = [[-1, 1, 1, 1], [1, 1, 1, -1], [1, -1, -1, -1], [-1, -1, -1, 1]].flatMap(([x0, z0, x1, z1]) =>
+    Array.from({ length: segU }, (_, i) => [T.MathUtils.lerp(x0, x1, i / segU), T.MathUtils.lerp(z0, z1, i / segU), Math.abs((i / segU) * 2 - 1)])
+  );
+  rim.forEach(([rx, rz, edge], i) => {
+    positions.push(rx * sW, sY + eaveLift(edge) * 0.92, rz * sD);
+    uvs.push(0.02, 0.02);
+    indices.push(soffitIdx, soffitIdx + 1 + ((i + 1) % rim.length), soffitIdx + 1 + i);
+  });
 
   const geo = new T.BufferGeometry();
   geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3));

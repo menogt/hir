@@ -1521,83 +1521,85 @@ function buildBakseokMaps(aniso) {
 }
 
 /**
- * 16. Authentic Korean Royal Dancheong (단청) Painted Beam & Eave Texture (1024×512)
- * Jade-sage meoricho fields, vermilion & indigo borders, gold-ochre rings, and stylized lotus medallions!
+ * 16. Dancheong (단청) painted beams (2048×256): two beam spans side by side. Each has a lotus and
+ * chevron motif (meoricho) at both ends and a plain sage middle, in muted sage-jade and vermilion.
+ * Painted narrow on purpose: a span is about 6.5 times as long as it is high.
  */
 function buildDancheongTexture(aniso) {
   const c = document.createElement('canvas');
-  c.width = 1024;
-  c.height = 512;
+  c.width = 2048;
+  c.height = 256;
   const ctx = c.getContext('2d');
+  const SAGE = '#4F7965';
+  const SAGE_LIGHT = '#86a890';
+  const VERMILION = '#B44B3E';
+  const OCHRE = '#c9a262';
+  const INDIGO = '#33465f';
+  const CREAM = '#e6dcc6';
+  const H = 256;
+  const squash = 1024 / (6.5 * H);
 
-  // Rich jade-celadon royal dancheong base (meoricho)
-  ctx.fillStyle = '#387664';
-  ctx.fillRect(0, 0, 1024, 512);
+  ctx.fillStyle = SAGE;
+  ctx.fillRect(0, 0, 2048, H);
 
-  // Horizontal decorative stripes (vermilion, gold-ochre, royal indigo, pearl-white)
-  const bands = [
-    [0, 56, '#9c3228'],
-    [56, 18, '#e8c468'],
-    [74, 24, '#233b5c'],
-    [98, 12, '#f2ead8'],
-    [402, 12, '#f2ead8'],
-    [414, 24, '#233b5c'],
-    [438, 18, '#e8c468'],
-    [456, 56, '#9c3228']
-  ];
-  bands.forEach(([y, h, col]) => {
+  const disc = (r, col) => {
     ctx.fillStyle = col;
-    ctx.fillRect(0, y, 1024, h);
-  });
-
-  // Repeating stylized dancheong lotus & cloud-scroll medallions along the beam
-  const count = 4;
-  const step = 1024 / count;
-  for (let i = 0; i < count; i++) {
-    const cx = (i + 0.5) * step;
-    const cy = 256;
-
-    // Outer royal indigo & vermilion concentric halo
-    ctx.fillStyle = '#244064';
     ctx.beginPath();
-    ctx.arc(cx, cy, 104, 0, Math.PI * 2);
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
     ctx.fill();
-
-    ctx.strokeStyle = '#f2ead8';
-    ctx.lineWidth = 6;
-    ctx.stroke();
-
-    // 8 painted lotus petals
+  };
+  const endMotif = () => {
+    // Nested chevron waves (hwi), widest first, reaching toward the middle of the beam
+    [[404, CREAM], [394, VERMILION], [352, CREAM], [342, OCHRE], [306, CREAM], [296, INDIGO], [256, CREAM], [246, SAGE_LIGHT]].forEach(([x, col]) => {
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(x - 70, 0);
+      ctx.quadraticCurveTo(x - 62, H * 0.24, x, H * 0.5);
+      ctx.quadraticCurveTo(x - 62, H * 0.76, x - 70, H);
+      ctx.lineTo(0, H);
+      ctx.fill();
+    });
+    // Lotus rosette
+    ctx.save();
+    ctx.translate(118, H * 0.5);
+    disc(96, CREAM);
+    disc(90, INDIGO);
     for (let p = 0; p < 8; p++) {
       ctx.save();
-      ctx.translate(cx, cy);
       ctx.rotate((p / 8) * Math.PI * 2);
-      ctx.fillStyle = p % 2 === 0 ? '#c84638' : '#e48d56';
-      ctx.beginPath();
-      ctx.ellipse(0, -56, 22, 38, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#f7e6b5';
-      ctx.lineWidth = 3;
-      ctx.stroke();
+      for (const [rx, ry, col] of [[30, 38, CREAM], [26, 34, VERMILION], [14, 20, '#d98a72']]) {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.ellipse(0, -48, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     }
-
-    // Golden-jade lotus heart
-    ctx.fillStyle = '#4ea078';
-    ctx.beginPath();
-    ctx.arc(cx, cy, 34, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#f0c664';
-    ctx.beginPath();
-    ctx.arc(cx, cy, 16, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Connecting end-cap chevron brackets (meoricho)
-    ctx.fillStyle = '#c84638';
-    ctx.fillRect(i * step + 6, 134, 24, 244);
-    ctx.fillStyle = '#e8c468';
-    ctx.fillRect(i * step + 30, 148, 10, 216);
+    disc(28, CREAM);
+    disc(23, SAGE);
+    disc(11, OCHRE);
+    ctx.restore();
+    // Binding stripes against the post
+    [[0, 10, INDIGO], [10, 14, VERMILION], [24, 5, CREAM]].forEach(([x, w, col]) => {
+      ctx.fillStyle = col;
+      ctx.fillRect(x, 0, w, H);
+    });
+  };
+  for (const x0 of [0, 1024]) {
+    for (const dir of [1, -1]) {
+      ctx.save();
+      ctx.translate(dir > 0 ? x0 : x0 + 1024, 0);
+      ctx.scale(dir * squash, 1);
+      endMotif();
+      ctx.restore();
+    }
   }
+  // Thin borders along the top and bottom edges
+  [[0, 14, VERMILION], [14, 5, CREAM], [H - 19, 5, CREAM], [H - 14, 14, VERMILION]].forEach(([y, h, col]) => {
+    ctx.fillStyle = col;
+    ctx.fillRect(0, y, 2048, h);
+  });
 
   return toTex(c, { srgb: true, repeat: [2, 1], aniso });
 }

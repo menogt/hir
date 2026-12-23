@@ -240,6 +240,55 @@ function buildDistantMountainRidge(scene) {
   return ridge;
 }
 
+/**
+ * Pebble shore around the pond: a narrow band from just under the water to the grass.
+ * It shares the gravel mesh and material, whose edge breaks up into the lawn along `aEdge`.
+ */
+function buildPondShoreGeometry(lawnAt) {
+  const across = [-0.75, -0.4, -0.15, 0.08, 0.26, 0.5]; // distance from the pond's outline
+  const edges = [1, 1, 1, 1, 0.6, 0];
+  const steps = 220;
+  const positions = [];
+  const uvs = [];
+  const edge = [];
+  const indices = [];
+  let along = 0;
+  let last = null;
+  for (let i = 0; i <= steps; i++) {
+    const a = (i / steps) * Math.PI * 2;
+    const [cos, sin] = [Math.cos(a), Math.sin(a)];
+    across.forEach((target, k) => {
+      let r = 3;
+      for (let s = 0; s < 60; s++) {
+        const d = pondSignedDistance(cos * r, sin * r) - target;
+        if (Math.abs(d) < 0.004) break;
+        r = Math.max(0.5, r - d * 0.7);
+      }
+      const x = cos * r;
+      const z = sin * r;
+      if (k === 2) {
+        if (last) along += Math.hypot(x - last[0], z - last[1]);
+        last = [x, z];
+      }
+      positions.push(x, Math.max(getGroundHeight(x, z), lawnAt(x, z)) + (k === across.length - 1 ? 0.004 : 0.022), z);
+      uvs.push(target * 0.38, along * 0.38);
+      edge.push(edges[k]);
+      if (i < steps && k < across.length - 1) {
+        const q = i * across.length + k;
+        const n = q + across.length;
+        indices.push(q, n, q + 1, q + 1, n, n + 1);
+      }
+    });
+  }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
+  geo.setAttribute('aEdge', new T.Float32BufferAttribute(edge, 1));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 const LAWN = { size: 292, segments: 232, cx: 38, cz: 26 };
 
 /** Height of the visible lawn mesh (its grid is coarser than getGroundHeight), so small plants sit on it. */
@@ -410,11 +459,13 @@ export function buildTerrainAndFoliage(scene, lib) {
   const palaceAxisRibbon = buildPathRibbonGeometry(PATH_CURVES.palaceAxis, 24, 1.38, 0.036);
   const northLoopRibbon = buildPathRibbonGeometry(PATH_CURVES.northGardenLoop, 110, 1.24, 0.036);
 
-  const gravelGeo = mergeGeometries(
-    [leftRibbon, rightRibbon, westApproach, eastApproach, northRibbon, pierRibbon, balloonRibbon, palaceAxisRibbon, northLoopRibbon],
-    false
-  );
-  [leftRibbon, rightRibbon, westApproach, eastApproach, northRibbon, pierRibbon, balloonRibbon, palaceAxisRibbon, northLoopRibbon].forEach((g) => g.dispose());
+  const heightAt = createLawnSampler(gGeo);
+  const gravelParts = [
+    leftRibbon, rightRibbon, westApproach, eastApproach, northRibbon, pierRibbon, balloonRibbon, palaceAxisRibbon, northLoopRibbon,
+    buildPondShoreGeometry(heightAt)
+  ];
+  const gravelGeo = mergeGeometries(gravelParts, false);
+  gravelParts.forEach((g) => g.dispose());
   const gravelMat = materials.gravelMat || materials.stoneMat;
   const gravelMesh = new T.Mesh(gravelGeo, gravelMat);
   gravelMesh.receiveShadow = true;
@@ -769,10 +820,10 @@ export function buildTerrainAndFoliage(scene, lib) {
 
   // 7. Contact shade, then grass, wildflowers and edging cobbles
   shadeLawnUnder(gGeo, [...boulderData, ...shrubData]);
-  const groundCover = buildGroundCover(scene, materials, { heightAt: createLawnSampler(gGeo), boulders: boulderData, shrubs: shrubData });
+  const groundCover = buildGroundCover(scene, materials, { heightAt, boulders: boulderData, shrubs: shrubData });
 
   // 8. Distant hazy snow-capped blue Korean mountain ridge
   const mountainRidge = buildDistantMountainRidge(scene);
 
-  return { ground, gravelMesh, stepInst, boulderInst, shrubInst, ropeGroup, mountainRidge, groundCover };
+  return { ground, gravelMesh, stepInst, boulderInst, shrubInst, ropeGroup, mountainRidge, groundCover, heightAt };
 }
