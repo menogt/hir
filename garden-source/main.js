@@ -5,6 +5,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createPainterlyGradePass } from './src/art/painterlyGrade.js';
+import { GOLDEN_SUN, createGoldenSky, installSunHaze, updateSunHaze } from './src/art/goldenHour.js';
 import { ORIGINAL_DISCOVERIES, MEMORY_TRAIL } from './memories.js';
 import {
   resetPlacedObstacles,
@@ -124,9 +125,12 @@ renderer.toneMappingExposure = 1.0;
 renderer.info.autoReset = false;
 $('world').append(renderer.domElement);
 
+installSunHaze();
 const scene = new T.Scene();
 scene.background = new T.Color('#68a4dc');
 scene.fog = new T.FogExp2('#88b8e2', 0.0019);
+// Runs for every camera, so the pond's mirror gets the right glow too
+scene.onBeforeRender = (_renderer, _scene, cam) => updateSunHaze(cam);
 
 const camera = new T.PerspectiveCamera(mobile ? 58 : 48, innerWidth / innerHeight, 0.1, 480);
 camera.layers.enable(1);
@@ -137,12 +141,19 @@ const { textures } = lib;
 // Rich hand-painted stylized sky dome & procedural PMREM environment reflections
 const skyMat = new T.MeshBasicMaterial({ map: textures.skyTex, side: T.BackSide, fog: false });
 // The Afternoon mood has its own painted sky, blended in by moodUniforms.uAfternoon
+const goldenSky = { value: null }; // drawn the first time Golden Hour is chosen (goldenHour.js)
+let envGolden = null;
 skyMat.onBeforeCompile = (shader) => {
+  shader.uniforms.uGolden = moodUniforms.uGolden;
+  shader.uniforms.uGoldenSky = goldenSky;
+  shader.vertexShader =
+    'varying vec3 vSkyDir;\n' +
+    shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvSkyDir = mat3(modelMatrix) * position;');
   shader.uniforms.uAfternoon = moodUniforms.uAfternoon;
   shader.uniforms.uWinter = moodUniforms.uWinter;
   shader.uniforms.uAfternoonSky = { value: textures.skyAfternoonTex };
   shader.fragmentShader =
-    'uniform float uAfternoon;\nuniform float uWinter;\nuniform sampler2D uAfternoonSky;\n' +
+    'uniform float uAfternoon;\nuniform float uWinter;\nuniform sampler2D uAfternoonSky;\nuniform float uGolden;\nuniform sampler2D uGoldenSky;\nvarying vec3 vSkyDir;\n' +
     shader.fragmentShader.replace(
       '#include <map_fragment>',
       `vec4 painted = texture2D(uAfternoonSky, vMapUv);
@@ -161,6 +172,15 @@ skyMat.onBeforeCompile = (shader) => {
         veil *= 0.78 + 0.22 * sin(a * 58.0 + 3.0 * sin(a * 11.0));
         snowSky += mix(vec3(0.015, 0.19, 0.17), vec3(0.13, 0.05, 0.24), smoothstep(0.0, 0.26, up)) * veil * 0.75;
         skyColor.rgb = mix(skyColor.rgb, snowSky, uWinter);
+      }
+      if (uGolden > 0.001) {
+        // Fixed to the world, not to the turning dome, so the clouds stay lit by the sun you see
+        vec3 dir = normalize(vSkyDir);
+        vec2 at = vec2(atan(dir.z, dir.x) * 0.15915494 + 0.5, asin(clamp(dir.y, -1.0, 1.0)) * 0.31830989 + 0.5);
+        vec3 evening = textureLod(uGoldenSky, at, 0.0).rgb;
+        float toSun = max(dot(dir, vec3(${GOLDEN_SUN.toArray().map((n) => n.toFixed(5)).join(', ')})), 0.0);
+        evening += vec3(1.6, 0.72, 0.20) * pow(toSun, 700.0) + vec3(6.0, 4.2, 2.0) * smoothstep(0.99980, 0.99993, toSun);
+        skyColor.rgb = mix(skyColor.rgb, evening, uGolden);
       }
       diffuseColor *= skyColor;`
     );
@@ -250,6 +270,9 @@ sun.shadow.bias = -0.00035;
 sun.shadow.normalBias = 0.022;
 scene.add(sun);
 scene.add(sun.target);
+const SUN_OFFSET = new T.Vector3(24, 34, 18);
+const GOLDEN_SUN_OFFSET = GOLDEN_SUN.clone().multiplyScalar(62);
+let goldenSunUp = false;
 let lastShadowAnchorX = 0;
 let lastShadowAnchorZ = 136;
 function updateSunShadowCenter(cx, cz, force = false) {
@@ -257,7 +280,9 @@ function updateSunShadowCenter(cx, cz, force = false) {
   lastShadowAnchorX = Math.round(cx * 2) * 0.5;
   lastShadowAnchorZ = Math.round(cz * 2) * 0.5;
   sun.target.position.set(lastShadowAnchorX, 0, lastShadowAnchorZ);
-  sun.position.set(lastShadowAnchorX + 24, 34, lastShadowAnchorZ + 18);
+  sun.position.copy(goldenSunUp ? GOLDEN_SUN_OFFSET : SUN_OFFSET);
+  sun.position.x += lastShadowAnchorX;
+  sun.position.z += lastShadowAnchorZ;
   sun.target.updateMatrixWorld();
   renderer.shadowMap.needsUpdate = true;
 }
@@ -265,6 +290,7 @@ function updateSunShadowCenter(cx, cz, force = false) {
 const FILL_DAY = new T.Color('#6b88ff');
 const FILL_AFTERNOON = new T.Color('#c3a6ee');
 const FILL_WINTER = new T.Color('#b8a9c4');
+const FILL_GOLDEN = new T.Color('#9fb0d0');
 const coolFill = new T.DirectionalLight(FILL_DAY, 0.36);
 coolFill.position.set(-24, 18, -22);
 scene.add(coolFill);
@@ -1001,6 +1027,24 @@ const MOOD_PRESETS = [
     lightScale: 1.55,
     starOp: 0.72,
     moonOp: 0.65
+  },
+  {
+    key: 'sunset',
+    label: 'Golden Hour',
+    icon: '🌇',
+    hint: 'Low sun, long shadows, natural light',
+    bg: new T.Color('#c09a80'),
+    fog: new T.Color('#c0a08a'),
+    fogDensity: 0.0062,
+    skyTint: new T.Color('#ffffff'),
+    sunColor: new T.Color('#ffae62'),
+    sunInt: 5.6,
+    hemiSky: new T.Color('#a9b4cc'),
+    hemiGround: new T.Color('#6b563c'),
+    hemiInt: 0.55,
+    lightScale: 1.0,
+    starOp: 0.0,
+    moonOp: 0.0
   }
 ];
 let moodIndex = 0;
@@ -1009,6 +1053,11 @@ let curMoodLightScale = 0.55;
 function setMoodByKey(key, silent = false) {
   const idx = MOOD_PRESETS.findIndex((m) => m.key === key);
   if (idx < 0) return;
+  if (key === 'sunset' && !envGolden) {
+    const made = createGoldenSky(renderer);
+    goldenSky.value = made.texture;
+    envGolden = made.environment;
+  }
   moodIndex = idx;
   showMoodOnButton();
   if (!silent) showStatusToast(`Weather: ${MOOD_PRESETS[moodIndex].label}`, 2200);
@@ -3776,8 +3825,17 @@ function frame(now) {
   const winterTarget = targetMood.key === 'daylight' ? 1 - Math.min(1, cAmt * 3) : 0;
   const winter = T.MathUtils.lerp(moodUniforms.uWinter.value, winterTarget, moodLerp * 0.7);
   moodUniforms.uWinter.value = Math.abs(winter - winterTarget) < 0.002 ? winterTarget : winter;
-  scene.environment = moodUniforms.uWinter.value > 0.5 ? envWinter : moodUniforms.uAfternoon.value > 0.5 ? envAfternoon : envDay;
-  coolFill.color.lerpColors(FILL_DAY, FILL_AFTERNOON, moodUniforms.uAfternoon.value).lerp(FILL_WINTER, moodUniforms.uWinter.value);
+  const goldenTarget = targetMood.key === 'sunset' ? 1 - Math.min(1, cAmt * 3) : 0;
+  const golden = T.MathUtils.lerp(moodUniforms.uGolden.value, goldenTarget, moodLerp);
+  moodUniforms.uGolden.value = Math.abs(golden - goldenTarget) < 0.002 ? goldenTarget : golden;
+  if (golden > 0.5 !== goldenSunUp) {
+    goldenSunUp = !goldenSunUp;
+    updateSunShadowCenter(player.position.x, player.position.z, true);
+  }
+  scene.environment = goldenSunUp && envGolden ? envGolden : moodUniforms.uWinter.value > 0.5 ? envWinter : moodUniforms.uAfternoon.value > 0.5 ? envAfternoon : envDay;
+  scene.environmentIntensity = 0.5 + 0.3 * moodUniforms.uGolden.value;
+  gradePass.setNatural(moodUniforms.uGolden.value);
+  coolFill.color.lerpColors(FILL_DAY, FILL_AFTERNOON, moodUniforms.uAfternoon.value).lerp(FILL_WINTER, moodUniforms.uWinter.value).lerp(FILL_GOLDEN, moodUniforms.uGolden.value);
   scene.background.lerp(targetMood.bg, moodLerp);
   scene.fog.color.lerp(targetMood.fog, moodLerp);
   scene.fog.density = T.MathUtils.lerp(scene.fog.density, targetMood.fogDensity, moodLerp);

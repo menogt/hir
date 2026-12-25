@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createProceduralPBRTextures } from './proceduralTextures.js';
 import { SHELTER_GLSL, shelterUniforms } from './shelter.js';
 import { writeMemory } from './memoryText.js';
+import { goldenUniform } from './goldenHour.js';
 
 export const PALETTE = {
   blossomDeep: '#D98DA9',
@@ -32,10 +33,12 @@ export const windUniforms = {
 };
 
 // 0..1 while a mood is showing. uAfternoon blends in its painted sky and mountain colours;
-// uWinter lays snow over the world and brings out the Christmas decorations (winterDecor.js)
+// uWinter lays snow over the world and brings out the Christmas decorations (winterDecor.js);
+// uGolden trades the painted shading for plain sunlight (goldenHour.js)
 export const moodUniforms = {
   uAfternoon: { value: 0.0 },
-  uWinter: { value: 0.0 }
+  uWinter: { value: 0.0 },
+  uGolden: goldenUniform
 };
 
 export const cataclysmUniforms = {
@@ -98,6 +101,7 @@ export function createMaterialLibrary(renderer) {
       shader.uniforms.uCataclysm = cataclysmUniforms.uCataclysm;
       shader.uniforms.uCataclysmTime = cataclysmUniforms.uCataclysmTime;
       shader.uniforms.uEpicenter = cataclysmUniforms.uEpicenter;
+      shader.uniforms.uGolden = moodUniforms.uGolden;
       if (snowCover) {
         shader.uniforms.uWinter = moodUniforms.uWinter;
         Object.assign(shader.uniforms, shelterUniforms);
@@ -251,7 +255,7 @@ export function createMaterialLibrary(renderer) {
         : '';
 
       shader.fragmentShader =
-        `uniform float uCataclysm;\nuniform float uCataclysmTime;\nuniform vec3 uEpicenter;\n` +
+        `uniform float uCataclysm;\nuniform float uCataclysmTime;\nuniform vec3 uEpicenter;\nuniform float uGolden;\n` +
         (shatter ? `varying float vShardDamage;\n` : '') +
         `varying vec3 vAlbWorldPos;\nvarying vec3 vAlbWorldNormal;\n` +
         (ragged ? `varying float vEdge;\n` : '') +
@@ -357,7 +361,7 @@ export function createMaterialLibrary(renderer) {
             // Backlight: petals and needles glow when you look through them toward the sun
             float folThrough = pow(clamp(dot(-folV, folL) * 0.6 + 0.4, 0.0, 1.0), 3.0) * (1.0 - 0.55 * abs(dot(normal, folV)));
             reflectedLight.directDiffuse += directionalLights[0].color * diffuseColor.rgb * RECIPROCAL_PI
-              * (folWrap * ${foliage.wrap.toFixed(2)} + folThrough * ${foliage.backlight.toFixed(2)} * vec3(${foliage.backColor.map((v) => v.toFixed(2)).join(', ')}))
+              * (folWrap * ${foliage.wrap.toFixed(2)} + folThrough * (1.0 + 0.7 * uGolden) * ${foliage.backlight.toFixed(2)} * vec3(${foliage.backColor.map((v) => v.toFixed(2)).join(', ')}))
               * (1.0 - uCataclysm);
           }
           #endif
@@ -432,22 +436,24 @@ export function createMaterialLibrary(renderer) {
         float albFres = pow(1.0 - clamp(dot(albN, albV), 0.0, 1.0), 2.8);
         float albUp = clamp(albN.y * 0.5 + 0.5, 0.0, 1.0);
         // Soft-stepped Genshin cel luminance band: lifts sunlit key side into warm painterliness & keeps shadows vibrant
+        // Golden Hour shows plain sunlight: the painted bands, violet shadows and rims below step back
+        float painted = 1.0 - uGolden;
         float albLum = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-        float celBand = smoothstep(0.14, 0.24, albLum) * 0.10 + smoothstep(0.42, 0.56, albLum) * 0.06;
-        gl_FragColor.rgb *= mix(vec3(0.95, 0.96, 1.05), vec3(1.07, 1.04, 0.97), smoothstep(0.16, 0.36, albLum));
+        float celBand = (smoothstep(0.14, 0.24, albLum) * 0.10 + smoothstep(0.42, 0.56, albLum) * 0.06) * painted;
+        gl_FragColor.rgb *= mix(vec3(1.0), mix(vec3(0.95, 0.96, 1.05), vec3(1.07, 1.04, 0.97), smoothstep(0.16, 0.36, albLum)), painted);
         gl_FragColor.rgb += gl_FragColor.rgb * celBand;
         // Lift dark undersides subtly toward cool alpine lavender-blue (never muddy black)
         vec3 coolTint = vec3(0.42, 0.42, 0.78);
-        float shadowFactor = (1.0 - albUp) * ${(coolShadowLift * 1.55).toFixed(3)} * (1.0 - uCataclysm)${snowCover ? ' * (1.0 - 0.7 * uWinter)' : ''};
+        float shadowFactor = (1.0 - albUp) * ${(coolShadowLift * 1.55).toFixed(3)} * (1.0 - uCataclysm) * painted${snowCover ? ' * (1.0 - 0.7 * uWinter)' : ''};
         gl_FragColor.rgb = mix(gl_FragColor.rgb, max(gl_FragColor.rgb, coolTint * 0.48), shadowFactor);
         // Painted violet-blue shadow pooling in deep shade
         float albShade = 1.0 - smoothstep(0.01, 0.11, albLum);
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * vec3(0.86, 0.90, 1.24) + vec3(0.010, 0.008, 0.026), albShade * 0.22 * (1.0 - uCataclysm));
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * vec3(0.86, 0.90, 1.24) + vec3(0.010, 0.008, 0.026), albShade * 0.22 * (1.0 - uCataclysm) * painted);
         // Crisp anime silhouette rim: cool sky rim on top-facing edges, warm golden sunlight on sides
         vec3 albRimSky = vec3(${rimColor[0].toFixed(2)}, ${rimColor[1].toFixed(2)}, ${rimColor[2].toFixed(2)});
         vec3 albRimSun = vec3(1.0, 0.84, 0.58);
         vec3 albRim = mix(albRimSun, albRimSky, albUp * albUp);
-        gl_FragColor.rgb += albRim * albFres * ${(rimStrength * 1.85).toFixed(3)} * (0.45 + 0.55 * albUp) * (1.0 - uCataclysm * 0.85);
+        gl_FragColor.rgb += albRim * albFres * ${(rimStrength * 1.85).toFixed(3)} * (0.45 + 0.55 * albUp) * (1.0 - uCataclysm * 0.85) * (1.0 - 0.88 * uGolden);
         ${cataclysmFrag}
         #include <dithering_fragment>`
       );

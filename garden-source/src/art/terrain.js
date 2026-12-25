@@ -22,6 +22,7 @@ import {
   registerPlacement,
   isOnBridge
 } from '../../layout.js';
+import { GOLDEN_SKY_GLSL } from './goldenHour.js';
 
 // Re-export unified height & pond queries so every module stays synchronized with layout.js
 export function getTerrainHeight(x, z) {
@@ -232,15 +233,20 @@ function buildDistantMountainRidge(scene) {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uAfternoon = moodUniforms.uAfternoon;
     shader.uniforms.uWinter = moodUniforms.uWinter;
+    shader.uniforms.uGolden = moodUniforms.uGolden;
     shader.vertexShader =
-      'attribute vec3 aAfternoon;\nuniform float uAfternoon;\nuniform float uWinter;\n' +
+      'attribute vec3 aAfternoon;\nuniform float uAfternoon;\nuniform float uWinter;\nuniform float uGolden;\n' +
+      GOLDEN_SKY_GLSL + '\n' +
       shader.vertexShader.replace(
         '#include <color_vertex>',
         `#include <color_vertex>
         vColor = mix(vColor, aAfternoon, uAfternoon);
         // Winter: the same slopes under snow, fading into the dusk
         float ridgeLight = dot(aAfternoon, vec3(0.3, 0.6, 0.1));
-        vColor = mix(vColor, mix(vec3(0.13, 0.14, 0.29), vec3(0.47, 0.44, 0.62), smoothstep(0.10, 0.62, ridgeLight)), uWinter);`
+        vColor = mix(vColor, mix(vec3(0.13, 0.14, 0.29), vec3(0.47, 0.44, 0.62), smoothstep(0.10, 0.62, ridgeLight)), uWinter);
+        // Golden Hour: far slopes take on the colour of the air in front of them
+        vec3 ridgeAir = goldenAir(normalize(vec3(position.x, 1.5, position.z)));
+        vColor = mix(vColor, mix(vec3(0.13, 0.15, 0.16), vec3(0.42, 0.33, 0.25), ridgeLight) * 0.45 + ridgeAir * 0.50, uGolden);`
       );
   };
   const ridge = new T.Mesh(geo, mat);

@@ -185,7 +185,7 @@ export function buildGardenAtmosphere(scene) {
     update(t, moodKey, lightScale = 1.0) {
       const cat = cataclysmUniforms.uCataclysm.value;
       const showAtmo = qualityMode !== 'low' && cat <= 0.15;
-      sunbeamGroup.visible = showAtmo;
+      sunbeamGroup.visible = showAtmo && !(moodKey === 'sunset' && beamMat.uniforms.uOpacity.value < 0.004); // the air itself glows instead
       motePoints.visible = showAtmo;
       teaSpillMesh.visible = cat <= 0.15;
       if (!showAtmo) return;
@@ -196,7 +196,7 @@ export function buildGardenAtmosphere(scene) {
       const targetBeamCol = moodKey === 'twilight' ? cBeamTwil : moodKey === 'golden' ? cBeamGold : cBeamDay;
       beamMat.uniforms.uColor.value.lerp(targetBeamCol, 0.06);
       const qMul = qualityMode === 'medium' ? 0.65 : 1.0;
-      const targetBeamOp = (moodKey === 'golden' ? 0.12 : moodKey === 'twilight' ? 0.09 : 0.075) * qMul;
+      const targetBeamOp = (moodKey === 'sunset' ? 0 : moodKey === 'golden' ? 0.12 : moodKey === 'twilight' ? 0.09 : 0.075) * qMul;
       beamMat.uniforms.uOpacity.value = T.MathUtils.lerp(beamMat.uniforms.uOpacity.value, targetBeamOp, 0.06);
 
       const targetMoteCol = moodKey === 'twilight' ? cMoteTwil : cMoteDay;

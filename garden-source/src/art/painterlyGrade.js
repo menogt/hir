@@ -124,5 +124,11 @@ export function createPainterlyGradePass() {
   pass.setResolution = (w, h, pr) => {
     pass.uniforms.uResolution.value.set(Math.max(1, w * pr), Math.max(1, h * pr));
   };
+  // 0 = painterly, 1 = close to what a camera would see (Golden Hour)
+  const natural = { uVibrance: 0.12, uSaturation: 1.04, uContrast: 0.34, uSplitStrength: 0.03, uVignette: 0.26, uLift: 0.0 };
+  const base = Object.fromEntries(Object.keys(natural).map((k) => [k, pass.uniforms[k].value]));
+  pass.setNatural = (amount) => {
+    for (const k in natural) pass.uniforms[k].value = base[k] + (natural[k] - base[k]) * amount;
+  };
   return pass;
 }
