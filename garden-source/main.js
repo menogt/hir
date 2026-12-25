@@ -5,6 +5,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createPainterlyGradePass } from './src/art/painterlyGrade.js';
+import { warmPrograms } from './src/art/warmPrograms.js';
 import { GOLDEN_SUN, createGoldenSky, installSunHaze, updateSunHaze } from './src/art/goldenHour.js';
 import { ORIGINAL_DISCOVERIES, MEMORY_TRAIL } from './memories.js';
 import {
@@ -141,11 +142,15 @@ const { textures } = lib;
 // Rich hand-painted stylized sky dome & procedural PMREM environment reflections
 const skyMat = new T.MeshBasicMaterial({ map: textures.skyTex, side: T.BackSide, fog: false });
 // The Afternoon mood has its own painted sky, blended in by moodUniforms.uAfternoon
-const goldenSky = { value: null }; // drawn the first time Golden Hour is chosen (goldenHour.js)
-let envGolden = null;
+// Skies and light of the natural moods, drawn the first time each is chosen (goldenHour.js)
+const goldenSky = { value: null };
+const coolSky = { value: null };
+const naturalLight = { sunset: null, morning: null };
 skyMat.onBeforeCompile = (shader) => {
   shader.uniforms.uGolden = moodUniforms.uGolden;
   shader.uniforms.uGoldenSky = goldenSky;
+  shader.uniforms.uCoolSky = coolSky;
+  shader.uniforms.uCool = moodUniforms.uCool;
   shader.vertexShader =
     'varying vec3 vSkyDir;\n' +
     shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvSkyDir = mat3(modelMatrix) * position;');
@@ -153,7 +158,7 @@ skyMat.onBeforeCompile = (shader) => {
   shader.uniforms.uWinter = moodUniforms.uWinter;
   shader.uniforms.uAfternoonSky = { value: textures.skyAfternoonTex };
   shader.fragmentShader =
-    'uniform float uAfternoon;\nuniform float uWinter;\nuniform sampler2D uAfternoonSky;\nuniform float uGolden;\nuniform sampler2D uGoldenSky;\nvarying vec3 vSkyDir;\n' +
+    'uniform float uAfternoon;\nuniform float uWinter;\nuniform sampler2D uAfternoonSky;\nuniform float uGolden;\nuniform sampler2D uGoldenSky;\nuniform sampler2D uCoolSky;\nuniform float uCool;\nvarying vec3 vSkyDir;\n' +
     shader.fragmentShader.replace(
       '#include <map_fragment>',
       `vec4 painted = texture2D(uAfternoonSky, vMapUv);
@@ -177,9 +182,11 @@ skyMat.onBeforeCompile = (shader) => {
         // Fixed to the world, not to the turning dome, so the clouds stay lit by the sun you see
         vec3 dir = normalize(vSkyDir);
         vec2 at = vec2(atan(dir.z, dir.x) * 0.15915494 + 0.5, asin(clamp(dir.y, -1.0, 1.0)) * 0.31830989 + 0.5);
-        vec3 evening = textureLod(uGoldenSky, at, 0.0).rgb;
+        vec3 evening = vec3(0.0);
+        if (uCool < 0.999) evening += textureLod(uGoldenSky, at, 0.0).rgb * (1.0 - uCool);
+        if (uCool > 0.001) evening += textureLod(uCoolSky, at, 0.0).rgb * uCool;
         float toSun = max(dot(dir, vec3(${GOLDEN_SUN.toArray().map((n) => n.toFixed(5)).join(', ')})), 0.0);
-        evening += vec3(1.6, 0.72, 0.20) * pow(toSun, 700.0) + vec3(6.0, 4.2, 2.0) * smoothstep(0.99980, 0.99993, toSun);
+        evening += mix(vec3(1.6, 0.72, 0.20), vec3(0.9, 0.80, 0.72), uCool) * pow(toSun, 700.0) + mix(vec3(6.0, 4.2, 2.0), vec3(5.0, 4.8, 4.4), uCool) * smoothstep(0.99980, 0.99993, toSun);
         skyColor.rgb = mix(skyColor.rgb, evening, uGolden);
       }
       diffuseColor *= skyColor;`
@@ -291,6 +298,7 @@ const FILL_DAY = new T.Color('#6b88ff');
 const FILL_AFTERNOON = new T.Color('#c3a6ee');
 const FILL_WINTER = new T.Color('#b8a9c4');
 const FILL_GOLDEN = new T.Color('#9fb0d0');
+const FILL_MORNING = new T.Color('#86a8f0');
 const coolFill = new T.DirectionalLight(FILL_DAY, 0.36);
 coolFill.position.set(-24, 18, -22);
 scene.add(coolFill);
@@ -878,16 +886,47 @@ composer.addPass(bloomPass);
 composer.addPass(outputPass);
 composer.addPass(gradePass);
 
+let shadersWarm = false; // set once the entry screen has built the shaders for the first preset
 const QUALITY_LEVELS = ['low', 'medium', 'high'];
 let qualityMenu = null;
 let qualityIndex = mobile ? 1 : 2;
 let usePostFX = true;
 
+// Every lit material has one shader with shadows and one without. The second set is built in the background the
+// first time Low is chosen; until it is ready, Low simply keeps the shadows it has
+let shadowFreeReady = false;
+let shadowFreeJob = null;
+let wantShadows = true;
+function setShadows(on) {
+  renderer.shadowMap.enabled = on;
+  sun.castShadow = on;
+}
+function dropShadowsWhenReady() {
+  wantShadows = false;
+  if (shadowFreeReady || !shadersWarm) return setShadows(false);
+  // Once started it runs to the end, also when another preset is chosen meanwhile, so no work is done twice
+  shadowFreeJob ??= warmPrograms({
+    renderer,
+    scene,
+    camera,
+    enter: () => setShadows(false),
+    leave: () => setShadows(true)
+  })
+    .catch(() => {}) // whatever is missing is built on first use, as before
+    .then(() => {
+      shadowFreeReady = true;
+      setShadows(wantShadows);
+    });
+}
+function keepShadows() {
+  wantShadows = true;
+  setShadows(true);
+}
+
 function applyQualityPreset(level) {
   if (level === 'low') {
     renderer.setPixelRatio(1);
-    renderer.shadowMap.enabled = false;
-    sun.castShadow = false;
+    dropShadowsWhenReady();
     usePostFX = true;
     bloomPass.enabled = false;
     gradePass.uniforms.uSharpen.value = 0.0;
@@ -898,8 +937,7 @@ function applyQualityPreset(level) {
     activeLightCount = 2;
   } else if (level === 'medium') {
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
-    renderer.shadowMap.enabled = true;
-    sun.castShadow = true;
+    keepShadows();
     usePostFX = true;
     bloomPass.enabled = false;
     gradePass.uniforms.uSharpen.value = 0.22;
@@ -910,8 +948,7 @@ function applyQualityPreset(level) {
     activeLightCount = 4;
   } else {
     renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.5 : 2.0));
-    renderer.shadowMap.enabled = true;
-    sun.castShadow = true;
+    keepShadows();
     usePostFX = true;
     bloomPass.enabled = true;
     bloomPass.threshold = 0.78;
@@ -1045,6 +1082,24 @@ const MOOD_PRESETS = [
     lightScale: 1.0,
     starOp: 0.0,
     moonOp: 0.0
+  },
+  {
+    key: 'morning',
+    label: 'Clear Morning',
+    icon: '🌤',
+    hint: 'Cool blue air, soft natural light',
+    bg: new T.Color('#8fa6cf'),
+    fog: new T.Color('#93a8cf'),
+    fogDensity: 0.0056,
+    skyTint: new T.Color('#ffffff'),
+    sunColor: new T.Color('#ffe3cc'),
+    sunInt: 4.0,
+    hemiSky: new T.Color('#8fb0f2'),
+    hemiGround: new T.Color('#4d5a56'),
+    hemiInt: 0.75,
+    lightScale: 0.8,
+    starOp: 0.0,
+    moonOp: 0.0
   }
 ];
 let moodIndex = 0;
@@ -1053,10 +1108,10 @@ let curMoodLightScale = 0.55;
 function setMoodByKey(key, silent = false) {
   const idx = MOOD_PRESETS.findIndex((m) => m.key === key);
   if (idx < 0) return;
-  if (key === 'sunset' && !envGolden) {
-    const made = createGoldenSky(renderer);
-    goldenSky.value = made.texture;
-    envGolden = made.environment;
+  if (key in naturalLight && !naturalLight[key]) {
+    const made = createGoldenSky(renderer, key === 'morning');
+    (key === 'morning' ? coolSky : goldenSky).value = made.texture;
+    naturalLight[key] = made.environment;
   }
   moodIndex = idx;
   showMoodOnButton();
@@ -3825,17 +3880,24 @@ function frame(now) {
   const winterTarget = targetMood.key === 'daylight' ? 1 - Math.min(1, cAmt * 3) : 0;
   const winter = T.MathUtils.lerp(moodUniforms.uWinter.value, winterTarget, moodLerp * 0.7);
   moodUniforms.uWinter.value = Math.abs(winter - winterTarget) < 0.002 ? winterTarget : winter;
-  const goldenTarget = targetMood.key === 'sunset' ? 1 - Math.min(1, cAmt * 3) : 0;
+  const goldenTarget = targetMood.key in naturalLight ? 1 - Math.min(1, cAmt * 3) : 0;
   const golden = T.MathUtils.lerp(moodUniforms.uGolden.value, goldenTarget, moodLerp);
   moodUniforms.uGolden.value = Math.abs(golden - goldenTarget) < 0.002 ? goldenTarget : golden;
+  if (targetMood.key in naturalLight) {
+    // Coming from another mood the palette is simply set; between the two natural moods it fades
+    const coolTarget = targetMood.key === 'morning' ? 1 : 0;
+    const cool = golden < 0.15 || !goldenSky.value || !coolSky.value ? coolTarget : T.MathUtils.lerp(moodUniforms.uCool.value, coolTarget, moodLerp);
+    moodUniforms.uCool.value = Math.abs(cool - coolTarget) < 0.002 ? coolTarget : cool;
+  }
   if (golden > 0.5 !== goldenSunUp) {
     goldenSunUp = !goldenSunUp;
     updateSunShadowCenter(player.position.x, player.position.z, true);
   }
-  scene.environment = goldenSunUp && envGolden ? envGolden : moodUniforms.uWinter.value > 0.5 ? envWinter : moodUniforms.uAfternoon.value > 0.5 ? envAfternoon : envDay;
+  scene.environment = goldenSunUp ? naturalLight[moodUniforms.uCool.value > 0.5 ? 'morning' : 'sunset'] : moodUniforms.uWinter.value > 0.5 ? envWinter : moodUniforms.uAfternoon.value > 0.5 ? envAfternoon : envDay;
   scene.environmentIntensity = 0.5 + 0.3 * moodUniforms.uGolden.value;
   gradePass.setNatural(moodUniforms.uGolden.value);
-  coolFill.color.lerpColors(FILL_DAY, FILL_AFTERNOON, moodUniforms.uAfternoon.value).lerp(FILL_WINTER, moodUniforms.uWinter.value).lerp(FILL_GOLDEN, moodUniforms.uGolden.value);
+  coolFill.color.lerpColors(FILL_DAY, FILL_AFTERNOON, moodUniforms.uAfternoon.value).lerp(FILL_WINTER, moodUniforms.uWinter.value)
+    .lerp(moodUniforms.uCool.value > 0.5 ? FILL_MORNING : FILL_GOLDEN, moodUniforms.uGolden.value);
   scene.background.lerp(targetMood.bg, moodLerp);
   scene.fog.color.lerp(targetMood.fog, moodLerp);
   scene.fog.density = T.MathUtils.lerp(scene.fog.density, targetMood.fogDensity, moodLerp);
@@ -4804,7 +4866,6 @@ for (const fl of [game.moonIsland.light, game.christmas?.light].filter(Boolean))
 // SHADER PRE-WARM: compile every material up front (behind the entry screen) so the first
 // wish lantern, twilight sky, tour or burst doesn't freeze the game while a program links.
 // ============================================================================
-let shadersWarm = false;
 function markGardenReady() {
   setEntryProgress(100, 'Garden ready');
   $('entryLoader')?.classList.add('ready');

@@ -52,6 +52,7 @@ export function buildReflectivePond(scene, lib) {
       uCataclysm: cataclysmUniforms.uCataclysm,
       uWinter: moodUniforms.uWinter,
       uGolden: moodUniforms.uGolden,
+      uCool: moodUniforms.uCool,
       uSkyTop: { value: new T.Color('#3e84cf') },
       uSkyHorizon: { value: new T.Color('#8bc0eb') },
       uWaterTint: { value: new T.Color('#1d3b42') },
@@ -77,6 +78,7 @@ export function buildReflectivePond(scene, lib) {
       uniform float uCataclysm;
       uniform float uWinter;
       uniform float uGolden;
+      uniform float uCool;
       uniform vec3 uSkyTop;
       uniform vec3 uSkyHorizon;
       uniform vec3 uWaterTint;
@@ -139,14 +141,14 @@ export function buildReflectivePond(scene, lib) {
         float fresnel = pow(1.0 - ndotv, 3.2);
         vec3 skyMix = mix(uWaterTint, mix(uSkyHorizon, uSkyTop, 0.45), 0.35 + fresnel * 0.55);
         skyMix = mix(skyMix, vec3(0.012, 0.075, 0.13), uWinter);
-        skyMix = mix(skyMix, vec3(0.055, 0.075, 0.055), uGolden);
+        skyMix = mix(skyMix, mix(vec3(0.055, 0.075, 0.055), vec3(0.040, 0.095, 0.135), uCool), uGolden);
         float glint = smoothstep(0.92, 1.0, (r1 * r2) * 0.5 + 0.5) * 0.14;
         vec3 col = skyMix + uBlossomTint * 0.06 + vec3(glint);
         float alpha = mix(mix(0.16, 0.30, fresnel), mix(0.50, 0.24, fresnel), max(uWinter, uGolden));
         // Clear teal shallows over the reflection, then foam at the water line
         vec2 shore = pondShore(vWorldPos.xz, uTime);
         float shallow = shore.x * shore.x * (0.62 - fresnel * 0.25);
-        col = mix(col, mix(mix(vec3(0.13, 0.36, 0.36), vec3(0.03, 0.17, 0.20), uWinter), vec3(0.17, 0.17, 0.10), uGolden) + glint, shallow / max(alpha, shallow));
+        col = mix(col, mix(mix(vec3(0.13, 0.36, 0.36), vec3(0.03, 0.17, 0.20), uWinter), mix(vec3(0.17, 0.17, 0.10), vec3(0.11, 0.24, 0.27), uCool), uGolden) + glint, shallow / max(alpha, shallow));
         alpha = max(alpha, shallow);
         col = mix(col, uSkyHorizon * 0.35 + vec3(0.62), shore.y);
         alpha = mix(alpha, 0.85, shore.y);
@@ -180,6 +182,7 @@ export function buildReflectivePond(scene, lib) {
       uCataclysm: cataclysmUniforms.uCataclysm,
       uWinter: moodUniforms.uWinter,
       uGolden: moodUniforms.uGolden,
+      uCool: moodUniforms.uCool,
       uSkyTop: { value: new T.Color('#3a7fc9') },
       uSkyHorizon: { value: new T.Color('#8ec3ec') },
       uDeepWater: { value: new T.Color('#1d4b64') },
@@ -345,10 +348,10 @@ export function buildReflectivePond(scene, lib) {
         skyRefl = mix(skyRefl, mix(vec3(0.20, 0.14, 0.30), vec3(0.045, 0.06, 0.20), clamp(ndotv * 2.2, 0.0, 1.0)), uWinter);
         // Golden Hour: olive depths that mirror the real sky in the direction the ray leaves
         if (uGolden > 0.001) {
-          waterBase = mix(waterBase, mix(vec3(0.018, 0.040, 0.036), vec3(0.13, 0.15, 0.10), shallowMask), uGolden);
+          waterBase = mix(waterBase, mix(mix(vec3(0.018, 0.040, 0.036), vec3(0.012, 0.050, 0.085), uCool), mix(vec3(0.13, 0.15, 0.10), vec3(0.07, 0.20, 0.25), uCool), shallowMask), uGolden);
           vec3 mirror = reflect(-viewDir, n);
           mirror.y = abs(mirror.y);
-          vec3 seen = goldenAir(mirror) * 0.80;
+          vec3 seen = goldenAir(mirror) * mix(vec3(0.80), vec3(0.56, 0.66, 0.78), uCool);
           if (abs(vWorldPos.x) < 8.0 && abs(vWorldPos.z) < 14.0) {
             // The garden pond lies among trees: low rays meet dark trunks and blossom before they reach the sky
             float crown = 0.5 + 0.5 * sin(mirror.x * 9.0 + n.x * 60.0) * cos(mirror.x * 4.0 - n.z * 40.0);
@@ -384,7 +387,7 @@ export function buildReflectivePond(scene, lib) {
         // Garden pond: teal shallows and a thin foam edge, in place of the lake's wide foam ring
         if (abs(vWorldPos.x) < 8.0 && abs(vWorldPos.z) < 14.0) {
           vec2 shore = pondShore(vWorldPos.xz, uTime * uMode);
-          col = mix(col, mix(mix(vec3(0.16, 0.42, 0.42), vec3(0.03, 0.17, 0.20), uWinter), vec3(0.17, 0.17, 0.10), uGolden), shore.x * shore.x * 0.55);
+          col = mix(col, mix(mix(vec3(0.16, 0.42, 0.42), vec3(0.03, 0.17, 0.20), uWinter), mix(vec3(0.17, 0.17, 0.10), vec3(0.11, 0.24, 0.27), uCool), uGolden), shore.x * shore.x * 0.55);
           col = mix(col, uSkyHorizon * 0.35 + vec3(0.62), shore.y * 0.85);
         }
 
@@ -396,7 +399,7 @@ export function buildReflectivePond(scene, lib) {
         }
         if (uGolden > 0.001) {
           float toSun = max(dot(reflect(-viewDir, n), goldenSunDir), 0.0);
-          col += vec3(1.0, 0.62, 0.32) * (pow(toSun, 340.0) * 2.6 + pow(toSun, 40.0) * 0.16) * uGolden;
+          col += mix(vec3(1.0, 0.62, 0.32), vec3(0.95, 0.88, 0.84), uCool) * (pow(toSun, 340.0) * 2.6 + pow(toSun, 40.0) * 0.16) * uGolden;
         }
 
         // Cataclysm volcanic obsidian crust split by sharp angular glowing magma seams (zero polka dots!)

@@ -234,6 +234,7 @@ function buildDistantMountainRidge(scene) {
     shader.uniforms.uAfternoon = moodUniforms.uAfternoon;
     shader.uniforms.uWinter = moodUniforms.uWinter;
     shader.uniforms.uGolden = moodUniforms.uGolden;
+    shader.uniforms.uCool = moodUniforms.uCool;
     shader.vertexShader =
       'attribute vec3 aAfternoon;\nuniform float uAfternoon;\nuniform float uWinter;\nuniform float uGolden;\n' +
       GOLDEN_SKY_GLSL + '\n' +
@@ -246,7 +247,7 @@ function buildDistantMountainRidge(scene) {
         vColor = mix(vColor, mix(vec3(0.13, 0.14, 0.29), vec3(0.47, 0.44, 0.62), smoothstep(0.10, 0.62, ridgeLight)), uWinter);
         // Golden Hour: far slopes take on the colour of the air in front of them
         vec3 ridgeAir = goldenAir(normalize(vec3(position.x, 1.5, position.z)));
-        vColor = mix(vColor, mix(vec3(0.13, 0.15, 0.16), vec3(0.42, 0.33, 0.25), ridgeLight) * 0.45 + ridgeAir * 0.50, uGolden);`
+        vColor = mix(vColor, mix(vec3(0.13, 0.15, 0.16), mix(vec3(0.42, 0.33, 0.25), vec3(0.30, 0.36, 0.48), uCool), ridgeLight) * 0.45 + ridgeAir * 0.50, uGolden);`
       );
   };
   const ridge = new T.Mesh(geo, mat);

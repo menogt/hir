@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createProceduralPBRTextures } from './proceduralTextures.js';
 import { SHELTER_GLSL, shelterUniforms } from './shelter.js';
 import { writeMemory } from './memoryText.js';
-import { goldenUniform } from './goldenHour.js';
+import { coolUniform, goldenUniform } from './goldenHour.js';
 
 export const PALETTE = {
   blossomDeep: '#D98DA9',
@@ -38,7 +38,8 @@ export const windUniforms = {
 export const moodUniforms = {
   uAfternoon: { value: 0.0 },
   uWinter: { value: 0.0 },
-  uGolden: goldenUniform
+  uGolden: goldenUniform,
+  uCool: coolUniform
 };
 
 export const cataclysmUniforms = {

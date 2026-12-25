@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Close the chat**: the `✕` next to the chat field folds it into a small round button that counts unread messages. Click it or press `Enter` to open the chat again; the choice is kept for the next visit.
 - **Weather & Sky and Graphics menus**: Winter, Afternoon and Twilight, and Low, Medium and High, are listed by name and picked directly (click, or `V` and a number key) instead of being stepped through.
 - **Golden Hour**, a fourth choice under Weather & Sky: a low sun with long shadows, backlit blossom, haze that turns gold toward the sun, lit clouds and water that mirrors them, in natural colours. It draws as fast as Afternoon.
+- **Clear Morning**, a fifth choice: the same natural light with cool blue air, a lavender horizon and a pale sun.
 
 ### Changed
 - Landmarks along the path are decoration for visitors now; the organ can still be played.
@@ -36,6 +37,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The balloon can be landed and left on any open ground, waits there, and either player can hop in when it is close to the ground. Press `E` at the empty pad to call it back. When the pilot steps out, the passenger takes over.
 
 ### Fixed
+- Choosing Low graphics no longer freezes the game for several seconds: the shadow-free shaders are now built in the background.
 - The Swan Boat no longer freezes for good when it turns beside a shore: the hull now slides back into open water.
 - An empty boat called from far away no longer gets caught behind an island.
 - A friend's movement looks even instead of pulsing with every network update.
