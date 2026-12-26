@@ -206,6 +206,7 @@ export function createNet(handlers) {
     return {
       id,
       kind: 'local',
+      getIdToken: () => Promise.resolve(null),
       sendState: (s) => post({ kind: 'state', role: me.role, s }),
       sendEvent: (type, p) => post({ kind: 'event', type, p }),
       sendTransient: (type, p) => post({ kind: 'event', type, p }),
@@ -342,6 +343,7 @@ export function createNet(handlers) {
       id: uid,
       kind: 'firebase',
       isHostId: host,
+      getIdToken: () => auth.currentUser?.getIdToken() || Promise.resolve(null),
       sendState: (s) => {
         lastState = s;
         return db.update(meRef, { role: me.role, s, t: Date.now() });
@@ -437,6 +439,14 @@ export function createNet(handlers) {
     },
     sendTransient(type, p, ttl) {
       transport?.sendTransient?.(type, p, ttl);
+    },
+    async getIdToken() {
+      if (!transport?.getIdToken) return null;
+      try {
+        return await transport.getIdToken();
+      } catch {
+        return null;
+      }
     },
     sendWorld(w) {
       if (transport && isHost) transport.sendWorld(w);

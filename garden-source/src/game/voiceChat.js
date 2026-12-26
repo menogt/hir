@@ -4,9 +4,11 @@
 // settings box on document.body so Party panel refreshes never disturb it.
 // ============================================================================
 import { createVoiceCore } from './voiceCore.js';
-import { ICE_SERVERS } from './voiceConfig.js';
+import { ICE_SERVERS, RELAY_ENDPOINT } from './voiceConfig.js';
 
 const STORAGE_KEY = 'hir_voice_v1';
+const RELAY_TIMEOUT_MS = 3000;
+const RELAY_REFRESH_MARGIN_MS = 600_000; // reuse until 10 min before expiry
 const ALONE_TIMEOUT_SEC = 120;
 const PARTNER_POLL_SEC = 0.2; // 200 ms: partner speaking level via getSynchronizationSources
 const SELF_POLL_SEC = 0.4;    // 400 ms: local mic level via getStats() media-source
@@ -484,6 +486,7 @@ export function createVoiceChat({
   let lastPartnerIn = false;
   let lastAnnouncedErr = '';
   let lastPartnerTagState = '';
+  let cachedRelay = null; // { roomCode, iceServers, expiresAt }
 
   // Speaking level detection state (zero per-frame allocations)
   let partnerPollAcc = 0;
@@ -508,11 +511,47 @@ export function createVoiceChat({
     }
   }
 
+  async function getIceServers() {
+    if (!RELAY_ENDPOINT) return ICE_SERVERS;
+    const roomCode = net.roomCode;
+    if (!roomCode) return ICE_SERVERS;
+    if (cachedRelay && cachedRelay.roomCode === roomCode && Date.now() < cachedRelay.expiresAt) {
+      return cachedRelay.iceServers;
+    }
+    try {
+      const idToken = await net.getIdToken?.();
+      if (!idToken) return ICE_SERVERS;
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), RELAY_TIMEOUT_MS);
+      let resp;
+      try {
+        resp = await fetch(RELAY_ENDPOINT, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ roomCode, idToken }),
+          signal: ctrl.signal
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+      if (!resp.ok) return ICE_SERVERS;
+      const data = await resp.json();
+      const servers = Array.isArray(data?.iceServers) ? data.iceServers : [];
+      if (!servers.length) return ICE_SERVERS;
+      const ttlMs = Math.max(60, Number(data?.ttl) || 14400) * 1000;
+      const lifetime = Math.max(30_000, ttlMs - RELAY_REFRESH_MARGIN_MS);
+      cachedRelay = { roomCode, iceServers: servers, expiresAt: Date.now() + lifetime };
+      return servers;
+    } catch {
+      return ICE_SERVERS;
+    }
+  }
+
   const core = createVoiceCore({
     send: sendVoiceEvent,
     getMyId: () => net.myId,
     getPartnerId,
-    getIceServers: async () => ICE_SERVERS,
+    getIceServers,
     onChange: () => {
       handleStateTransition();
       render();
@@ -1010,6 +1049,7 @@ export function createVoiceChat({
     get audio() { return core.audio; },
     get settingsOpen() { return !panel.hidden; },
     getGameAudioMasterGain: () => getGameAudioMasterGain?.() || null,
+    getIceServers,
     openSettings,
     closeSettings,
     join: (deviceId) => core.join(deviceId ?? settings.deviceId),
@@ -1031,10 +1071,13 @@ export function createVoiceChat({
     },
     refresh(room) {
       const nextInRoom = !!room?.code;
-      if (!nextInRoom && core.state !== 'off') {
-        closeSettings();
-        clearSpeaking();
-        core.leave();
+      if (!nextInRoom) {
+        cachedRelay = null;
+        if (core.state !== 'off') {
+          closeSettings();
+          clearSpeaking();
+          core.leave();
+        }
       }
       inRoom = nextInRoom;
       lastPartnerTagState = ''; // force re-sync if remote avatar was recreated

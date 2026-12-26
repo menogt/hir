@@ -1,0 +1,22 @@
+{
+  // Cloudflare Worker handing out short-lived Cloudflare Realtime TURN credentials
+  // for two-player voice rooms. Secrets TURN_KEY_ID and TURN_KEY_API_TOKEN live ONLY
+  // in Cloudflare Worker secret settings (never committed here).
+  "name": "hir-voice-relay",
+  "main": "voice-relay.js",
+  "compatibility_date": "2026-12-26",
+  "vars": {
+    "DATABASE_URL": "https://dew-memo-garden-default-rtdb.asia-southeast1.firebasedatabase.app"
+  },
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.1
+    }
+  }
+}
