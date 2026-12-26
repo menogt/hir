@@ -26,6 +26,7 @@ import { createSnowman } from './snowman.js';
 import { createTeaCeremony } from './teaCeremony.js';
 import { createHideSeek } from './hideSeek.js';
 import { createConstellations } from './constellations.js';
+import { createVoiceChat } from './voiceChat.js';
 import { SHARED_ROOMS, activeProfile } from '../profile.js';
 
 export function createGame(ctx) {
@@ -235,10 +236,12 @@ export function createGame(ctx) {
       christmas?.onPeerJoin();
       snowman?.onPeerJoin();
       constellations.onPeerJoin();
+      voice?.onPeerJoin();
       refreshHud();
     },
     onPeerLeave: (id) => {
       if (id !== partnerId) return;
+      voice?.onPeerLeave();
       swanBoat.setPartnerSeat(-1);
       hotBalloon.setPartnerSeat(-1);
       const who = remote?.name || 'Your friend';
@@ -670,6 +673,7 @@ export function createGame(ctx) {
     if (tea.handleNetEvent(type, p)) return;
     if (hideSeek.handleNetEvent(type, p)) return;
     if (constellations.handleNetEvent(type, p)) return;
+    if (voice.handleNetEvent(type, p, from)) return;
     if (hangout.handleNetEvent(type, p)) {
       if (p?.name && remote) {
         remote.setName(p.name);
@@ -901,6 +905,7 @@ export function createGame(ctx) {
       await joinRoom(code);
     },
     onLeave: async () => {
+      voice.leave();
       await net.disconnect();
       room.code = null;
       room.partner = false;
@@ -925,6 +930,19 @@ export function createGame(ctx) {
       net.sendEvent('umbrella', { id });
       refreshHud();
     }
+  });
+
+  const voice = createVoiceChat({
+    net,
+    getPartnerId: () => partnerId,
+    getPartnerName: () => remote?.name || room.partnerName || '',
+    getPartnerPosition: () => remote?.position || null,
+    getPartner: () => remote,
+    player,
+    keys,
+    isFlatVolume: () => hideSeek.active,
+    toast: ctx.toast,
+    dock: hud.dock
   });
 
   function setRole(r) {
@@ -957,6 +975,7 @@ export function createGame(ctx) {
       hideSeek: hideSeek.status(),
       constellations: constellations.count
     });
+    voice?.refresh(room);
   }
 
   async function joinRoom(code) {
@@ -1028,6 +1047,7 @@ export function createGame(ctx) {
     tea,
     hideSeek,
     constellations,
+    voice,
     callBoat,
     sendOrganKey(k) {
       if (partnerId) net.sendEvent('organ', { k });
@@ -1077,6 +1097,10 @@ export function createGame(ctx) {
     onKeyDown(e) {
       if (!hangout.chatOpen && hideSeek.onKeyDown(e)) return true;
       if (hangout.onKeyDown(e)) return true;
+      if (e.code === 'KeyZ' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && room.code) {
+        voice.toggleKey();
+        return true;
+      }
       if (swanBoat.isLocalAboard()) {
         if (e.code === 'KeyF' && !e.repeat) {
           tryBoardOrLeaveBoat();
@@ -1207,6 +1231,7 @@ export function createGame(ctx) {
       coop.update(dt, t);
       collect.update(dt, t, player.position.x, player.position.y, player.position.z);
       remote?.update(dt, t);
+      voice.update(dt);
       hangout.update(dt, t);
 
       let boatInput = null;

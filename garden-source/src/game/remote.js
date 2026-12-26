@@ -119,6 +119,11 @@ export function createRemotePlayer(scene, camera, factories, role, { reduced = f
     setHidden(on) {
       hidden = !!on;
     },
+    setVoice(state) {
+      tag.classList.toggle('voice-on', state === 'on' || state === 'speaking');
+      tag.classList.toggle('voice-muted', state === 'muted');
+      tag.classList.toggle('voice-speaking', state === 'speaking');
+    },
     setState(s) {
       const [x, y, z, ry, speed, flags] = s;
       target.x = x;

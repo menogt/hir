@@ -208,6 +208,7 @@ export function createNet(handlers) {
       kind: 'local',
       sendState: (s) => post({ kind: 'state', role: me.role, s }),
       sendEvent: (type, p) => post({ kind: 'event', type, p }),
+      sendTransient: (type, p) => post({ kind: 'event', type, p }),
       sendWorld: (w) => post({ kind: 'world', w }),
       sendShared: (key, v) => post({ kind: 'shared', key, v }),
       close: () => {
@@ -254,11 +255,25 @@ export function createNet(handlers) {
       const fresh = others.filter((k) => Date.now() - (playersSnap.val()[k].t || 0) < 15000);
       if (fresh.length >= 2) throw new Error('This garden already has two visitors');
     }
+    let lastState = [0, 0, 0, 0, 0, 0];
+    let closed = false;
+    let everConnected = false;
     await db.onDisconnect(meRef).remove();
-    await db.set(meRef, { role: me.role, t: Date.now(), s: [0, 0, 0, 0, 0, 0] });
+    await db.set(meRef, { role: me.role, t: Date.now(), s: lastState });
 
     const joinedAt = Date.now();
     const unsubs = [];
+    // Re-arm onDisconnect and restore players/{uid} (with role) after any brief network drop (A6 #10)
+    unsubs.push(
+      db.onValue(db.ref(database, '.info/connected'), (snap) => {
+        if (closed || snap.val() !== true) return;
+        db.onDisconnect(meRef).remove().catch(() => {});
+        if (everConnected) {
+          db.update(meRef, { role: me.role, s: lastState, t: Date.now() }).catch(() => {});
+        }
+        everConnected = true;
+      })
+    );
     unsubs.push(
       db.onChildAdded(playersRef, (snap) => {
         if (snap.key === uid) return;
@@ -317,15 +332,33 @@ export function createNet(handlers) {
       }, 30000);
     }
 
+    const transient = new Set();
+    const dropTransient = (ref) => {
+      if (!transient.delete(ref)) return null;
+      return db.remove(ref).catch(() => {});
+    };
+
     return {
       id: uid,
       kind: 'firebase',
       isHostId: host,
-      sendState: (s) => db.update(meRef, { s, t: Date.now() }),
+      sendState: (s) => {
+        lastState = s;
+        return db.update(meRef, { role: me.role, s, t: Date.now() });
+      },
       sendEvent: (type, p) => db.push(eventsRef, { from: uid, type, p: p ?? null, t: Date.now() }),
+      sendTransient: (type, p, ttl = 20000) => {
+        const ref = db.push(eventsRef);
+        transient.add(ref);
+        db.set(ref, { from: uid, type, p: p ?? null, t: Date.now() }).catch(() => transient.delete(ref));
+        setTimeout(() => dropTransient(ref), ttl);
+      },
       sendWorld: (w) => db.set(db.child(roomRef, 'world'), w),
       sendShared: (key, v) => db.set(db.child(sharedRef, key), { from: uid, v }),
       close: async () => {
+        closed = true;
+        // Remove pending transient signaling events BEFORE removing players/{uid}, while rules still permit it
+        await Promise.all([...transient].map(dropTransient));
         unsubs.forEach((u) => u());
         clearInterval(pruneTimer);
         await db.remove(meRef).catch(() => {});
@@ -401,6 +434,9 @@ export function createNet(handlers) {
     },
     sendEvent(type, p) {
       transport?.sendEvent(type, p);
+    },
+    sendTransient(type, p, ttl) {
+      transport?.sendTransient?.(type, p, ttl);
     },
     sendWorld(w) {
       if (transport && isHost) transport.sendWorld(w);

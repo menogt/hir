@@ -416,6 +416,7 @@ export function createHud(h) {
   }
 
   const api = {
+    dock: root.querySelector('.gh-party-dock'),
     get adventureOpen() {
       return !adv.hidden;
     },
