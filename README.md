@@ -40,6 +40,7 @@ on their own device, connected by a 5-letter room code.
 | `M` / `J` / `G` | Map / codex / today panel | `L` | Release a wish lantern |
 | `V` / `T` | Weather & sky menu / guided tour | `H` | Call or rest the garden spirit |
 | `P` | Mouse lock (mouse-look camera) | `Enter` | Chat · `1`–`6` emotes · `N` bow |
+| `Z` | Voice chat (join · mute / unmute) | | |
 
 Touch devices get an on-screen joystick and buttons.
 

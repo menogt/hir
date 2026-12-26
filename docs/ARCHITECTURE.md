@@ -22,6 +22,7 @@ main.js ──────────────► renderer, EffectComposer (
         ├─ moonIsland.js     campfire, marshmallow roasting, boat bells
         ├─ christmas.js      Winter Festival (seasonal)
         ├─ secretFireworks.js sky celebration shows
+        ├─ voiceChat.js      opt-in two-player WebRTC voice chat (voiceCore.js + TURN relay)
         └─ hud.js            adventure log, skill bar, quest tracker
 ```
 
