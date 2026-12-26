@@ -331,6 +331,7 @@ const atmosphere = buildGardenAtmosphere(scene, lib);
 const cataclysm = createCataclysmSystem({
   scene,
   getAudioCtx: () => audioCtx,
+  getAudioOut: () => audioMasterGain || audioCtx?.destination,
   isSoundEnabled: () => sound,
   reduced,
   mobile
@@ -1351,14 +1352,29 @@ allInteractiveNodes.forEach((node, idx) => {
 });
 
 let audioCtx;
+let audioMasterGain;
+let gameAudioDucked = false;
 let ambientGain;
 let waterGain;
 let sharedNoiseBuffer;
+
+function setGameAudioDuck(ducked) {
+  const next = !!ducked;
+  if (next === gameAudioDucked) return;
+  gameAudioDucked = next;
+  if (!audioCtx || !audioMasterGain) return;
+  audioMasterGain.gain.setTargetAtTime(next ? 0.6 : 1.0, audioCtx.currentTime, next ? 0.08 : 0.22);
+}
 
 function ensureAudio() {
   if (!sound) return;
   audioCtx ??= new (window.AudioContext || window.webkitAudioContext)();
   if (audioCtx.state === 'suspended') audioCtx.resume();
+  if (!audioMasterGain) {
+    audioMasterGain = audioCtx.createGain();
+    audioMasterGain.gain.value = gameAudioDucked ? 0.6 : 1.0;
+    audioMasterGain.connect(audioCtx.destination);
+  }
   if (!sharedNoiseBuffer) {
     const bufferSize = audioCtx.sampleRate * 2;
     sharedNoiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
@@ -1383,7 +1399,7 @@ function ensureAudio() {
     ambientGain.gain.value = 0.055;
     noise.connect(filter);
     filter.connect(ambientGain);
-    ambientGain.connect(audioCtx.destination);
+    ambientGain.connect(audioMasterGain);
     noise.start();
   }
   if (!waterGain) {
@@ -1398,7 +1414,7 @@ function ensureAudio() {
     waterGain.gain.value = 0.0;
     waterNoise.connect(waterFilter);
     waterFilter.connect(waterGain);
-    waterGain.connect(audioCtx.destination);
+    waterGain.connect(audioMasterGain);
     waterNoise.start();
   }
 }
@@ -1418,7 +1434,7 @@ function playFootstep() {
   g.gain.exponentialRampToValueAtTime(0.0001, t + 0.065);
   src.connect(filter);
   filter.connect(g);
-  g.connect(audioCtx.destination);
+  g.connect(audioMasterGain);
   src.start(t, Math.random() * 1.4, 0.07);
 }
 
@@ -1428,7 +1444,7 @@ function chimeFrom(notes, pan, volume) {
   ensureAudio();
   const out = audioCtx.createStereoPanner();
   out.pan.value = T.MathUtils.clamp(pan, -1, 1);
-  out.connect(audioCtx.destination);
+  out.connect(audioMasterGain);
   notes.forEach((f, i) => {
     const o = audioCtx.createOscillator();
     const g = audioCtx.createGain();
@@ -1466,7 +1482,7 @@ function chime(notes) {
       g.gain.exponentialRampToValueAtTime(0.0001, t + 1.5);
       o.connect(lp);
       lp.connect(g);
-      g.connect(audioCtx.destination);
+      g.connect(audioMasterGain);
       o.start(t);
       o.stop(t + 1.6);
     });
@@ -1482,7 +1498,7 @@ function chime(notes) {
     g.gain.exponentialRampToValueAtTime(0.038, t + 0.03);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 1.4);
     o.connect(g);
-    g.connect(audioCtx.destination);
+    g.connect(audioMasterGain);
     o.start(t);
     o.stop(t + 1.5);
   });
@@ -1503,7 +1519,7 @@ function playRoyalDrumBoom() {
   bodyGain.gain.exponentialRampToValueAtTime(0.32, t + 0.018);
   bodyGain.gain.exponentialRampToValueAtTime(0.0008, t + 1.65);
   body.connect(bodyGain);
-  bodyGain.connect(audioCtx.destination);
+  bodyGain.connect(audioMasterGain);
   body.start(t);
   body.stop(t + 1.7);
 
@@ -1517,7 +1533,7 @@ function playRoyalDrumBoom() {
   knockGain.gain.exponentialRampToValueAtTime(0.14, t + 0.008);
   knockGain.gain.exponentialRampToValueAtTime(0.0008, t + 0.35);
   knock.connect(knockGain);
-  knockGain.connect(audioCtx.destination);
+  knockGain.connect(audioMasterGain);
   knock.start(t);
   knock.stop(t + 0.38);
 }
@@ -1543,7 +1559,7 @@ function playOrganChord(notes, delaySec = 0, durationSec = 2.2) {
     o1.connect(filter);
     o2.connect(filter);
     filter.connect(g);
-    g.connect(audioCtx.destination);
+    g.connect(audioMasterGain);
     o1.start(t);
     o2.start(t);
     o1.stop(t + durationSec + 0.1);
@@ -1572,7 +1588,7 @@ function playOrganNote(freq, durationSec = 1.1, volume = 1) {
   o1.connect(filter);
   o2.connect(filter);
   filter.connect(g);
-  g.connect(audioCtx.destination);
+  g.connect(audioMasterGain);
   o1.start(t);
   o2.start(t);
   o1.stop(t + durationSec + 0.06);
@@ -1606,7 +1622,7 @@ function playGentleMusicBoxNote() {
       g.gain.exponentialRampToValueAtTime(0.0001, t + 3.4);
       o.connect(lp);
       lp.connect(g);
-      g.connect(audioCtx.destination);
+      g.connect(audioMasterGain);
       o.start(t);
       o.stop(t + 3.5);
     });
@@ -1632,7 +1648,7 @@ function playMusicBoxTone(freq, volume) {
   g.gain.exponentialRampToValueAtTime(volume, t + 0.045);
   g.gain.exponentialRampToValueAtTime(0.0001, t + 2.4);
   o.connect(g);
-  g.connect(audioCtx.destination);
+  g.connect(audioMasterGain);
   o.start(t);
   o.stop(t + 2.5);
 }
@@ -1671,7 +1687,7 @@ function playCandlePuff(relight = false) {
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
     src.connect(filter);
     filter.connect(g);
-    g.connect(audioCtx.destination);
+    g.connect(audioMasterGain);
     src.start(t, 0.2, 0.35);
   }
   chime([659.25, 783.99, 1046.5]);
@@ -4845,6 +4861,8 @@ game = createGame({
   toast: (text, ms) => showStatusToast(text, ms),
   banner: (sub, title) => showRpgBanner(sub, title),
   chime: (f) => chime(f),
+  setGameAudioDuck,
+  getGameAudioMasterGain: () => audioMasterGain,
   closeOtherPanels: () => {
     closeTodayDrawer();
     $('map').hidden = true;

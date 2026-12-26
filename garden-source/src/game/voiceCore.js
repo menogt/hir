@@ -23,8 +23,11 @@ export function createVoiceCore({
   let gen = 0; // every closed call invalidates the async work that belonged to it
   let retries = 0;
   let muted = false;
+  let ptt = false;
+  let pttOpen = false;
   let partnerIn = false;
   let partnerMuted = false;
+  let partnerPtt = false;
   let resendTimer = null;
   let graceTimer = null;
   let healTimer = null;
@@ -60,6 +63,25 @@ export function createVoiceCore({
       t.stop();
     });
     stream = null;
+  }
+
+  function syncLocalTracks() {
+    const enabled = ptt ? pttOpen : !muted;
+    stream?.getAudioTracks().forEach((t) => {
+      t.enabled = enabled;
+    });
+  }
+
+  function bindStreamTracks(s) {
+    const enabled = ptt ? pttOpen : !muted;
+    s.getAudioTracks().forEach((t) => {
+      t.enabled = enabled;
+      t.onended = () => {
+        if (stream !== s || !joined()) return;
+        leave();
+        onTrackEnded();
+      };
+    });
   }
 
   function makePeer(iceServers) {
@@ -165,9 +187,10 @@ export function createVoiceCore({
     }
   }
 
-  function onHello({ on, reply, muted: m }) {
+  function onHello({ on, reply, muted: m, ptt: pp }) {
     partnerIn = !!on;
     partnerMuted = !!m;
+    partnerPtt = !!pp;
     if (!on) {
       closeCall();
       if (joined()) set('waiting');
@@ -177,7 +200,7 @@ export function createVoiceCore({
     if (!joined()) return onChange();
     if (!reply) {
       // they have just joined (or reloaded): whatever call existed before is stale
-      send('voiceHello', { on: true, reply: true, muted });
+      send('voiceHello', { on: true, reply: true, muted: ptt ? false : muted, ptt });
       retries = 0;
       if (iOffer()) startCall();
       else {
@@ -191,6 +214,7 @@ export function createVoiceCore({
   function leave() {
     if (joined()) send('voiceHello', { on: false });
     clearTimeout(graceTimer);
+    pttOpen = false;
     closeCall();
     stopLocalStream(); // the browser's recording mark must go out
     set('off');
@@ -201,8 +225,11 @@ export function createVoiceCore({
     get state() { return state; },
     get error() { return error; },
     get muted() { return muted; },
+    get ptt() { return ptt; },
+    get pttOpen() { return pttOpen; },
     get partnerIn() { return partnerIn; },
     get partnerMuted() { return partnerMuted; },
+    get partnerPtt() { return partnerPtt; },
     get peer() { return pc; },
     get localStream() { return stream; },
 
@@ -229,42 +256,102 @@ export function createVoiceCore({
       }
       if (state !== 'asking') return s.getTracks().forEach((t) => t.stop()); // left while the browser was asking
       stream = s;
-      stream.getAudioTracks().forEach((t) => {
-        t.enabled = !muted;
-        t.onended = () => {
-          if (stream !== s || !joined()) return;
-          leave();
-          onTrackEnded();
-        };
-      });
+      pttOpen = false;
+      bindStreamTracks(stream);
       retries = 0;
       set('waiting');
-      send('voiceHello', { on: true, reply: false, muted });
+      send('voiceHello', { on: true, reply: false, muted: ptt ? false : muted, ptt });
     },
     leave,
     retry() {
       if (state !== 'failed') return;
       retries = 0;
       set('waiting');
-      send('voiceHello', { on: true, reply: false, muted });
+      send('voiceHello', { on: true, reply: false, muted: ptt ? false : muted, ptt });
     },
     setMuted(on) {
       if (muted === !!on) return;
       muted = !!on;
-      stream?.getAudioTracks().forEach((t) => (t.enabled = !muted));
-      if (joined()) send('voiceMute', { muted });
+      syncLocalTracks();
+      if (joined() && !ptt) send('voiceMute', { muted, ptt: false });
       onChange();
+    },
+    setPtt(on) {
+      const next = !!on;
+      if (ptt === next) return;
+      ptt = next;
+      pttOpen = false;
+      syncLocalTracks();
+      if (joined()) send('voiceMute', { muted: ptt ? false : muted, ptt });
+      onChange();
+    },
+    setPttActive(open) {
+      if (!ptt) return;
+      const next = !!open;
+      if (pttOpen === next) return;
+      pttOpen = next;
+      syncLocalTracks();
+      onChange();
+    },
+    async switchMic(deviceId = '') {
+      if (!joined()) return false;
+      if (!navigator.mediaDevices?.getUserMedia) return false;
+      const baseAudio = {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+        channelCount: 1
+      };
+      let nextStream;
+      try {
+        nextStream = await navigator.mediaDevices.getUserMedia({
+          audio: deviceId ? { ...baseAudio, deviceId: { exact: deviceId } } : baseAudio,
+          video: false
+        });
+      } catch (err) {
+        if (deviceId && (err?.name === 'OverconstrainedError' || err?.name === 'NotFoundError')) {
+          nextStream = await navigator.mediaDevices.getUserMedia({
+            audio: { ...baseAudio, deviceId: { ideal: deviceId } },
+            video: false
+          });
+        } else {
+          throw err;
+        }
+      }
+      if (!joined()) {
+        nextStream.getTracks().forEach((t) => t.stop());
+        return false;
+      }
+      const newTrack = nextStream.getAudioTracks()[0];
+      if (!newTrack) {
+        nextStream.getTracks().forEach((t) => t.stop());
+        return false;
+      }
+      const oldStream = stream;
+      stream = nextStream;
+      bindStreamTracks(stream);
+      if (pc) {
+        const sender = pc.getSenders().find((s) => s.track?.kind === 'audio') || pc.getSenders()[0];
+        if (sender) await sender.replaceTrack(newTrack);
+      }
+      oldStream?.getTracks().forEach((t) => {
+        t.onended = null;
+        t.stop();
+      });
+      onChange();
+      return true;
     },
     resumeAudio: () => audio.srcObject && audio.paused && audio.play().catch(() => {}),
 
     onPeerJoin() {
       clearTimeout(graceTimer);
-      if (joined()) send('voiceHello', { on: true, reply: state === 'live', muted });
+      if (joined()) send('voiceHello', { on: true, reply: state === 'live', muted: ptt ? false : muted, ptt });
     },
     onPeerLeave() {
       clearTimeout(graceTimer);
       const gone = () => {
         partnerIn = false;
+        partnerPtt = false;
         closeCall();
         if (joined()) set('waiting');
         else onChange();
@@ -281,6 +368,7 @@ export function createVoiceCore({
       else if (type === 'voiceAnswer') onAnswer(p);
       else if (type === 'voiceMute') {
         partnerMuted = !!p.muted;
+        partnerPtt = !!p.ptt;
         onChange();
       }
       return true;

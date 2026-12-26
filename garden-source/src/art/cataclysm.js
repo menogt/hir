@@ -70,7 +70,7 @@ function createLightningBoltGeometry(seed) {
  *  - Smoothly choreographs a ~9-second apocalyptic world shattering & burning ruin state on trigger(),
  *    and smoothly rewinds time back to the untouched peaceful version on restore().
  */
-export function createCataclysmSystem({ scene, getAudioCtx, isSoundEnabled, reduced = false, mobile = false }) {
+export function createCataclysmSystem({ scene, getAudioCtx, getAudioOut, isSoundEnabled, reduced = false, mobile = false }) {
   const rng = createRng(6661);
   const root = new T.Group();
   root.name = 'WorldCataclysmFX';
@@ -761,7 +761,7 @@ export function createCataclysmSystem({ scene, getAudioCtx, isSoundEnabled, redu
       fireGainNode.gain.value = 0.0001;
       fireNoiseNode.connect(bp);
       bp.connect(fireGainNode);
-      fireGainNode.connect(ctx.destination);
+      fireGainNode.connect(getAudioOut?.() || ctx.destination);
       fireNoiseNode.start();
 
       rumbleOscNode = ctx.createOscillator();
@@ -774,7 +774,7 @@ export function createCataclysmSystem({ scene, getAudioCtx, isSoundEnabled, redu
       rumbleGainNode.gain.value = 0.0001;
       rumbleOscNode.connect(lp);
       lp.connect(rumbleGainNode);
-      rumbleGainNode.connect(ctx.destination);
+      rumbleGainNode.connect(getAudioOut?.() || ctx.destination);
       rumbleOscNode.start();
 
       // Eerie dissonant horror tritone sub-drone (A1 55Hz + Eb2 77.78Hz beating ominously)
@@ -793,7 +793,7 @@ export function createCataclysmSystem({ scene, getAudioCtx, isSoundEnabled, redu
       horrorDroneA.connect(hlp);
       horrorDroneB.connect(hlp);
       hlp.connect(horrorDroneGain);
-      horrorDroneGain.connect(ctx.destination);
+      horrorDroneGain.connect(getAudioOut?.() || ctx.destination);
       horrorDroneA.start();
       horrorDroneB.start();
     }
@@ -814,7 +814,7 @@ export function createCataclysmSystem({ scene, getAudioCtx, isSoundEnabled, redu
     g.gain.exponentialRampToValueAtTime(0.32 * power, t + 0.025);
     g.gain.exponentialRampToValueAtTime(0.0008, t + 1.4);
     o.connect(g);
-    g.connect(ctx.destination);
+    g.connect(getAudioOut?.() || ctx.destination);
     o.start(t);
     o.stop(t + 1.45);
 
@@ -836,7 +836,7 @@ export function createCataclysmSystem({ scene, getAudioCtx, isSoundEnabled, redu
     ng.gain.exponentialRampToValueAtTime(0.001, t + 0.88);
     n.connect(lp);
     lp.connect(ng);
-    ng.connect(ctx.destination);
+    ng.connect(getAudioOut?.() || ctx.destination);
     n.start(t);
     n.stop(t + 0.9);
   }

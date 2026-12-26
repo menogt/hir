@@ -941,6 +941,8 @@ export function createGame(ctx) {
     player,
     keys,
     isFlatVolume: () => hideSeek.active,
+    setGameAudioDuck: ctx.setGameAudioDuck,
+    getGameAudioMasterGain: ctx.getGameAudioMasterGain,
     toast: ctx.toast,
     dock: hud.dock
   });
