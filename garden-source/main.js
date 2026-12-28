@@ -8,6 +8,7 @@ import { createPainterlyGradePass } from './src/art/painterlyGrade.js';
 import { warmPrograms } from './src/art/warmPrograms.js';
 import { GOLDEN_SUN, createGoldenSky, installSunHaze, updateSunHaze } from './src/art/goldenHour.js';
 import { ORIGINAL_DISCOVERIES, MEMORY_TRAIL } from './memories.js';
+import { createCameraBlockers } from './src/cameraBlockers.js';
 import { SPOTS } from './src/places.js';
 import { buildSpot } from './src/art/spots.js';
 import {
@@ -505,12 +506,11 @@ const staticArchBatch = globalBatchStaticScene(
 );
 
 // Solid architectural surfaces used by the 3D camera obstruction raycaster (walls, ceilings, roofs, arches)
-const camOccludeMeshes = [
+const cameraBlockers = createCameraBlockers([
   ...(staticArchBatch?.children?.filter((m) => m.isMesh && m.material !== lib.materials.bakedPropsMat) || []),
   ...(swanLakeWorld.occludeMeshes || []),
   ...palaceRoofs.occluders
-];
-const camRaycaster = new T.Raycaster();
+]);
 const camPivotVec = new T.Vector3();
 const camRayDir = new T.Vector3();
 let camClearDist = 4.6;
@@ -4519,23 +4519,14 @@ function frame(now) {
 
     // 3D Camera Obstruction Raycaster: prevents camera from clipping behind ANY solid wall, pillar, arch, or ceiling!
     // (Skip in Swan Boat & Hot Air Balloon where player glides over open lake/sky so vehicle motion stays 100% stutter-free!)
-    if (!inBoat && !inBalloon && cAmt < 0.25 && camOccludeMeshes.length) {
+    if (!inBoat && !inBalloon && cAmt < 0.25) {
       camPivotVec.set(pxNow, pyNow + 1.22, pzNow);
       camRayDir.subVectors(camTarget, camPivotVec);
       const desiredDist = camRayDir.length();
       if (desiredDist > 0.75) {
         camRayDir.divideScalar(desiredDist);
-        camRaycaster.near = 0.22;
-        camRaycaster.far = desiredDist + 0.12;
-        camRaycaster.set(camPivotVec, camRayDir);
-        const hits = camRaycaster.intersectObjects(camOccludeMeshes, false);
-        let safeDist = desiredDist;
-        for (let hi = 0; hi < hits.length; hi++) {
-          if (hits[hi].distance >= 0.32) {
-            safeDist = Math.max(0.82, hits[hi].distance - 0.34);
-            break;
-          }
-        }
+        const blocked = cameraBlockers.nearest(camPivotVec, camRayDir, 0.32, desiredDist + 0.12);
+        const safeDist = blocked < Infinity ? Math.max(0.82, blocked - 0.34) : desiredDist;
         // Pull in fast on obstruction; release smoothly when sightline clears!
         const rate = safeDist < camClearDist ? 20.0 : 6.0;
         camClearDist = reduced ? safeDist : T.MathUtils.lerp(camClearDist, safeDist, 1 - Math.exp(-dt * rate));
