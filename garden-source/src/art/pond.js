@@ -12,7 +12,8 @@ import {
   getPlacedObstacles,
   pathCorridorSignedDistance,
   isOnBridge,
-  isOnSwanPier
+  isOnSwanPier,
+  isOnFishingDeck
 } from '../../layout.js';
 import { GOLDEN_SKY_GLSL, GOLDEN_SUN } from './goldenHour.js';
 import { cineUniforms, CINE_WAVE_GLSL, bakeWaves } from './cineSurface.js';
@@ -531,7 +532,7 @@ export function buildReflectivePond(scene, lib) {
     const lx = SWAN_LAKE.archCx + (rng() - 0.5) * 124.0;
     const lz = SWAN_LAKE.archCz + (rng() - 0.5) * 96.0;
     const dl = lakeSignedDistance(lx, lz);
-    if (dl < -0.55 && dl > -2.85 && Math.hypot(lx - SWAN_LAKE.pierX1, lz - SWAN_LAKE.pierZ) > 3.6) {
+    if (dl < -0.55 && dl > -2.85 && Math.hypot(lx - SWAN_LAKE.pierX1, lz - SWAN_LAKE.pierZ) > 3.6 && !isOnFishingDeck(lx, lz, 0.9)) {
       padSpots.push([lx, lz, 0.88 + rng() * 0.55]);
     }
   }
@@ -713,7 +714,7 @@ export function buildReflectivePond(scene, lib) {
     const dw = waterSignedDistance(rx, rz);
     if (dw < -0.18 || dw > 0.32) continue;
     if (pathCorridorSignedDistance(rx, rz) < 0.7) continue;
-    if (isOnBridge(rx, rz, 1.4, 1.4) || isOnSwanPier(rx, rz, 1.8, 1.6)) continue;
+    if (isOnBridge(rx, rz, 1.4, 1.4) || isOnSwanPier(rx, rz, 1.8, 1.6) || isOnFishingDeck(rx, rz, 0.45)) continue;
     reedSpots.push([rx, rz, 0.78 + rng() * 0.48, rng() * Math.PI * 2]);
   }
   const reedInst = new T.InstancedMesh(reedGeo, reedMat, Math.max(1, reedSpots.length));

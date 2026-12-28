@@ -1,12 +1,13 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createRng, batchStaticGroup, moodUniforms } from './materials.js';
-import { createPuffGeometry } from './foliageGeometry.js';
+import { createAzalea, createHydrangea, plantInstances } from './plants/index.js';
 import { createBoulderGeometry } from './rocks.js';
 import { buildGroundCover } from './groundCover.js';
 import {
   WATER_LEVEL,
   SWAN_LAKE,
+  WATERFALL_TURN,
   PATH_CURVES,
   PATH_HALF_WIDTH,
   FOREGROUND_STEPPING_STONES,
@@ -348,35 +349,6 @@ function shadeLawnUnder(geometry, objects) {
   col.needsUpdate = true;
 }
 
-/** Azalea cushion: a many-lobed cloud of leaf sprays with a scatter of single pink blooms. */
-function createAzaleaGeometry(rng) {
-  const cell = (x, y) => ({ u0: (x + 0.01), v0: (y + 0.01), u1: (x + 0.49), v1: (y + 0.49) });
-  const bloom = (y) => ({ u0: 0.504, v0: y + 0.004, u1: 0.746, v1: y + 0.246 });
-  const deep = new T.Color('#23502c');
-  const leaf = new T.Color('#4f8a38');
-  const tip = new T.Color('#a5c95a');
-  const geo = createPuffGeometry({
-    rng,
-    cards: 120,
-    cardSize: 0.27,
-    flat: 0.8,
-    lobes: 8,
-    lobeDepth: 0.2,
-    minY: -0.35,
-    upBias: 0.3,
-    ramp: (t, out) => (t < 0.55 ? out.lerpColors(deep, leaf, t / 0.55) : out.lerpColors(leaf, tip, (t - 0.55) / 0.45)),
-    coreColor: new T.Color('#1f4427'),
-    shellJitter: 0.14,
-    coreScale: 0.84,
-    coreDetail: 1,
-    tiles: [cell(0, 0), cell(0.5, 0), cell(0, 0.5)],
-    coreUv: [0.88, 0.75],
-    blooms: { count: 17, size: 0.105, tiles: [bloom(0.5), bloom(0.75)], colors: ['#ffffff', '#ffe9ee', '#fff4ec'] }
-  });
-  geo.translate(0, 0.28, 0);
-  return geo;
-}
-
 export function buildTerrainAndFoliage(scene, lib) {
   const rng = createRng(1042);
   const { materials } = lib;
@@ -687,7 +659,12 @@ export function buildTerrainAndFoliage(scene, lib) {
     const isl = SWAN_LAKE.islands[ii];
     const count = isl.id === 'waterfall-bluff' ? 10 : 7;
     for (let j = 0; j < count; j++) {
-      const th = (j / count) * Math.PI * 2 + rng() * 0.45;
+      let th = (j / count) * Math.PI * 2 + rng() * 0.45;
+      if (isl.id === 'waterfall-bluff') {
+        // Leave the front open, where the water runs into the lake
+        const off = Math.atan2(Math.sin(th - Math.PI / 2 + WATERFALL_TURN), Math.cos(th - Math.PI / 2 + WATERFALL_TURN));
+        if (Math.abs(off) < 0.5) th += (off < 0 ? -0.5 : 0.5) - off;
+      }
       const dist = isl.r * (0.72 + rng() * 0.22);
       const bx = isl.x + Math.cos(th) * dist;
       const bz = isl.z + Math.sin(th) * dist;
@@ -816,29 +793,30 @@ export function buildTerrainAndFoliage(scene, lib) {
     }
   }
 
-  const shrubGeo = createAzaleaGeometry(createRng(777));
-  const shrubMat = materials.shrubMat;
-  const shrubInst = new T.InstancedMesh(shrubGeo, shrubMat, Math.max(1, shrubData.length));
-  shrubInst.castShadow = false;
-  shrubInst.receiveShadow = true;
-  shrubData.forEach((s, i) => {
-    dummy.position.set(s.x, s.y, s.z);
-    dummy.rotation.set(0, s.rot, 0);
-    dummy.scale.set(s.sx, s.sy, s.sz);
-    dummy.updateMatrix();
-    shrubInst.setMatrixAt(i, dummy.matrix);
-    const shade = 0.84 + rng() * 0.24;
-    shrubInst.setColorAt(i, new T.Color(shade * 0.96, shade * 1.02, shade * 0.94));
+  // Azaleas in three colours; hydrangeas gather in the damp ground near water
+  const { shrub } = lib.plants;
+  const kinds = [
+    { grow: (r) => createAzalea(r), seed: 5, places: [] },
+    { grow: (r) => createAzalea(r, { colors: ['#fff4f4', '#ffe6ec', '#ffd3de'] }), seed: 9, places: [] },
+    { grow: (r) => createAzalea(r, { colors: ['#d9488a', '#e768a0', '#c93a80'] }), seed: 23, places: [] },
+    { grow: (r) => createHydrangea(r), seed: 6, places: [] },
+    { grow: (r) => createHydrangea(r, { colors: ['#c39bea', '#d3aef0', '#b58fe6'] }), seed: 16, places: [] }
+  ];
+  shrubData.forEach((s) => {
+    const shade = 0.9 + rng() * 0.16;
+    const pick = Math.abs(Math.sin(s.x * 12.9898 + s.z * 78.233) * 43758.5453) % 1;
+    const damp = waterSignedDistance(s.x, s.z) < 3.2 ? 0.5 : 0.16;
+    const kind = pick < damp ? (pick < damp * 0.6 ? 3 : 4) : [0, 0, 1, 2, 0, 1][Math.floor(((pick - damp) / (1 - damp)) * 5.99)];
+    kinds[kind].places.push({ x: s.x, y: s.y, z: s.z, turn: s.rot, sx: s.sx, sy: s.sy * 1.16, sz: s.sz, tint: new T.Color(shade, shade, shade) });
   });
-  shrubInst.count = shrubData.length;
-  scene.add(shrubInst);
+  for (const k of kinds) if (k.places.length) plantInstances(scene, k.grow(createRng(k.seed)).leaves, shrub, k.places, { receiveShadow: true });
 
   // 7. Contact shade, then grass, wildflowers and edging cobbles
   shadeLawnUnder(gGeo, [...boulderData, ...shrubData]);
-  const groundCover = buildGroundCover(scene, materials, { heightAt, boulders: boulderData, shrubs: shrubData });
+  const groundCover = buildGroundCover(scene, materials, { plants: lib.plants, heightAt, boulders: boulderData, shrubs: shrubData });
 
   // 8. Distant hazy snow-capped blue Korean mountain ridge
   const mountainRidge = buildDistantMountainRidge(scene);
 
-  return { ground, gravelMesh, stepInst, boulderInst, shrubInst, ropeGroup, mountainRidge, groundCover, heightAt };
+  return { ground, gravelMesh, stepInst, boulderInst, ropeGroup, mountainRidge, groundCover, heightAt };
 }

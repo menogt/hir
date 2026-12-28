@@ -2,6 +2,7 @@ import * as T from 'three';
 import { createRng } from './materials.js';
 import { createGrassTuftGeometry, createWildflowerGeometry } from './foliageGeometry.js';
 import { createCobbleGeometry } from './rocks.js';
+import { createPeony, createIris, createCosmos, createDaisy, createSage, plantInstances } from './plants/index.js';
 import {
   PATH_CURVES,
   PATH_HALF_WIDTH,
@@ -14,7 +15,8 @@ import {
   pathCorridorSignedDistance,
   isInPalaceCourtyard,
   isOnBridge,
-  isOnSwanPier
+  isOnSwanPier,
+  isOnFishingDeck
 } from '../../layout.js';
 
 const DENSITY = { low: 0.4, medium: 0.7, high: 1 };
@@ -26,14 +28,14 @@ const OPEN_KINDS = new Set(['island']);
  * they gather where lawn meets something else (path edges, shorelines, rocks, shrubs) and stay out of
  * paths, water, buildings and activity spots. Three draw calls for the whole garden.
  */
-export function buildGroundCover(scene, materials, { heightAt, boulders, shrubs }) {
+export function buildGroundCover(scene, materials, { plants, heightAt, boulders, shrubs }) {
   const rng = createRng(90210);
   const dummy = new T.Object3D();
   const tint = new T.Color();
 
   const free = (x, z, pathGap) => {
     if (waterSignedDistance(x, z) < 0.12 || pathCorridorSignedDistance(x, z) < pathGap) return false;
-    if (isInPalaceCourtyard(x, z) || isOnBridge(x, z, 0.3, 0.3) || isOnSwanPier(x, z, 0.3, 0.3)) return false;
+    if (isInPalaceCourtyard(x, z) || isOnBridge(x, z, 0.3, 0.3) || isOnSwanPier(x, z, 0.3, 0.3) || isOnFishingDeck(x, z, 0.15)) return false;
     if (KEEP_OUT_ZONES.some((k) => !OPEN_KINDS.has(k.kind) && Math.hypot(x - k.x, z - k.z) < k.footprintRadius)) return false;
     if (FOREGROUND_STEPPING_STONES.some((s) => Math.hypot(x - s.x, z - s.z) < Math.max(s.rx, s.rz) + 0.05)) return false;
     return !boulders.some((b) => Math.hypot(x - b.x, z - b.z) < b.sx * 0.8) && !shrubs.some((s) => Math.hypot(x - s.x, z - s.z) < s.sx * 0.75);
@@ -146,7 +148,61 @@ export function buildGroundCover(scene, materials, { heightAt, boulders, shrubs 
     tint.setRGB(v, v, v);
   });
 
+  // Flower beds: one kind per drift, in front of bushes and along the paths
+  const FLOWERS = {
+    peony: { grow: (r) => createPeony(r), max: 22, size: 0.98, room: 0.5 },
+    palePeony: { grow: (r) => createPeony(r, { petals: ['#eda9bc', '#fbe0e6', '#fffafa'] }), max: 12, size: 0.98, room: 0.5 },
+    iris: { grow: (r) => createIris(r), max: 46, size: 0.92, room: 0.34 },
+    cosmos: { grow: (r) => createCosmos(r), max: 38, size: 0.95, room: 0.36 },
+    deepCosmos: { grow: (r) => createCosmos(r, { petals: ['#b93a78', '#e0669c', '#f08fb8'] }), max: 24, size: 0.95, room: 0.36 },
+    daisy: { grow: (r) => createDaisy(r), max: 80, size: 1, room: 0.32 },
+    sage: { grow: (r) => createSage(r), max: 26, size: 0.95, room: 0.32 }
+  };
+  const bedRng = createRng(515151);
+  const beds = Object.fromEntries(Object.keys(FLOWERS).map((k) => [k, []]));
+  const taken = [];
+  const bed = (cx, cz, kind, count, reach) => {
+    const { max, size, room } = FLOWERS[kind];
+    for (let i = 0; i < count && beds[kind].length < max; i++) {
+      const a = bedRng() * Math.PI * 2;
+      const d = Math.sqrt(bedRng()) * reach;
+      const x = cx + Math.cos(a) * d;
+      const z = cz + Math.sin(a) * d;
+      if (!free(x, z, 0.22) || taken.some((o) => Math.hypot(x - o.x, z - o.z) < Math.min(room, o.room))) continue;
+      const s = size * (0.86 + bedRng() * 0.28);
+      const v = 0.94 + bedRng() * 0.1;
+      const spot = { x, y: heightAt(x, z) - 0.02, z, turn: bedRng() * Math.PI * 2, sx: s, tint: new T.Color(v, v, v), room };
+      taken.push(spot);
+      beds[kind].push(spot);
+    }
+  };
+  const kindsDry = ['peony', 'cosmos', 'daisy', 'sage', 'palePeony', 'daisy', 'deepCosmos'];
+  shrubs.forEach((s, i) => {
+    const near = pathCorridorSignedDistance(s.x, s.z);
+    const wet = waterSignedDistance(s.x, s.z);
+    if (near > 5 && wet > 5) return; // beds belong where people walk
+    const a = bedRng() * Math.PI * 2;
+    const d = s.sx + 0.35;
+    bed(s.x + Math.cos(a) * d, s.z + Math.sin(a) * d, wet < 2.6 && i % 3 ? 'iris' : kindsDry[i % kindsDry.length], 5 + Math.floor(bedRng() * 5), 0.95);
+  });
+  for (const curve of Object.values(PATH_CURVES)) {
+    const n = Math.floor(curve.getLength() / 4.2);
+    for (let i = 0; i < n; i++) {
+      const u = (i + 0.2 + bedRng() * 0.6) / n;
+      curve.getPointAt(u, p);
+      curve.getTangentAt(u, t);
+      const side = bedRng() < 0.5 ? -1 : 1;
+      const off = PATH_HALF_WIDTH + 0.75 + bedRng() * 0.5;
+      bed(p.x - t.z * side * off, p.z + t.x * side * off, kindsDry[Math.floor(bedRng() * kindsDry.length)], 6 + Math.floor(bedRng() * 5), 1.0);
+    }
+  }
+  const bedMeshes = Object.entries(beds).flatMap(([kind, places], i) =>
+    places.length ? plantInstances(scene, FLOWERS[kind].grow(createRng(300 + i)), plants.flower, places, { receiveShadow: true, reflect: false }) : []
+  );
+  bedMeshes.forEach((m) => (m.userData.full = m.count));
+
   const setDensity = (level) => {
+    bedMeshes.forEach((m) => (m.count = Math.ceil(m.userData.full * (level === 'low' ? 0.6 : 1))));
     grass.count = Math.round(tufts.length * (DENSITY[level] ?? 1));
   };
   return { grass, wildflowers, edging, setDensity };

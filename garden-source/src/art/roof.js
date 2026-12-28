@@ -13,10 +13,10 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 // The giwa texture holds this many tile columns / rows per uv unit (10 x 10 tiles, repeated 3.6 x 2.4)
 export const GIWA_COLUMNS = 36;
 export const GIWA_ROWS = 24;
-const CREST = 0.24; // where the sunlit crest sits inside one painted column
-const RIB = [0, 0.28, 0.36, 0.5, 0.64, 0.72]; // cross-section samples of one tile column
+export const CREST = 0.24; // where the sunlit crest sits inside one painted column
+export const RIB = [0, 0.28, 0.36, 0.5, 0.64, 0.72]; // cross-section samples of one tile column
 
-function geometryFrom(position, uv, index) {
+export function geometryFrom(position, uv, index) {
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(position, 3));
   g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
@@ -25,7 +25,7 @@ function geometryFrom(position, uv, index) {
   return g;
 }
 
-function merge(parts) {
+export function merge(parts) {
   const flat = parts.map((p) => (p.index ? p.toNonIndexed() : p));
   const g = mergeGeometries(flat, false);
   parts.forEach((p) => p.dispose());
@@ -33,7 +33,7 @@ function merge(parts) {
 }
 
 /** Rounded ridge of stacked tiles swept along a list of points; `taper` narrows the last few. */
-function sweepRidge(points, width, height, rowLen, taper = []) {
+export function sweepRidge(points, width, height, rowLen, taper = []) {
   const profile = [[-0.5, -0.25], [-0.5, 0.45], [-0.28, 0.9], [0, 1], [0.28, 0.9], [0.5, 0.45], [0.5, -0.25]];
   const shade = [0.74, 0.5, 0.3, CREST, 0.3, 0.5, 0.74];
   const position = [];
@@ -78,8 +78,11 @@ export function createTiledRoof({
   eaveY = 0.06,
   concave = 0.4,
   inner, // { w, d, y }: half size and height of the wall line the rafters start from
-  rafterStep = 0.44
+  rafterStep = 0.44,
+  ridgeY = 0, // raises the main ridge's tiles, for a plaster band below them
+  lite = null // fewer samples across a tile column, and simpler eave tiles and rafters
 }) {
+  const ribs = lite || RIB;
   const halfW = width * 0.5;
   const halfD = depth * 0.5;
   const ridgeHalf = ridgeLen * 0.5;
@@ -111,7 +114,7 @@ export function createTiledRoof({
   const slab = (side, sign, from, to, startV, rows) => {
     const cols = [from];
     for (let k = Math.floor(from / pitch); k <= Math.ceil(to / pitch); k++) {
-      for (const s of RIB) {
+      for (const s of ribs) {
         const a = (k + s) * pitch;
         if (a > from + 0.004 && a < to - 0.004) cols.push(a);
       }
@@ -139,11 +142,11 @@ export function createTiledRoof({
   };
   const wingV = (a) => gableV + ((1 - gableV) * (Math.abs(a) - ridgeHalf)) / (halfW - ridgeHalf);
   for (const sign of [-1, 1]) {
-    slab('z', sign, -ridgeHalf, ridgeHalf, () => 0, 8);
-    slab('z', sign, -halfW, -ridgeHalf, wingV, 5);
-    slab('z', sign, ridgeHalf, halfW, wingV, 5);
+    slab('z', sign, -ridgeHalf, ridgeHalf, () => 0, lite ? 6 : 8);
+    slab('z', sign, -halfW, -ridgeHalf, wingV, lite ? 4 : 5);
+    slab('z', sign, ridgeHalf, halfW, wingV, lite ? 4 : 5);
     // The end slopes tuck in under the gable
-    slab('x', sign, -halfD, halfD, (a) => Math.max(0, gableV - 0.06, Math.abs(a) / halfD), 6);
+    slab('x', sign, -halfD, halfD, (a) => Math.max(0, gableV - 0.06, Math.abs(a) / halfD), lite ? 4 : 6);
   }
 
   // Eave edge: a thin tile lip, with a round end tile closing every rib
@@ -170,6 +173,14 @@ export function createTiledRoof({
       const a = (k + 0.5) * pitch;
       if (Math.abs(a) > half - 0.06) continue;
       point(side, sign, a, 1, p);
+      if (lite) {
+        const face = new T.CircleGeometry(radius, 7);
+        const fuv = face.attributes.uv;
+        for (let i = 0; i < fuv.count; i++) fuv.setXY(i, (i ? 0.6 : CREST) / GIWA_COLUMNS, 0.5 / GIWA_ROWS);
+        face.rotateY(side === 'z' ? (sign > 0 ? 0 : Math.PI) : (sign * Math.PI) / 2);
+        tiles.push(face.translate(p.x + (side === 'x' ? sign * 0.02 : 0), p.y + ribH * 0.2, p.z + (side === 'z' ? sign * 0.02 : 0)));
+        continue;
+      }
       const disc = new T.CylinderGeometry(radius, radius, 0.05, 9, 1);
       const duv = disc.attributes.uv;
       for (let i = 0; i < duv.count; i++) duv.setXY(i, (i < 20 ? 0.6 : CREST + 0.04) / GIWA_COLUMNS, 0.5 / GIWA_ROWS);
@@ -192,7 +203,7 @@ export function createTiledRoof({
       sweepRidge(
         line(18, (t) => {
           const s = t * 2 - 1;
-          return new T.Vector3(s * (ridgeHalf + 0.06), profileY(0) + 0.02 + 0.2 * Math.pow(Math.abs(s), 5), 0);
+          return new T.Vector3(s * (ridgeHalf + 0.06), profileY(0) + ridgeY + 0.02 + 0.2 * Math.pow(Math.abs(s), 5), 0);
         }),
         0.26 * scale,
         0.36 * scale,
@@ -264,16 +275,19 @@ export function createTiledRoof({
       pose.position.copy(from).lerp(to, 0.5);
       pose.lookAt(to);
       pose.updateMatrix();
-      rafters.push(new T.BoxGeometry(0.1, 0.1, len).applyMatrix4(pose.matrix));
+      const rafter = new T.BoxGeometry(0.1, 0.1, len);
+      if (lite) rafter.setIndex([...rafter.index.array].filter((_, k) => k < 12 || (k >= 18 && k < 24))); // only the sides seen from below
+      rafters.push(rafter.applyMatrix4(pose.matrix));
       pose.position.copy(to);
       pose.updateMatrix();
-      rafterEnds.push(new T.BoxGeometry(0.112, 0.112, 0.03).applyMatrix4(pose.matrix));
+      rafterEnds.push((lite ? new T.PlaneGeometry(0.112, 0.112).translate(0, 0, 0.004) : new T.BoxGeometry(0.112, 0.112, 0.03)).applyMatrix4(pose.matrix));
     }
   };
   for (const sign of [-1, 1]) {
     under('z', sign, halfW, inner.w, inner.d);
     under('x', sign, halfD, inner.d, inner.w);
   }
+  if (lite) soffit.push(new T.PlaneGeometry(inner.w * 2, inner.d * 2).rotateX(Math.PI / 2).translate(0, inner.y, 0));
 
   // Painted gable boards, set back under the roof edge
   const gables = [];

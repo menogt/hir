@@ -12,6 +12,8 @@ import * as T from 'three';
  */
 
 export const WATER_LEVEL = -0.14;
+/** Which way the waterfall cliff faces: its front is at (sin, cos) of this angle. */
+export const WATERFALL_TURN = -0.76;
 export const PATH_CORRIDOR_WIDTH = 2.6;
 export const PATH_HALF_WIDTH = PATH_CORRIDOR_WIDTH * 0.5; // 1.30 units clear half-width
 
@@ -247,6 +249,9 @@ export const BOAT_BELLS = {
   island: { x: 35.45, z: -4.55, yaw: Math.PI * 0.5, label: 'Moon Island' }
 };
 
+/** Fishing deck on the lake's west bank, south of the pier. People stand near its outer end and cast east. */
+export const FISHING_DECK = { x0: 21.7, x1: 25.3, z: -7.0, halfW: 0.95, y: 0.24, standX: 24.55 };
+
 export const BRIDGE_CONFIG = {
   z: 0.0,
   spanHalfX: 3.85,      // Bridge deck spans x in [-3.85, +3.85]
@@ -304,8 +309,17 @@ export const STATION_LAYOUT = {
   'memory-16': { x: -34.8, z: -22.5, footprintRadius: 3.0, kind: 'memory', label: '16 5:07 Purple Bus' },
   'memory-17': { x: -32.8, z: -33.8, footprintRadius: 3.0, kind: 'memory', label: '17 Red Panda Corner' },
   'memory-18': { x: 0.2, z: -33.5, footprintRadius: 3.0, kind: 'memory', label: '18 48% Unlocked' },
-  'memory-19': { x: 11.4, z: -33.2, footprintRadius: 3.0, kind: 'memory', label: '19 Dec 10 Extra Time' }
+  'memory-19': { x: 11.4, z: -33.2, footprintRadius: 3.0, kind: 'memory', label: '19 Dec 10 Extra Time' },
+  // Places for activities (src/places.js)
+  'photo-stand': { x: 0.5, z: -14.0, footprintRadius: 2.0, kind: 'spot', label: 'Photo stand' },
+  cafe: { x: 19.4, z: -28.6, footprintRadius: 3.0, kind: 'spot', label: 'Café kitchen' },
+  'garden-plot': { x: 18.6, z: -21.6, footprintRadius: 3.2, kind: 'spot', label: 'Garden plot' },
+  'yut-mat': { x: -12.6, z: 20.2, footprintRadius: 2.8, kind: 'spot', label: 'Yutnori mat' },
+  'fishing-deck': { x: 22.4, z: -7.0, footprintRadius: 1.6, kind: 'spot', label: 'Fishing deck' }
 };
+
+/** How the yutnori mat lies: its seats are at the two ends. */
+export const YUT_TURN = 0.35;
 
 export const KEEP_OUT_ZONES = [
   { id: 'tea-house', x: HERO_SITES.teaHouse.x, z: HERO_SITES.teaHouse.z, footprintRadius: HERO_SITES.teaHouse.footprintRadius, kind: 'architecture', label: 'Tea House' },
@@ -623,9 +637,14 @@ export function isOnSwanPier(x, z, padX = 0.0, padZ = 0.0) {
   );
 }
 
+export function isOnFishingDeck(x, z, pad = 0.0) {
+  const d = FISHING_DECK;
+  return x >= d.x0 - pad && x <= d.x1 + pad && Math.abs(z - d.z) <= d.halfW + pad;
+}
+
 export function isSwanBoatWaterValid(x, z) {
   if (lakeSignedDistance(x, z) >= -1.42) return false;
-  if (isOnSwanPier(x, z, 1.35, 1.35)) return false;
+  if (isOnSwanPier(x, z, 1.35, 1.35) || isOnFishingDeck(x, z, 1.35)) return false;
   // Keep boat hull clear of the Stone Arch Water-Gate Bridge piers (wide 12m center span stays navigable!)
   const wb = SWAN_LAKE.waterBridge;
   if (
@@ -810,7 +829,22 @@ export function getCozySeats() {
     place: 'MOON ISLAND CAMPFIRE'
   });
 
+  const ym = STATION_LAYOUT['yut-mat'];
+  const yutSeat = (id, s) => ({
+    id,
+    x: ym.x + s * Math.cos(YUT_TURN) * 0.98,
+    z: ym.z - s * Math.sin(YUT_TURN) * 0.98,
+    yOffset: 0.11,
+    radius: 1.1,
+    faceX: ym.x,
+    faceZ: ym.z,
+    label: 'Sit down for a game of yutnori',
+    place: 'YUTNORI MAT'
+  });
+
   return [
+    yutSeat('yut-west', -1),
+    yutSeat('yut-east', 1),
     campSeat('campfire-north', -0.74),
     campSeat('campfire-south', 0.74),
     {
@@ -1134,6 +1168,10 @@ export function getWalkableHeight(x, z, currentY = null) {
       h = Math.max(h, bridgeY);
     }
   }
+  if (isOnFishingDeck(x, z, 0.1)) {
+    // a short ramp up from the lawn
+    h = Math.max(h, T.MathUtils.lerp(groundY, FISHING_DECK.y, T.MathUtils.smoothstep(x, FISHING_DECK.x0 - 0.1, FISHING_DECK.x0 + 0.7)));
+  }
   return Math.max(h, getBuildingDeckHeight(x, z, groundY, currentY));
 }
 
@@ -1167,6 +1205,14 @@ export function isPlayerBlocked(x, z, colliders = [], ruinPhysics = null, curY =
     }
     if (ruinPhysics?.isBlockedByRuins?.(x, z, curY)) return true;
     return false;
+  }
+
+  // On the fishing deck: out over the water, up to its edge
+  if (isOnFishingDeck(x, z)) {
+    const d = FISHING_DECK;
+    if (lakeSignedDistance(x, z) < 0.35 && (Math.abs(z - d.z) > d.halfW - 0.24 || x > d.x1 - 0.3)) return true;
+    if (colliders.some((c) => !ruinPhysics?.isColliderBreached?.(c) && Math.hypot(x - c.x, z - c.z) < c.r + 0.28)) return true;
+    return !!ruinPhysics?.isBlockedByRuins?.(x, z, curY);
   }
 
   // On Yeongjegyo Royal Canal Bridge or Gyeonghoeru Bridges/Pavilion: allow crossing safely over water
@@ -1307,7 +1353,7 @@ export function canPlace(x, z, radius = 0.6, options = {}) {
   }
 
   // 3. Bridge & Swan Pier footprint check (never spawn props on walkways/dock)
-  if (isOnBridge(x, z, radius + 0.55, radius + 0.65) || isOnSwanPier(x, z, radius + 0.5, radius + 0.5)) {
+  if (isOnBridge(x, z, radius + 0.55, radius + 0.65) || isOnSwanPier(x, z, radius + 0.5, radius + 0.5) || isOnFishingDeck(x, z, radius + 0.35)) {
     return false;
   }
 

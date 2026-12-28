@@ -1,5 +1,8 @@
 import * as T from 'three';
 import { PALACE_LAYOUT } from '../../layout.js';
+import { createRng } from './materials.js';
+import { createKit } from './props/kit.js';
+import { buildThrone } from './props/throne.js';
 import {
   createPalaceRoofGeometry,
   createSignboardTexture,
@@ -198,7 +201,6 @@ export function buildKoreanPalace(scene, lib) {
   gwRoofHigh.receiveShadow = true;
   gGate.add(gwRoofHigh);
   addBox(gGate, 11.8, 0.44, 0.44, 0, munY + munH + 4.90, 0, stoneDarkMat, true, false);
-  for (const sx of [-5.95, 5.95]) addBox(gGate, 0.40, 0.85, 0.36, sx, munY + munH + 5.22, 0, brassMat, true, false);
 
   const gwSignMat = new T.MeshStandardMaterial({
     map: createSignboardTexture('光化門', 'GWANGHWAMUN GATE'),
@@ -667,7 +669,6 @@ export function buildKoreanPalace(scene, lib) {
   hallRoofHigh.receiveShadow = true;
   hallG.add(hallRoofHigh);
   addBox(hallG, 10.0, 0.50, 0.50, 0, upperStoryY + 5.06, hOffZ, stoneDarkMat, true, false);
-  for (const sx of [-5.05, 5.05]) addBox(hallG, 0.44, 0.96, 0.40, sx, upperStoryY + 5.42, hOffZ, brassMat, true, false);
 
   const hallSignMat = new T.MeshStandardMaterial({
     map: createSignboardTexture('勤政殿', 'GEUNJEONGJEON HALL'),
@@ -679,38 +680,14 @@ export function buildKoreanPalace(scene, lib) {
   hallG.add(hallSign);
   dynamicMeshes.push(hallSign);
 
-  // ROYAL INTERIOR: Stepped Crimson Dais + Ornate Joseon Royal Throne (Eojwa) + 7m Irworobongdo Screen + Datjip Canopy!
+  // Inside: throne for two on its platform, under a canopy and in front of the painted screen (props/throne.js)
   const daisZ = hOffZ - 1.15;
-  addBox(hallG, 6.4, 0.38, 2.9, 0, hY + 0.19, daisZ, dancheongVermilionMat, true, true);
-  addBox(hallG, 6.7, 0.10, 3.2, 0, hY + 0.05, daisZ, woodDarkMat, false, true);
-  // Front imperial access steps up onto the Royal Dais
-  addBox(hallG, 2.4, 0.19, 0.55, 0, hY + 0.095, daisZ + 1.65, woodDarkMat, true, true);
-
-  // Carved Crimson-and-Gold Joseon Royal Imperial Throne (Eojwa — wide enough for both players side by side!)
   const throneZ = daisZ - 0.08;
-  addBox(hallG, 3.55, 0.34, 1.32, 0, hY + 0.55, throneZ, dancheongVermilionMat, true, true);
-  addBox(hallG, 3.68, 0.08, 1.44, 0, hY + 0.72, throneZ, brassMat, true, false);
-  // Towering carved vermilion & gold dragon backrest behind the throne seat
-  addBox(hallG, 3.45, 1.42, 0.22, 0, hY + 1.42, throneZ - 0.56, dancheongVermilionMat, true, true);
-  addBox(hallG, 3.62, 0.16, 0.28, 0, hY + 2.15, throneZ - 0.56, brassMat, true, false);
-  addBox(hallG, 0.92, 0.32, 0.26, 0, hY + 2.34, throneZ - 0.56, brassMat, true, false);
-  // Carved curved dragon armrests flanking both sides of the Royal Throne
-  for (const side of [-1, 1]) {
-    addBox(hallG, 0.24, 0.78, 1.28, side * 1.68, hY + 1.10, throneZ - 0.02, dancheongVermilionMat, true, true);
-    addBox(hallG, 0.30, 0.12, 1.36, side * 1.68, hY + 1.50, throneZ, brassMat, true, false);
-    const finial = new T.Mesh(new T.SphereGeometry(0.13, 8, 6), brassMat);
-    finial.position.set(side * 1.68, hY + 1.54, throneZ + 0.64);
-    hallG.add(finial);
-  }
-  // Twin plush embroidered golden-silk seat cushions on the Royal Throne (aligned with cozySeats at x = +/-0.92!)
-  for (const sx of [-0.92, 0.92]) {
-    const cush = new T.Mesh(new T.BoxGeometry(1.12, 0.16, 0.96), brassMat);
-    cush.position.set(sx, hY + 0.80, throneZ + 0.06);
-    hallG.add(cush);
-  }
-  // Matching gilded Royal Footstool in front of the Throne
-  addBox(hallG, 2.2, 0.16, 0.44, 0, hY + 0.46, throneZ + 0.92, woodDarkMat, true, true);
-  addBox(hallG, 2.0, 0.06, 0.34, 0, hY + 0.56, throneZ + 0.92, brassMat, false, false);
+  const throneKit = createKit(createRng(771));
+  buildThrone({ kit: throneKit });
+  const throneMeshes = throneKit.buildShards(group, new T.Matrix4().makeTranslation(wd.x, baseY + hY, wd.z + throneZ), lib.props);
+  throneMeshes.forEach((m) => (m.castShadow = false)); // the hall's roof shades it already
+  dynamicMeshes.push(...throneMeshes);
 
   // Solid colliders around the Royal Imperial Throne, dragon armrests, footstool & Irworobongdo screen
   // so players can NEVER walk through or clip into the Throne!
@@ -726,18 +703,7 @@ export function buildKoreanPalace(scene, lib) {
   }
   addWallColliders(colliders, wd.x - 3.3, wd.z + daisZ - 1.14, wd.x + 3.3, wd.z + daisZ - 1.14, 0.32);
 
-  // Ornate Datjip (Golden Dragon Baldachin Canopy) framed cleanly inside the interior view above the Throne!
-  for (const sx of [-2.85, 2.85]) {
-    for (const sz of [daisZ - 1.15, daisZ + 1.15]) {
-      const p = new T.Mesh(new T.CylinderGeometry(0.09, 0.11, 3.05, 8), brassMat);
-      p.position.set(sx, hY + 1.90, sz);
-      hallG.add(p);
-    }
-  }
-  addBox(hallG, 6.1, 0.28, 2.75, 0, hY + 3.42, daisZ, dancheongBeamMat, false, false);
-  addBox(hallG, 6.4, 0.14, 3.05, 0, hY + 3.60, daisZ, brassMat, false, false);
-  addBox(hallG, 5.2, 0.22, 2.15, 0, hY + 3.78, daisZ, dancheongVermilionMat, false, false);
-  addBox(hallG, 5.5, 0.10, 2.35, 0, hY + 3.92, daisZ, brassMat, false, false);
+  addBox(hallG, 6.1, 0.24, 2.75, 0, hY + 3.42, daisZ, dancheongBeamMat, false, false);
 
   const screenZ = daisZ - 1.14;
   addBox(hallG, 6.85, 3.25, 0.16, 0, hY + 1.98, screenZ, woodDarkMat, true, true);
@@ -747,7 +713,6 @@ export function buildKoreanPalace(scene, lib) {
   dynamicMeshes.push(screenArt);
 
   for (const sx of [-3.95, 3.95]) {
-    addBox(hallG, 0.30, 1.08, 0.30, sx, hY + 0.54, daisZ + 0.72, woodDarkMat, true, true);
     const lBox = new T.Mesh(new T.BoxGeometry(0.42, 0.54, 0.42), shojiMat);
     lBox.position.set(sx, hY + 1.32, daisZ + 0.72);
     hallG.add(lBox);
@@ -776,10 +741,11 @@ export function buildKoreanPalace(scene, lib) {
       const cap = new T.Mesh(new T.BoxGeometry(len + 0.2, 0.12, 0.66), pRoof);
       cap.position.set(midX, baseY + wallH + 0.16, wallZ + side * 0.26);
       cap.rotation.x = side * 0.35;
+      cap.userData.tileSlab = { side, along: 'x', w: 0.66, t: 0.12, len };
       cap.castShadow = true;
       group.add(cap);
     }
-    addBox(group, len + 0.22, 0.18, 0.26, midX, baseY + wallH + 0.34, wallZ, stoneDarkMat, true, false);
+    addBox(group, len + 0.22, 0.18, 0.26, midX, baseY + wallH + 0.34, wallZ, stoneDarkMat, true, false).userData.tileRidge = { along: 'x', w: 0.26, h: 0.18, len };
     addWallColliders(colliders, x0, wallZ, x1, wallZ, 0.48);
   });
 
@@ -835,6 +801,7 @@ export function buildKoreanPalace(scene, lib) {
       const cap = new T.Mesh(new T.BoxGeometry(0.62, 0.14, len + 0.2), pRoof);
       cap.position.set(side * 0.22, 3.34, 0);
       cap.rotation.z = -side * 0.36;
+      cap.userData.tileSlab = { side, along: 'z', w: 0.62, t: 0.14, len };
       wg.add(cap);
     }
     group.add(wg);
@@ -852,6 +819,7 @@ export function buildKoreanPalace(scene, lib) {
     colliders,
     lights,
     dynamicMeshes,
+    interior: { meshes: throneMeshes, x: hall.x, z: hall.z, reach: 28 },
     drumPos: new T.Vector3(dr.x, baseY + 1.48, dr.z)
   };
 }

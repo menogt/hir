@@ -1,15 +1,20 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { WATER_LEVEL, SWAN_LAKE, getGroundHeight } from '../../layout.js';
+import { WATER_LEVEL, SWAN_LAKE, WATERFALL_TURN, getGroundHeight } from '../../layout.js';
 import { cataclysmUniforms, createRng } from './materials.js';
+import { createKit, shardMesh, turned } from './props/kit.js';
+import { buildLakeBridge } from './lake/bridge.js';
+import { buildLakePavilion } from './lake/pavilion.js';
+import { createCliff, createWaterfall } from './lake/waterfall.js';
+import { plantCliff } from './lake/cliffPlants.js';
 
 /**
- * Creative architectural & natural landmarks populating the 10x Expanded Moonlight Swan Lake Archipelago:
- *  1. Joseon Stone Arch Water-Gate Bridge (navigable underneath by Swan Boat!)
- *  2. Starlight Floating Water Pavilion on Starlight Isle (octagonal giwa roof + glowing floor lanterns)
- *  3. Emerald Waterfall Cliff Cove on Waterfall Bluff (animated GLSL cascading waterfall + rising mist!)
- *  4. Crescent Moon Stone Water-Arch rising from the Northern Bay (steer Swan Boat right through!)
- *  5. Whispering Bamboo Grove, Giant Glowing Pastel Lotuses & School of Shimmering Lake Koi!
+ * Buildings and life on the wide lake, reached by Swan Boat:
+ *  1. Stone bridge (the boat sails under it)
+ *  2. Lake pavilion on Starlight Isle
+ *  3. Waterfall cliff on the far island
+ *  4. Crescent stone arch at the northern bay (the boat sails through)
+ *  5. Bamboo grove, giant glowing lotuses and lake koi
  */
 export function buildSwanLakeArchipelago(scene, lib) {
   const rng = createRng(9024);
@@ -20,15 +25,9 @@ export function buildSwanLakeArchipelago(scene, lib) {
   const occludeMeshes = [];
   const virtualLights = [];
   const pastelElements = [];
-  // Small glowing paper lanterns share one mesh: they only ever switch on/off together
-  const staticLanterns = [];
 
   const stoneMat = materials.stoneMat;
   const stoneDarkMat = materials.stoneDarkMat;
-  const roofMat = materials.palaceRoofMat || materials.roofTileMat || new T.MeshStandardMaterial({ color: '#39414a', roughness: 0.78 });
-  const woodDarkMat = materials.woodDarkMat;
-  const brassMat = materials.brassMat;
-  const vermilionMat = materials.dancheongVermilionMat || new T.MeshStandardMaterial({ color: '#a83c34', roughness: 0.62 });
   const warmLanternMat = new T.MeshStandardMaterial({
     color: '#fff4d6',
     emissive: '#ffbe66',
@@ -44,164 +43,58 @@ export function buildSwanLakeArchipelago(scene, lib) {
   });
 
   // --------------------------------------------------------------------------
-  // 1. JOSEON STONE ARCH WATER-GATE BRIDGE (boat-navigable underneath!)
-  //    Spans x = 73.0 +/- 7.6 at z = -29.5 with a 5.4m tall clear central arch!
+  // 1. STONE BRIDGE: the Swan Boat sails under its arch
   // --------------------------------------------------------------------------
+  const lampGlass = []; // glowing paper and glass in world space
+  const buildings = [];
+  const finish = (kit, matrix) => buildings.push(...kit.buildShards(group, matrix, lib.props));
+  const lightUp = (list, matrix) => list.forEach((g) => lampGlass.push(g.applyMatrix4(matrix)));
+
   const wb = SWAN_LAKE.waterBridge;
-  const bridgeGroup = new T.Group();
-  bridgeGroup.position.set(wb.cx, WATER_LEVEL, wb.cz);
-  group.add(bridgeGroup);
-
-  // Two broad carved stone pier bases in the water (wide enough so arch springs 100% flush inside cap!)
-  for (const side of [-1, 1]) {
-    const px = side * wb.spanHalfX;
-    const pier = new T.Mesh(new T.CylinderGeometry(1.72, 1.96, 3.2, 12), stoneDarkMat);
-    pier.position.set(px, 0.85, 0);
-    pier.castShadow = true;
-    pier.receiveShadow = true;
-    bridgeGroup.add(pier);
-
-    // Broad flat granite cap slab seating both the arch springing and lantern plinth cleanly
-    const capPlinth = new T.Mesh(new T.CylinderGeometry(1.88, 1.80, 0.34, 12), stoneMat);
-    capPlinth.position.set(px, 2.48, 0);
-    capPlinth.receiveShadow = true;
-    bridgeGroup.add(capPlinth);
-
-    // Tall vermilion lantern pillar centered squarely on an outer flat corbel pedestal
-    const postX = px + side * 0.55;
-    const post = new T.Mesh(new T.CylinderGeometry(0.14, 0.16, 2.35, 8), vermilionMat);
-    post.position.set(postX, 3.78, 0);
-    post.castShadow = true;
-    bridgeGroup.add(post);
-
-    const cap = new T.Mesh(new T.ConeGeometry(0.46, 0.38, 6), roofMat);
-    cap.position.set(postX, 5.12, 0);
-    bridgeGroup.add(cap);
-
-    const glow = new T.Mesh(new T.CylinderGeometry(0.20, 0.18, 0.38, 8), warmLanternMat);
-    glow.position.set(postX, 4.70, 0);
-    bridgeGroup.add(glow);
-    staticLanterns.push(glow);
-    virtualLights.push({
-      x: wb.cx + postX,
-      y: WATER_LEVEL + 4.70,
-      z: wb.cz,
-      color: '#ffcf86',
-      intensity: 2.2,
-      distance: 15,
-      decay: 1.6
-    });
+  {
+    const matrix = new T.Matrix4().makeTranslation(wb.cx, WATER_LEVEL, wb.cz);
+    const kit = createKit(createRng(731));
+    const glow = [];
+    const lamps = buildLakeBridge({ kit, glow, rng: createRng(732), half: wb.spanHalfX });
+    finish(kit, matrix);
+    lightUp(glow, matrix);
+    const colors = ['#ffcf86', '#ffcf86', '#ffd9a0'];
+    lamps.forEach(([x, y, z, intensity, distance, decay], i) => virtualLights.push({ x: wb.cx + x, y: WATER_LEVEL + y, z: wb.cz + z, color: colors[i], intensity, distance, decay }));
   }
-
-  // Sculpted High Arch Stone Deck seating 100% FLUSH inside the pier caps (zero overhang!)
-  const archSegs = 16;
-  const spanW = (wb.spanHalfX - 0.35) * 2;
-  for (let i = 0; i < archSegs; i++) {
-    const u0 = i / archSegs;
-    const u1 = (i + 1) / archSegs;
-    const x0 = (u0 - 0.5) * spanW;
-    const x1 = (u1 - 0.5) * spanW;
-    const xm = (x0 + x1) * 0.5;
-    const y0 = 2.42 + Math.sin(u0 * Math.PI) * 3.25;
-    const y1 = 2.42 + Math.sin(u1 * Math.PI) * 3.25;
-    const ym = (y0 + y1) * 0.5;
-    const segLen = Math.hypot(x1 - x0, y1 - y0) + 0.10;
-    const ang = Math.atan2(y1 - y0, x1 - x0);
-
-    const slab = new T.Mesh(new T.BoxGeometry(segLen, 0.48, 2.35), stoneMat);
-    slab.position.set(xm, ym, 0);
-    slab.rotation.z = ang;
-    slab.castShadow = true;
-    slab.receiveShadow = true;
-    bridgeGroup.add(slab);
-
-    // Side balustrades
-    for (const s of [-1, 1]) {
-      const rail = new T.Mesh(new T.BoxGeometry(segLen, 0.52, 0.16), stoneDarkMat);
-      rail.position.set(xm, ym + 0.45, s * 1.08);
-      rail.rotation.z = ang;
-      bridgeGroup.add(rail);
-    }
-
-    // Hanging warm paper lanterns dangling beneath the central arch!
-    if (i === 5 || i === 8 || i === 11) {
-      const lMesh = new T.Mesh(new T.SphereGeometry(0.24, 10, 8), warmLanternMat);
-      lMesh.scale.set(0.88, 1.2, 0.88);
-      lMesh.position.set(xm, ym - 0.68, 0);
-      bridgeGroup.add(lMesh);
-      staticLanterns.push(lMesh);
-    }
-  }
-  virtualLights.push({
-    x: wb.cx,
-    y: WATER_LEVEL + 4.8,
-    z: wb.cz,
-    color: '#ffd9a0',
-    intensity: 3.4,
-    distance: 18,
-    decay: 1.5
-  });
 
   // --------------------------------------------------------------------------
-  // 2. STARLIGHT FLOATING WATER PAVILION (Octagonal Korean Pavilion on Starlight Isle)
+  // 2. LAKE PAVILION on Starlight Isle, its open side toward the bridge
   // --------------------------------------------------------------------------
   const starIsle = SWAN_LAKE.islands.find((i) => i.id === 'starlight-isle');
   const pavGroup = new T.Group();
   const pavBaseY = getGroundHeight(starIsle.x, starIsle.z);
   pavGroup.position.set(starIsle.x, pavBaseY, starIsle.z);
+  pavGroup.rotation.y = -2.1;
+  pavGroup.updateMatrix();
   group.add(pavGroup);
-
-  // Octagonal carved granite terrace
-  const plinth = new T.Mesh(new T.CylinderGeometry(4.65, 5.15, 0.95, 8), stoneMat);
-  plinth.position.y = 0.32;
-  plinth.castShadow = true;
-  plinth.receiveShadow = true;
-  pavGroup.add(plinth);
-
-  const deck = new T.Mesh(new T.CylinderGeometry(4.35, 4.45, 0.24, 8), woodDarkMat);
-  deck.position.y = 0.88;
-  deck.receiveShadow = true;
-  pavGroup.add(deck);
-
-  // 8 Vermilion columns + delicate octagonal balustrade + glowing floor lanterns
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
-    const cx = Math.cos(a) * 3.65;
-    const cz = Math.sin(a) * 3.65;
-    const col = new T.Mesh(new T.CylinderGeometry(0.16, 0.18, 3.6, 8), vermilionMat);
-    col.position.set(cx, 2.75, cz);
-    col.castShadow = true;
-    pavGroup.add(col);
-
-    if (i % 2 === 0) {
-      const lan = new T.Mesh(new T.CylinderGeometry(0.18, 0.16, 0.42, 6), warmLanternMat);
-      lan.position.set(Math.cos(a) * 3.15, 4.05, Math.sin(a) * 3.15);
-      pavGroup.add(lan);
-      staticLanterns.push(lan);
+  {
+    const kit = createKit(createRng(741));
+    const glow = [];
+    const tiles = [];
+    const beams = [];
+    buildLakePavilion({ kit, glow, tiles, beams, rng: createRng(742) });
+    finish(kit, pavGroup.matrix);
+    for (const [list, material] of [[tiles, materials.roofTileMat], [beams, materials.dancheongBeamMat]]) {
+      const mesh = shardMesh(list, pavGroup.matrix, material);
+      group.add(mesh);
+      buildings.push(mesh);
     }
+    lightUp(glow, pavGroup.matrix);
   }
 
-  // Sweeping Double-Tier Octagonal Korean Giwa Roof + Golden Lotus Finial
-  const lowerRoof = new T.Mesh(new T.ConeGeometry(6.1, 1.95, 8), roofMat);
-  lowerRoof.position.y = 5.35;
-  lowerRoof.rotation.y = Math.PI / 8;
-  lowerRoof.castShadow = true;
-  pavGroup.add(lowerRoof);
-
-  const upperRoof = new T.Mesh(new T.ConeGeometry(3.85, 2.15, 8), roofMat);
-  upperRoof.position.y = 6.95;
-  upperRoof.rotation.y = Math.PI / 8;
-  upperRoof.castShadow = true;
-  pavGroup.add(upperRoof);
-
-  const finial = new T.Mesh(new T.OctahedronGeometry(0.38, 1), crescentGoldMat);
-  finial.position.y = 8.22;
+  const finial = new T.Mesh(turned([[0.2, -0.16], [0.3, -0.04], [0.32, 0.06], [0.2, 0.2], [0.09, 0.28], [0.17, 0.36], [0.17, 0.46], [0.06, 0.58], [0.03, 0.72], [0, 0.86]], 14, { steps: 2 }), crescentGoldMat);
+  finial.position.y = 8.6;
   pavGroup.add(finial);
   pastelElements.push(finial);
 
-  // Central glowing starlight crystal hearth inside the pavilion
-  const hearth = new T.Mesh(new T.OctahedronGeometry(0.55, 1), warmLanternMat);
-  hearth.position.y = 1.85;
+  // Floating light above the lotus stand in the middle
+  const hearth = new T.Mesh(new T.OctahedronGeometry(0.4, 1), warmLanternMat);
+  hearth.position.y = 2.0;
   pavGroup.add(hearth);
   pastelElements.push(hearth);
 
@@ -216,147 +109,22 @@ export function buildSwanLakeArchipelago(scene, lib) {
   });
 
   // --------------------------------------------------------------------------
-  // 3. EMERALD WATERFALL CLIFF COVE (Craggy Layered Basalt Gorge + Wide Visible GLSL Waterfall + Plunge Mist!)
+  // 3. WATERFALL CLIFF on the far island, facing the pavilion and the open lake
   // --------------------------------------------------------------------------
   const wfIsle = SWAN_LAKE.islands.find((i) => i.id === 'waterfall-bluff');
   const wfGroup = new T.Group();
   wfGroup.position.set(wfIsle.x, WATER_LEVEL, wfIsle.z);
-  // Rotate entire gorge cleanly to face southwest toward Starlight Pavilion & the main Swan Lake approach!
-  wfGroup.rotation.y = -0.76;
+  wfGroup.rotation.y = WATERFALL_TURN;
   group.add(wfGroup);
-
-  // Dramatic craggy dark-slate layered basalt cliff amphitheater rising 8.6m high with a recessed front waterfall chute!
-  // (one vertex-coloured mesh: 13 crags in a single draw call)
-  const cliffMat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, flatShading: true });
-  const cliffRockCol = new T.Color('#465456');
-  const cliffDarkCol = new T.Color('#303b3e');
-  const mossCapCol = new T.Color('#3f7242');
-  const cliffBlocks = [
-    // Tall main back cliff wall behind the waterfall
-    [0.0, 4.4, -1.6, 5.4, 5.6, 4.2, cliffDarkCol],
-    [0.0, 7.6, -2.4, 4.4, 2.8, 3.2, cliffRockCol],
-    // Left flanking crag framing the waterfall gorge
-    [-4.6, 3.6, 0.8, 3.4, 4.8, 3.8, cliffRockCol],
-    [-5.4, 1.8, 3.4, 2.6, 2.6, 2.8, cliffDarkCol],
-    [-3.6, 6.2, -0.6, 2.8, 2.6, 2.6, cliffRockCol],
-    // Right flanking crag framing the waterfall gorge
-    [4.6, 3.8, 0.6, 3.6, 5.0, 3.8, cliffRockCol],
-    [5.4, 1.9, 3.2, 2.6, 2.8, 2.8, cliffDarkCol],
-    [3.8, 6.4, -0.8, 2.8, 2.8, 2.6, cliffRockCol],
-    // Recessed wet rock lip & plunge ledge steps
-    [0.0, 6.4, 1.4, 3.0, 1.2, 1.8, cliffDarkCol],
-    [0.0, 2.4, 2.4, 3.2, 1.4, 1.6, cliffDarkCol],
-    // Lush mossy crown pads atop upper ridges
-    [-3.6, 7.6, -0.6, 2.4, 0.85, 2.2, mossCapCol],
-    [3.8, 7.8, -0.8, 2.5, 0.90, 2.2, mossCapCol],
-    [0.0, 9.0, -2.4, 3.6, 0.95, 2.6, mossCapCol]
-  ];
-  const cliffPose = new T.Object3D();
-  const cliffGeos = cliffBlocks.map(([cx, cy, cz, sx, sy, sz, col], idx) => {
-    const g = new T.DodecahedronGeometry(1.0, 1);
-    cliffPose.position.set(cx, cy, cz);
-    cliffPose.scale.set(sx, sy, sz);
-    cliffPose.rotation.set(idx * 0.25, idx * 0.72, idx * 0.18);
-    cliffPose.updateMatrix();
-    g.applyMatrix4(cliffPose.matrix);
-    const cols = new Float32Array(g.attributes.position.count * 3);
-    for (let i = 0; i < cols.length; i += 3) col.toArray(cols, i);
-    g.setAttribute('color', new T.BufferAttribute(cols, 3));
-    return g;
-  });
-  const cliffMesh = new T.Mesh(mergeGeometries(cliffGeos, false), cliffMat);
-  cliffGeos.forEach((g) => g.dispose());
-  cliffMesh.castShadow = true;
-  cliffMesh.receiveShadow = true;
-  wfGroup.add(cliffMesh);
+  const cliff = createCliff(createRng(751));
+  const cliffMesh = new T.Mesh(cliff.geometry, materials.boulderMat);
+  cliffMesh.castShadow = cliffMesh.receiveShadow = true;
+  cliffMesh.layers.set(1);
+  const falls = createWaterfall();
+  wfGroup.add(cliffMesh, falls.mesh, falls.mist);
   occludeMeshes.push(cliffMesh);
-
-  // Animated GLSL Cascading Waterfall Curtain
-  const waterfallMat = new T.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    side: T.DoubleSide,
-    uniforms: {
-      uTime: { value: 0 },
-      uCataclysm: cataclysmUniforms.uCataclysm
-    },
-    vertexShader: /* glsl */ `
-      varying vec2 vUv;
-      void main() {
-        vUv = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform float uTime;
-      uniform float uCataclysm;
-      varying vec2 vUv;
-      void main() {
-        float flow1 = sin(vUv.y * 16.0 + uTime * 5.6 + sin(vUv.x * 8.0) * 1.1) * 0.5 + 0.5;
-        float flow2 = cos(vUv.y * 26.0 + uTime * 8.2 - vUv.x * 13.0) * 0.5 + 0.5;
-        float streaks = smoothstep(0.25, 0.90, flow1 * 0.62 + flow2 * 0.38);
-        float edgeFade = smoothstep(0.0, 0.14, vUv.x) * smoothstep(1.0, 0.86, vUv.x);
-        float plungeFoam = smoothstep(0.24, 0.0, vUv.y);
-        float crestFoam = smoothstep(0.86, 1.0, vUv.y);
-        vec3 aqua = mix(vec3(0.24, 0.78, 0.86), vec3(0.92, 0.99, 1.0), clamp(streaks * 0.72 + plungeFoam * 0.90 + crestFoam * 0.65, 0.0, 1.0));
-        vec3 lava = mix(vec3(0.75, 0.16, 0.04), vec3(1.0, 0.58, 0.16), streaks);
-        vec3 col = mix(aqua, lava, uCataclysm);
-        float alpha = edgeFade * (0.76 + streaks * 0.22 + plungeFoam * 0.20);
-        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.98));
-      }
-    `
-  });
-
-  // Main wide curved waterfall curtain plunging 7.4m straight down into the open lake water!
-  const wfPlane = new T.PlaneGeometry(4.8, 7.6, 14, 18);
-  const wfPos = wfPlane.attributes.position;
-  for (let i = 0; i < wfPos.count; i++) {
-    const py = wfPos.getY(i); // -3.8 .. +3.8
-    const u = (py + 3.8) / 7.6; // 0 bottom .. 1 top
-    // Smooth natural parabolic plunge outward from the upper gorge lip into the open water
-    const archZ = (1 - u * u) * 2.4;
-    wfPos.setZ(i, archZ);
-  }
-  wfPlane.computeVertexNormals();
-  wfPlane.translate(0.0, 3.7, 2.35);
-
-  // Secondary shimmering side cascade ribbon for lush multi-tier depth
-  const wfSidePlane = new T.PlaneGeometry(2.0, 4.6, 8, 12);
-  wfSidePlane.rotateY(0.22);
-  wfSidePlane.translate(2.4, 2.25, 3.6);
-  const waterfallMesh = new T.Mesh(mergeGeometries([wfPlane, wfSidePlane], false), waterfallMat);
-  wfGroup.add(waterfallMesh);
-
-  // Foaming Plunge Ring & Rising Mist Puffs right where the waterfall hits the lake!
-  const foamRingMat = new T.MeshBasicMaterial({
-    color: '#e8fbff',
-    transparent: true,
-    opacity: 0.65,
-    depthWrite: false
-  });
-  const plungeRing = new T.Mesh(new T.RingGeometry(1.6, 4.2, 28), foamRingMat);
-  plungeRing.rotation.x = -Math.PI / 2;
-  plungeRing.position.set(0.2, 0.12, 5.2);
-  wfGroup.add(plungeRing);
-  pastelElements.push(plungeRing);
-
-  const mistPuffs = [];
-  const mistMat = new T.MeshBasicMaterial({
-    color: '#effaff',
-    transparent: true,
-    opacity: 0.36,
-    depthWrite: false
-  });
-  const mistInst = new T.InstancedMesh(new T.SphereGeometry(1.05, 8, 6), mistMat, 10);
-  mistInst.frustumCulled = false; // puffs drift every frame; the group is one cheap draw
-  wfGroup.add(mistInst);
-  pastelElements.push(mistInst);
-  for (let i = 0; i < 10; i++) {
-    const phase = (i / 10) * Math.PI * 2;
-    const baseX = (rng() - 0.5) * 4.6;
-    const baseZ = 5.0 + (rng() - 0.5) * 2.2;
-    mistPuffs.push({ baseX, baseZ, phase, speed: 0.55 + rng() * 0.35 });
-  }
+  pastelElements.push(falls.mist);
+  const planted = plantCliff(wfGroup, cliff.shape, lib, createRng(752));
 
   // --------------------------------------------------------------------------
   // 4. CRESCENT MOON STONE WATER-ARCH (Northern Bay Entrance — Steer Swan Boat right through!)
@@ -511,24 +279,29 @@ export function buildSwanLakeArchipelago(scene, lib) {
   group.add(lakeKoiInst);
   pastelElements.push(lakeKoiInst);
 
-  // Bake the 9 paper lanterns into one mesh
-  group.updateMatrixWorld(true);
-  const lanternGeos = staticLanterns.map((m) => {
-    const g = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrixWorld);
-    m.parent.remove(m);
-    m.geometry.dispose();
-    return g;
-  });
-  const lanternMesh = new T.Mesh(mergeGeometries(lanternGeos, false), warmLanternMat);
-  lanternGeos.forEach((g) => g.dispose());
+  // All lamps share one mesh: they only ever switch on and off together
+  const lampParts = lampGlass.map((g) => (g.index ? g.toNonIndexed() : g));
+  const lanternMesh = new T.Mesh(mergeGeometries(lampParts, false), warmLanternMat);
+  lampParts.forEach((g) => g.dispose());
   group.add(lanternMesh);
   pastelElements.push(lanternMesh);
 
-  // Everything not listed here is plain stone/wood/roof and joins the global static batch in main.js
-  const dynamicMeshes = [cliffMesh, waterfallMesh, lanternMesh, plungeRing, finial, hearth, crescentRing];
+  // Everything not listed here is plain stone and joins the global static batch in main.js
+  const dynamicMeshes = [...buildings, cliffMesh, falls.mesh, falls.mist, ...planted, lanternMesh, finial, hearth, crescentRing];
 
+  // Water has no lighting of its own: it takes the strength and tint of the sky and the sun
+  const lights = [];
+  const lit = new T.Color();
+  const shade = new T.Color();
+  function lightWater() {
+    if (!lights.length) scene.children.forEach((o) => (o.isHemisphereLight || (o.isDirectionalLight && o.castShadow)) && lights.push(o));
+    lit.setScalar(0.1);
+    for (const l of lights) lit.add(shade.copy(l.color).multiplyScalar(l.intensity * (l.isHemisphereLight ? 0.45 : 0.17)));
+    falls.uniforms.uLight.value.copy(lit);
+  }
   function update(dt, t) {
-    waterfallMat.uniforms.uTime.value = t;
+    falls.uniforms.uTime.value = t;
+    lightWater();
     const hidePastel = cataclysmUniforms.uCataclysm.value > 0.22;
     for (let i = 0; i < pastelElements.length; i++) {
       pastelElements[i].visible = !hidePastel;
@@ -538,22 +311,7 @@ export function buildSwanLakeArchipelago(scene, lib) {
       // Gentle crescent moon crest glow bob & hearth spin
       crescentRing.position.y = 5.15 + Math.sin(t * 1.4) * 0.14;
       hearth.rotation.y = t * 0.65;
-      hearth.position.y = 1.85 + Math.sin(t * 1.8) * 0.08;
-
-      // Waterfall plunge foam pulse & rising mist clouds
-      const pSc = 1.0 + Math.sin(t * 3.6) * 0.08;
-      plungeRing.scale.set(pSc, pSc, 1);
-      for (let i = 0; i < mistPuffs.length; i++) {
-        const mp = mistPuffs[i];
-        const cycle = (t * mp.speed + mp.phase) % 2.4;
-        const u = cycle / 2.4;
-        dummy.position.set(mp.baseX + Math.sin(t + mp.phase) * 0.35, 0.35 + u * 2.2, mp.baseZ + u * 0.6);
-        dummy.rotation.set(0, 0, 0);
-        dummy.scale.setScalar(0.55 + Math.sin(u * Math.PI) * 0.95);
-        dummy.updateMatrix();
-        mistInst.setMatrixAt(i, dummy.matrix);
-      }
-      mistInst.instanceMatrix.needsUpdate = true;
+      hearth.position.y = 2.0 + Math.sin(t * 1.8) * 0.08;
 
       // Giant lotuses softly bobbing
       for (let i = 0; i < giantLotuses.length; i++) {

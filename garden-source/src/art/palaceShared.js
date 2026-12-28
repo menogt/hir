@@ -94,7 +94,7 @@ export function createPalaceRoofGeometry(width, depth, height, overhang = 0.95, 
   geo.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
-  geo.userData.eave = { halfW, halfD, y: eaveY, lift: height * 0.24, pow: 2.8, ridgeHalf: rHalf, height }; // for the Winter lights
+  geo.userData.eave = { halfW, halfD, width, depth, y: eaveY, lift: height * 0.24, pow: 3, flare: 0.14, ridgeHalf: rHalf, height }; // for the Winter lights and palaceRoofs.js
   return geo;
 }
 
@@ -323,9 +323,11 @@ export function addHaenggakBay(parent, cx, baseY, cz, bayLen, halfW, deckH, rotY
     slope.rotation.z = -side * 0.36;
     slope.castShadow = true;
     slope.receiveShadow = true;
+    slope.userData.tileSlab = { side, along: 'z', w: roofSlopeW, t: 0.14, len: bayLen, rafters: true }; // see palaceRoofs.js
     bay.add(slope);
   }
-  addBox(bay, 0.38, 0.28, bayLen + 0.16, 0, roofY + 0.40, 0, stoneDarkMat, true, false);
+  const ridge = addBox(bay, 0.38, 0.28, bayLen + 0.16, 0, roofY + 0.40, 0, stoneDarkMat, true, false);
+  ridge.userData.tileRidge = { along: 'z', w: 0.38, h: 0.28, len: bayLen };
 
   if (hasLantern) {
     const lx = halfW - 0.24;

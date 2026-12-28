@@ -157,7 +157,7 @@ export function createMaterialLibrary(renderer) {
         beginVertInject += `
           vShardDamage = 0.0;
           if (uCataclysm > 0.001) {
-            float hasShard = step(0.001, dot(aShardCenter, aShardCenter) + aShardSeed.w);
+            float hasShard = step(0.001, dot(aShardCenter, aShardCenter)); // pieces without a centre stay standing
             if (hasShard > 0.5) {
               float sDist = length(aShardCenter.xz - uEpicenter.xz);
               float waveStart = clamp(sDist * 0.0018 + aShardSeed.w * 0.12, 0.0, 0.22);
@@ -489,16 +489,6 @@ export function createMaterialLibrary(renderer) {
   });
   applyStylizedShader(barkMat, { rimStrength: 0.16, coolShadowLift: 0.14, foliageBurn: true, winter: { cover: 0.85, minY: 0.4 } });
 
-  // Trees tint the bark per vertex: grey-brown sakura, red-brown pine, mossy roots
-  const treeBarkMat = new T.MeshStandardMaterial({
-    map: proc.treeBarkColor,
-    bumpMap: proc.treeBarkBump,
-    bumpScale: 0.35,
-    vertexColors: true,
-    roughness: 0.94,
-    metalness: 0.0
-  });
-  applyStylizedShader(treeBarkMat, { rimStrength: 0.10, coolShadowLift: 0.06, foliageBurn: true, winter: { cover: 0.88, minY: 0.35 } });
 
   const stoneMat = new T.MeshStandardMaterial({
     map: proc.graniteColor,
@@ -687,58 +677,12 @@ export function createMaterialLibrary(renderer) {
   });
   const blossomCardMat = sakuraCardMat;
 
-  // Volumetric tree canopies: puffs of camera-facing cards (see foliageGeometry.js)
-  // Lambert, not Standard: canopies cover a lot of screen, and petals have no shine to pay for
-  const sakuraCanopyMat = new T.MeshLambertMaterial({
-    map: proc.blossomAtlasTex,
-    alphaTest: 0.4,
-    vertexColors: true
-  });
-  applyStylizedShader(sakuraCanopyMat, {
-    wind: { usePosY: true, amp: 0.045, speed: 1.2 },
-    rimStrength: 0.05,
-    rimColor: [1.0, 0.90, 0.95],
-    coolShadowLift: 0.05,
-    foliageBurn: true,
-    foliage: { wrap: 0.8, backlight: 0.9, backColor: [1.0, 0.80, 0.84] },
-    winter: { frost: [0.95, 0.74, 0.86, 0.22], cover: 0.5, minY: 0.62, patchy: 0.6 } // the blossom keeps its pink
-  });
-  const pineCanopyMat = new T.MeshLambertMaterial({
-    map: proc.pineAtlasTex,
-    alphaTest: 0.4,
-    vertexColors: true
-  });
-  applyStylizedShader(pineCanopyMat, {
-    wind: { usePosY: true, amp: 0.025, speed: 1.0 },
-    rimStrength: 0.04,
-    rimColor: [0.86, 0.94, 0.80],
-    coolShadowLift: 0.05,
-    foliageBurn: true,
-    foliage: { wrap: 0.9, backlight: 0.45, backColor: [0.95, 1.0, 0.62] },
-    winter: { frost: [0.42, 0.60, 0.55, 0.35], cover: 0.92, minY: 0.62, patchy: 0.15 }
-  });
-
   const foliage3DMat = new T.MeshStandardMaterial({
     vertexColors: true,
     side: T.DoubleSide,
     roughness: 0.86,
     metalness: 0.0
   });
-  const shrubMat = new T.MeshLambertMaterial({
-    map: proc.shrubAtlasTex,
-    alphaTest: 0.4,
-    vertexColors: true
-  });
-  applyStylizedShader(shrubMat, {
-    wind: { usePosY: true, amp: 0.02, speed: 1.3 },
-    rimStrength: 0.04,
-    rimColor: [0.88, 0.96, 0.80],
-    coolShadowLift: 0.05,
-    foliageBurn: true,
-    foliage: { wrap: 0.8, backlight: 0.5, backColor: [0.95, 1.0, 0.6] },
-    winter: { frost: [0.50, 0.62, 0.56, 0.35], cover: 0.94, minY: 0.45, patchy: 0.1 }
-  });
-
   // Grass blades and wildflowers: plain triangles lit like the lawn they grow from
   const grassMat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
   applyStylizedShader(grassMat, {
@@ -883,6 +827,15 @@ export function createMaterialLibrary(renderer) {
     clearcoat: 0.85,
     clearcoatRoughness: 0.14
   });
+  const glassMat = new T.MeshPhysicalMaterial({
+    color: '#ece6fa',
+    roughness: 0.08,
+    metalness: 0.08,
+    clearcoat: 1.0,
+    envMapIntensity: 1.6,
+    transparent: true,
+    opacity: 0.44
+  });
 
   const darkMetalMat = new T.MeshStandardMaterial({
     color: '#2c2938',
@@ -896,16 +849,6 @@ export function createMaterialLibrary(renderer) {
     metalness: 0.88,
     clearcoat: 0.35,
     clearcoatRoughness: 0.2
-  });
-
-  const glassMat = new T.MeshPhysicalMaterial({
-    color: '#ece6fa',
-    roughness: 0.08,
-    metalness: 0.08,
-    clearcoat: 1.0,
-    envMapIntensity: 1.6,
-    transparent: true,
-    opacity: 0.44
   });
 
   // Soft radial glow texture for lantern halos, fireflies & moon aura
@@ -1010,6 +953,70 @@ export function createMaterialLibrary(renderer) {
   writeMemory(pctx, '[ Reserved for Real Group Photograph ]', 256, 304);
   const assignmentPlaceholderTex = new T.CanvasTexture(phCanvas);
   assignmentPlaceholderTex.colorSpace = T.SRGBColorSpace;
+
+  // Pictures shown on props
+  // Photo stand: a small painting of the pond, the bridge and the moon
+  const gardenCanvas = document.createElement('canvas');
+  gardenCanvas.width = 512;
+  gardenCanvas.height = 384;
+  const gCtx = gardenCanvas.getContext('2d');
+  const dusk = gCtx.createLinearGradient(0, 0, 0, 250);
+  dusk.addColorStop(0, '#8f86bd');
+  dusk.addColorStop(0.6, '#e7b3bf');
+  dusk.addColorStop(1, '#f7dcc0');
+  gCtx.fillStyle = dusk;
+  gCtx.fillRect(0, 0, 512, 384);
+  gCtx.fillStyle = '#fff6de';
+  gCtx.beginPath();
+  gCtx.arc(372, 78, 27, 0, Math.PI * 2);
+  gCtx.fill();
+  gCtx.fillStyle = '#9a8fb8';
+  gCtx.beginPath();
+  gCtx.moveTo(0, 246);
+  gCtx.quadraticCurveTo(110, 120, 214, 214);
+  gCtx.quadraticCurveTo(330, 130, 512, 236);
+  gCtx.lineTo(512, 256);
+  gCtx.lineTo(0, 256);
+  gCtx.fill();
+  const pondTone = gCtx.createLinearGradient(0, 246, 0, 384);
+  pondTone.addColorStop(0, '#d9a9b6');
+  pondTone.addColorStop(1, '#5f7f9b');
+  gCtx.fillStyle = pondTone;
+  gCtx.fillRect(0, 246, 512, 138);
+  gCtx.strokeStyle = 'rgba(255, 244, 226, 0.5)';
+  gCtx.lineWidth = 2;
+  for (let i = 0; i < 13; i++) {
+    const rx = 300 + ((i * 53) % 130);
+    gCtx.beginPath();
+    gCtx.moveTo(rx, 262 + i * 9);
+    gCtx.lineTo(rx + 26 + ((i * 17) % 30), 262 + i * 9);
+    gCtx.stroke();
+  }
+  gCtx.strokeStyle = '#6d6277';
+  gCtx.lineWidth = 15;
+  gCtx.beginPath();
+  gCtx.moveTo(150, 268);
+  gCtx.quadraticCurveTo(262, 196, 374, 268);
+  gCtx.stroke();
+  gCtx.strokeStyle = '#4c3a3c';
+  gCtx.lineCap = 'round';
+  gCtx.lineWidth = 13;
+  gCtx.beginPath();
+  gCtx.moveTo(62, 300);
+  gCtx.quadraticCurveTo(82, 200, 56, 118);
+  gCtx.moveTo(70, 206);
+  gCtx.quadraticCurveTo(116, 160, 150, 128);
+  gCtx.stroke();
+  for (let i = 0; i < 60; i++) {
+    const a = i * 2.399963;
+    const r = Math.sqrt(i / 60) * 98;
+    gCtx.fillStyle = ['#f6b9cf', '#fbd9e4', '#ec9dbb'][i % 3];
+    gCtx.beginPath();
+    gCtx.arc(88 + Math.cos(a) * r, 100 + Math.sin(a) * r * 0.66, 15 + (i % 4) * 3, 0, Math.PI * 2);
+    gCtx.fill();
+  }
+  const gardenPictureTex = new T.CanvasTexture(gardenCanvas);
+  gardenPictureTex.colorSpace = T.SRGBColorSpace;
 
   // 2. Memory 03 & 08: University exam paper / lecture notes sheet
   const exCanvas = document.createElement('canvas');
@@ -1451,7 +1458,7 @@ export function createMaterialLibrary(renderer) {
   for (const [m, look] of looks) m.userData.cine = look;
   const relief = [
     [stoneMat, 0.75], [stoneDarkMat, 0.8], [boulderMat, 0.7], [flagstoneMat, 0.85], [bakseokMat, 0.8], [kkotdamMat, 0.9], [gravelMat, 1.0],
-    [groundMat, 0.6], [barkMat, 1.0], [treeBarkMat, 1.2], [woodMat, 0.7], [woodDarkMat, 0.75], [vermilionPillarMat, 0.5],
+    [groundMat, 0.6], [barkMat, 1.0], [woodMat, 0.7], [woodDarkMat, 0.75], [vermilionPillarMat, 0.5],
     [roofTileMat, 1.1], [palaceRoofMat, 1.15], [hanjiMat, 0.5], [palaceHanjiMat, 0.5]
   ];
 
@@ -1476,6 +1483,7 @@ export function createMaterialLibrary(renderer) {
       lotusPetalTex,
       gossamerWingTex,
       assignmentPlaceholderTex,
+      gardenPictureTex,
       examSheetTex,
       phoneLockTex,
       sheetMusicTex,
@@ -1499,11 +1507,7 @@ export function createMaterialLibrary(renderer) {
       hanjiMat,
       shojiMat,
       sakuraCardMat,
-      treeBarkMat,
-      sakuraCanopyMat,
-      pineCanopyMat,
       blossomCardMat,
-      shrubMat,
       grassMat,
       foliage3DMat,
       dancheongSageMat,
@@ -1523,10 +1527,10 @@ export function createMaterialLibrary(renderer) {
       gossamerWingMat,
       skyLanternMat,
       lilyPadMat,
-      linenMat,
-      ceramicMat,
       darkMetalMat,
       brassMat,
+      linenMat,
+      ceramicMat,
       glassMat,
       contactShadowMat
     }
@@ -1607,8 +1611,31 @@ export function batchStaticGroup(root, skipObjects = []) {
 }
 
 /**
- * Globally merges static architecture, bridge, lanterns, rope fences, and all 10 Memory Trail
- * static props across the entire scene:
+ * Marks a piece of a building (already in world space) with its own centre and seed, so that in the ruined world
+ * every roof, wall and pillar cracks and falls on its own.
+ */
+export function tagShard(g) {
+  g.computeBoundingBox();
+  const c = g.boundingBox.getCenter(new T.Vector3());
+  const h1 = Math.abs(Math.sin(c.x * 12.9898 + c.y * 78.233 + c.z * 37.719) * 43758.5453) % 1;
+  const h2 = Math.abs(Math.sin(c.x * 93.9898 + c.y * 17.133 + c.z * 61.217) * 24634.6345) % 1;
+  const h3 = Math.abs(Math.sin(c.x * 41.321 + c.y * 59.811 + c.z * 19.473) * 19283.7465) % 1;
+  const waveDelay = Math.min(1.0, h1 * 0.55 + Math.max(0, Math.min(1, c.y / 10.0)) * 0.45);
+  const n = g.attributes.position.count;
+  const centers = new Float32Array(n * 3);
+  const seeds = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    centers.set([c.x, c.y, c.z], i * 3);
+    seeds.set([h1, h2, h3, waveDelay], i * 4);
+  }
+  g.setAttribute('aShardCenter', new T.BufferAttribute(centers, 3));
+  g.setAttribute('aShardSeed', new T.BufferAttribute(seeds, 4));
+  return g;
+}
+
+/**
+ * Globally merges static architecture, bridge, lanterns, rope fences, and the static props of all
+ * memory places across the entire scene:
  *  - Primary textured PBR materials merge 1:1 across all structures (6–7 draw calls total)
  *  - All solid-colored non-textured static meshes (dancheong trim, rope, brass, ceramic, and
  *    every colored prop across the 10 Memory Trail landmarks) bake their material color into
@@ -1687,31 +1714,7 @@ export function globalBatchStaticScene(scene, roots, lib, skipObjects = []) {
       g.clearGroups();
       g.applyMatrix4(obj.matrixWorld);
 
-      // Tag every individual merged architectural piece with its own world centroid & chaos seed
-      // so the Cataclysm GPU shader can crack, blast, rotate, and collapse every single roof/wall/pillar independently!
-      g.computeBoundingBox();
-      const bb = g.boundingBox;
-      const scx = (bb.min.x + bb.max.x) * 0.5;
-      const scy = (bb.min.y + bb.max.y) * 0.5;
-      const scz = (bb.min.z + bb.max.z) * 0.5;
-      const vCount = g.attributes.position.count;
-      const shardCenterArr = new Float32Array(vCount * 3);
-      const shardSeedArr = new Float32Array(vCount * 4);
-      const h1 = Math.abs(Math.sin(scx * 12.9898 + scy * 78.233 + scz * 37.719) * 43758.5453) % 1;
-      const h2 = Math.abs(Math.sin(scx * 93.9898 + scy * 17.133 + scz * 61.217) * 24634.6345) % 1;
-      const h3 = Math.abs(Math.sin(scx * 41.321 + scy * 59.811 + scz * 19.473) * 19283.7465) % 1;
-      const waveDelay = Math.min(1.0, h1 * 0.55 + Math.max(0, Math.min(1, scy / 10.0)) * 0.45);
-      for (let i = 0; i < vCount; i++) {
-        shardCenterArr[i * 3] = scx;
-        shardCenterArr[i * 3 + 1] = scy;
-        shardCenterArr[i * 3 + 2] = scz;
-        shardSeedArr[i * 4] = h1;
-        shardSeedArr[i * 4 + 1] = h2;
-        shardSeedArr[i * 4 + 2] = h3;
-        shardSeedArr[i * 4 + 3] = waveDelay;
-      }
-      g.setAttribute('aShardCenter', new T.BufferAttribute(shardCenterArr, 3));
-      g.setAttribute('aShardSeed', new T.BufferAttribute(shardSeedArr, 4));
+      tagShard(g);
 
       if (primaryTextured.has(mat)) {
         g.deleteAttribute('color');
