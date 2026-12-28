@@ -26,7 +26,12 @@ const DAILY_POOL = [
   { id: 'puzzle', text: 'Solve a co-op puzzle', goal: 1 },
   { id: 'skills', text: 'Use 6 skills', goal: 6 },
   { id: 'marshmallow', text: 'Toast a golden marshmallow on Moon Island', goal: 1 },
-  { id: 'campfire', text: 'Light the Moon Island campfire', goal: 1 }
+  { id: 'campfire', text: 'Light the Moon Island campfire', goal: 1 },
+  { id: 'fish', text: 'Catch 2 fish from the fishing deck', goal: 2 },
+  { id: 'water', text: 'Water 3 plants in the garden plot', goal: 3 },
+  { id: 'cook', text: 'Cook something at the café kitchen', goal: 1 },
+  { id: 'yut', text: 'Finish a game of yutnori', goal: 1 },
+  { id: 'photo', text: 'Take a garden photo', goal: 1 }
 ];
 
 export function xpForLevel(level) {

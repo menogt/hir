@@ -8,6 +8,8 @@ import { createPainterlyGradePass } from './src/art/painterlyGrade.js';
 import { warmPrograms } from './src/art/warmPrograms.js';
 import { GOLDEN_SUN, createGoldenSky, installSunHaze, updateSunHaze } from './src/art/goldenHour.js';
 import { ORIGINAL_DISCOVERIES, MEMORY_TRAIL } from './memories.js';
+import { SPOTS } from './src/places.js';
+import { buildSpot } from './src/art/spots.js';
 import {
   resetPlacedObstacles,
   WATER_LEVEL,
@@ -29,6 +31,7 @@ import {
   isInPalaceCourtyard,
   isInHaenggakCorridor,
   isOnSwanPier,
+  FISHING_DECK,
   worldToBuildingLocal,
   buildingLocalToWorld,
   isPlayerBlocked,
@@ -48,7 +51,9 @@ import {
   moodUniforms
 } from './src/art/materials.js';
 import { getTerrainHeight, buildTerrainAndFoliage } from './src/art/terrain.js';
-import { buildSakuraTrees } from './src/art/trees.js';
+import { buildTrees } from './src/art/trees.js';
+import { createPlantMaterials } from './src/art/plants/index.js';
+import { createPropMaterials, propFacing } from './src/art/props/index.js';
 import { buildGardenPavilion, placeGardenLanterns } from './src/art/architecture.js';
 import { buildKoreanPalace } from './src/art/palace.js';
 import { buildReflectivePond } from './src/art/pond.js';
@@ -58,6 +63,7 @@ import { buildGardenAtmosphere } from './src/art/atmosphere.js';
 import { createCataclysmSystem } from './src/art/cataclysm.js';
 import { createSnowfallSystem } from './src/art/snowfall.js';
 import { buildWinterDecor } from './src/art/winterDecor.js';
+import { buildPalaceRoofs } from './src/art/palaceRoofs.js';
 import { createFootprints } from './src/art/footprints.js';
 import { nextCarolNote } from './src/art/carols.js';
 import {
@@ -86,6 +92,10 @@ import { WARDROBE_OUTFITS, WARDROBE_HEADBANDS, buildDetailedGirlAvatar } from '.
 import { buildDetailedBoyAvatar, BOY_WARDROBE_OUTFITS } from './src/art/characterBoy.js';
 import { buildHerbalistAvatar, HERBALIST_OUTFITS } from './src/art/characterHerbalist.js';
 import { buildHat, buildSeonbiAvatar, SEONBI_OUTFITS } from './src/art/characterSeonbi.js';
+import { buildRoyalMaidenAvatar, ROYAL_MAIDEN_OUTFITS } from './src/art/royals/royalMaiden.js';
+import { buildCelestialMaidenAvatar, CELESTIAL_MAIDEN_OUTFITS } from './src/art/royals/celestialMaiden.js';
+import { buildHwarangAvatar, HWARANG_OUTFITS } from './src/art/royals/hwarang.js';
+import { buildCrownPrinceAvatar, CROWN_PRINCE_OUTFITS } from './src/art/royals/crownPrince.js';
 import { buildAvatarShaderProbe } from './src/art/hanbokGirlAvatar.js';
 import { createOptionMenu } from './src/ui/optionMenu.js';
 import { CinematicPass } from './src/art/cinematicPass.js';
@@ -319,8 +329,10 @@ const allInteractiveNodes = [
 const landmarkCoords = allInteractiveNodes.map((n) => n.location);
 
 resetPlacedObstacles();
+lib.plants = createPlantMaterials(lib, Math.min(8, renderer.capabilities.getMaxAnisotropy()));
+lib.props = createPropMaterials(lib, Math.min(8, renderer.capabilities.getMaxAnisotropy()));
 const terrainRes = buildTerrainAndFoliage(scene, lib, landmarkCoords);
-const { colliders } = buildSakuraTrees(scene, lib);
+const { colliders } = buildTrees(scene, lib);
 const pavilion = buildGardenPavilion(scene, lib);
 colliders.push(...pavilion.colliders);
 const palace = buildKoreanPalace(scene, lib);
@@ -402,6 +414,16 @@ publicMemories.forEach((m, idx) => {
   landmarkHitTargets.push({ nodeIdx: ORIGINAL_DISCOVERIES.length + idx, group: res.group });
 });
 
+// Places for the activities: photo stand, café kitchen, garden plot, yutnori mat, fishing deck
+const spotGroups = SPOTS.map((spot) => {
+  const res = buildSpot(scene, lib, spot);
+  Object.assign(animatedProps, res.animated);
+  virtualLights.push(...res.virtualLights);
+  landmarkFairyLights.push(...res.fairyLights);
+  colliders.push(...res.colliders);
+  return res.group;
+});
+
 const {
   shrineGroup,
   bloom: shrineBloom,
@@ -427,6 +449,8 @@ const winterDecor = buildWinterDecor(scene, {
   festivalTree: isFestivalActive()
 });
 colliders.push(...winterDecor.colliders);
+const palaceRoofs = buildPalaceRoofs(palace.group, lib);
+palace.group.add(palaceRoofs.group);
 const footprints = createFootprints(scene);
 /** Everybody who can leave footprints right now. */
 function snowWalkers() {
@@ -477,13 +501,14 @@ const staticArchBatch = globalBatchStaticScene(
     ...landmarkGroups
   ],
   lib,
-  [...dynamicSkipList, ...swanLakeWorld.dynamicMeshes]
+  [...dynamicSkipList, ...swanLakeWorld.dynamicMeshes, palaceRoofs.group]
 );
 
 // Solid architectural surfaces used by the 3D camera obstruction raycaster (walls, ceilings, roofs, arches)
 const camOccludeMeshes = [
   ...(staticArchBatch?.children?.filter((m) => m.isMesh && m.material !== lib.materials.bakedPropsMat) || []),
-  ...(swanLakeWorld.occludeMeshes || [])
+  ...(swanLakeWorld.occludeMeshes || []),
+  ...palaceRoofs.occluders
 ];
 const camRaycaster = new T.Raycaster();
 const camPivotVec = new T.Vector3();
@@ -513,7 +538,11 @@ const CHARACTERS = {
   girl: { build: buildDetailedGirlAvatar, outfits: WARDROBE_OUTFITS, headbands: true },
   boy: { build: buildDetailedBoyAvatar, outfits: BOY_WARDROBE_OUTFITS },
   herbal: { build: buildHerbalistAvatar, outfits: HERBALIST_OUTFITS },
-  seonbi: { build: buildSeonbiAvatar, outfits: SEONBI_OUTFITS }
+  seonbi: { build: buildSeonbiAvatar, outfits: SEONBI_OUTFITS },
+  maiden: { build: buildRoyalMaidenAvatar, outfits: ROYAL_MAIDEN_OUTFITS },
+  seonnyeo: { build: buildCelestialMaidenAvatar, outfits: CELESTIAL_MAIDEN_OUTFITS },
+  hwarang: { build: buildHwarangAvatar, outfits: HWARANG_OUTFITS },
+  gonryong: { build: buildCrownPrinceAvatar, outfits: CROWN_PRINCE_OUTFITS }
 };
 
 /** Swap the local character in place, keeping the same player group & everything attached to it. */
@@ -892,7 +921,8 @@ composer.addPass(outputPass);
 composer.addPass(gradePass);
 
 let shadersWarm = false; // set once the entry screen has built the shaders for the first preset
-const QUALITY_LEVELS = ['low', 'medium', 'high', 'very_high'];
+// 'very_high' is switched off for now. To bring it back, add it here and to the Graphics menu below
+const QUALITY_LEVELS = ['low', 'medium', 'high'];
 const QUALITY_NAMES = { low: 'Low', medium: 'Medium', high: 'High', very_high: 'Very High' };
 let qualityMenu = null;
 let qualityIndex = mobile ? 1 : 2;
@@ -1116,13 +1146,12 @@ qualityMenu = createOptionMenu({
   options: [
     { id: 'low', icon: '🌱', label: 'Low', hint: 'Smoothest · no shadows' },
     { id: 'medium', icon: '🌿', label: 'Medium', hint: 'Balanced · shadows on' },
-    { id: 'high', icon: '🌸', label: 'High', hint: 'Sharp with soft glow' },
-    { id: 'very_high', icon: '💎', label: 'Very High', hint: 'Cinematic light and reflections · slowest' }
+    { id: 'high', icon: '🌸', label: 'High', hint: 'Sharp with soft glow' }
   ],
   getValue: () => QUALITY_LEVELS[qualityIndex],
   onPick: (level) => {
     setQuality(level);
-    showStatusToast(`Graphics: ${QUALITY_NAMES[level]}${level === 'very_high' && !cineReady ? ' · finer surfaces appear in a moment' : ''}`, level === 'very_high' ? 3600 : 2200);
+    showStatusToast(`Graphics: ${QUALITY_NAMES[level]}`, 2200);
   },
   onOpen: beforeOptionMenu
 });
@@ -2005,6 +2034,25 @@ function goToSpot(x, z, message, force = false) {
   if (message) showStatusToast(message, 4200);
 }
 
+/** In front of an activity, looking at it. */
+function goToActivity(id) {
+  const front = (spotId, away) => {
+    const { x, z } = SPOTS.find((s) => s.id === spotId).location;
+    const turn = propFacing(spotId);
+    return [x + Math.sin(turn) * away, z + Math.cos(turn) * away, turn];
+  };
+  const kitchen = game?.activities.cooking.stand;
+  const bed = game?.activities.plot.stand;
+  const [x, z, turn, text] = {
+    plot: [bed.x, bed.z, propFacing('garden-plot'), '🌱 This bed is yours. Press E at a planting place'],
+    fishing: [FISHING_DECK.standX, FISHING_DECK.z, -Math.PI / 2, '🎣 Press E to cast. When the float dives, press E again'],
+    cooking: [kitchen.x, kitchen.z, propFacing('cafe-table'), '🥣 Press E to cook something'],
+    yut: [...front('yut-mat', 1.0), '🎲 Sit on a cushion (E), then press E again to play'],
+    photo: [...front('photo-stand', 1.75), '📷 Press E to take a photo']
+  }[id];
+  quickTravelTo(x, z, turn, text);
+}
+
 function goToXmasTree() {
   if (travelBlocked()) return;
   stopTour();
@@ -2034,10 +2082,13 @@ function teleportToNode(nodeIdx, openImmediately = false) {
   leaveVehicles();
   seatedSpot = null;
   velocity.x = velocity.z = 0;
-  const zOffset = node.id === 'discovery-04' ? 2.65 : 1.55;
-  const tz = node.location.z + zOffset;
-  player.position.set(node.location.x, getWalkableHeight(node.location.x, tz), tz);
-  yaw = 0;
+  // Stand in front of it: the small places each face their own way
+  const facing = node.type === 'spot' ? propFacing(node.model) : 0;
+  const away = node.id === 'discovery-04' ? 2.65 : node.type === 'spot' ? 1.75 : 1.55;
+  const tx = node.location.x + Math.sin(facing) * away;
+  const tz = node.location.z + Math.cos(facing) * away;
+  player.position.set(tx, getWalkableHeight(tx, tz), tz);
+  yaw = facing;
   closeMessage();
   $('map').hidden = true;
   $('journal').hidden = true;
@@ -2999,7 +3050,7 @@ function interact() {
   if (game?.modalOpen) return;
   // mid-air (jumping / gliding): nothing on the ground is in reach
   if (!game?.isInVehicle?.() && game?.abilities?.airborne) return;
-  if (game?.travelLocked) return void game.interact(); // hide & seek: E belongs to the round
+  if (game?.travelLocked || game?.activityActive) return void game.interact(); // hide & seek, fishing…: E belongs to it
   if (
     game?.isInVehicle?.() ||
     game?.swanBoat?.canLocalBoard?.(player.position.x, player.position.z) ||
@@ -4200,6 +4251,11 @@ function frame(now) {
     nearSeat = null;
   }
 
+  if (game?.activityActive) {
+    nearest = -1;
+    nearSeat = null;
+  }
+
   const dEnv = Math.hypot(dailyEnvelope.x - player.position.x, dailyEnvelope.z - player.position.z);
   const dVis = Math.hypot(dailyVisitor.x - player.position.x, dailyVisitor.z - player.position.z);
   const dGhostNow = Math.hypot(ghost.position.x - player.position.x, ghost.position.z - player.position.z);
@@ -4207,7 +4263,7 @@ function frame(now) {
   const dRoyalDrum = palace?.drumPos
     ? Math.hypot(palace.drumPos.x - player.position.x, palace.drumPos.z - player.position.z)
     : 999;
-  if (!onFoot) nearLivingAction = null;
+  if (!onFoot || game?.activityActive) nearLivingAction = null;
   else if (hideCuteNow) nearLivingAction = dRoyalDrum < 3.1 ? 'royalDrum' : null;
   else if (dEnv < 2.25 && !dailyEnvelope.collected) nearLivingAction = 'envelope';
   else if (dVis < 1.55 && (!nearSeat || dVis < minSeatDist)) nearLivingAction = 'visitor';
@@ -4250,6 +4306,10 @@ function frame(now) {
   else if (isInPalaceCourtyard(player.position.x, player.position.z)) $('place').textContent = 'JOJEONG ROYAL COURTYARD';
   else if (isInsideTeaHouse(player.position.x, player.position.z)) $('place').textContent = 'TEA HOUSE INTERIOR';
   else if (Math.hypot(player.position.x - HERO_SITES.jeongja.x, player.position.z - HERO_SITES.jeongja.z) < 2.2) $('place').textContent = 'JEONGJA PAVILION';
+  else if (nearest < 0 && !nearLivingAction) {
+    const spot = SPOTS.find(({ location: l, interactionRadius: r }) => Math.hypot(l.x - player.position.x, l.z - player.position.z) < r);
+    $('place').textContent = spot ? spot.name.toUpperCase() : 'THE MEMORY GARDEN';
+  }
   if (inAir) {
     // no prompt text while airborne
   } else if (boatOverridePrompt) $('interact').textContent = boatOverridePrompt;
@@ -4538,6 +4598,15 @@ function frame(now) {
     const d = Math.hypot(m.location.x - refCamX, m.location.z - refCamZ);
     lg.visible = !hideCuteNow && d < 24.0;
   }
+  for (let i = 0; i < spotGroups.length; i++) {
+    const { x, z } = SPOTS[i].location;
+    spotGroups[i].visible = Math.hypot(x - refCamX, z - refCamZ) < 24.0;
+  }
+  for (const room of [pavilion.teaHouse.interior, pavilion.jeongja.interior, palace.interior]) {
+    const near = Math.hypot(room.x - refCamX, room.z - refCamZ) < room.reach;
+    for (const m of room.meshes) m.visible = near;
+  }
+  palaceRoofs.update(refCamX, refCamZ);
 
   // Pond, 10x Swan Lake Archipelago & bespoke memory prop subtle life
   pond.update(dt, t);
@@ -4949,6 +5018,22 @@ game = createGame({
   goToBalloonPad,
   goToXmasTree,
   goToSpot,
+  goToActivity,
+  releasePointer: () => exitCanvasPointerLock(true),
+  capture: () => {
+    try {
+      if (usePostFX) composer.render();
+      else renderer.render(scene, camera);
+      const src = renderer.domElement;
+      const copy = document.createElement('canvas'); // the drawing buffer is cleared after this frame
+      copy.width = src.width;
+      copy.height = src.height;
+      copy.getContext('2d').drawImage(src, 0, 0);
+      return copy;
+    } catch {
+      return null;
+    }
+  },
   prepareRound: () => {
     stopTour();
     leaveVehicles();

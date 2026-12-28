@@ -26,6 +26,7 @@ import { createSnowman } from './snowman.js';
 import { createTeaCeremony } from './teaCeremony.js';
 import { createHideSeek } from './hideSeek.js';
 import { createConstellations } from './constellations.js';
+import { createActivities } from './activities/index.js';
 import { createVoiceChat } from './voiceChat.js';
 import { SHARED_ROOMS, activeProfile } from '../profile.js';
 
@@ -236,6 +237,7 @@ export function createGame(ctx) {
       christmas?.onPeerJoin();
       snowman?.onPeerJoin();
       constellations.onPeerJoin();
+      activities.onPeerJoin();
       voice?.onPeerJoin();
       refreshHud();
     },
@@ -251,6 +253,7 @@ export function createGame(ctx) {
       room.partner = false;
       room.partnerName = '';
       combat.adoptMirror();
+      activities.onPeerLeave();
       ctx.toast(`${who} left the room for now`, 3200);
       refreshHud();
     },
@@ -265,6 +268,7 @@ export function createGame(ctx) {
       if (key === 'campfire') moonIsland.applyShared(v);
       if (key === 'xmas') christmas?.applyShared(v);
       if (key === 'snowman') snowman?.applyShared(v);
+      activities.applyShared(key, v);
       if (key === 'chatLog') hangout?.applySharedChat?.(v);
       if (key === 'cataclysm' && v && typeof v.corrupt === 'boolean') {
         lastGlobalCorrupt = v.corrupt;
@@ -321,6 +325,7 @@ export function createGame(ctx) {
 
   function triggerCataclysm(corrupt, announce = true) {
     const flag = !!corrupt;
+    if (flag) activities.stopAll();
     lastGlobalCorrupt = flag;
     ctx.setCataclysm?.(flag);
     if (!announce) return;
@@ -566,7 +571,8 @@ export function createGame(ctx) {
       swanBoat.getPartnerSeat() >= 0 ||
       hotBalloon.getPartnerSeat() >= 0 ||
       hideSeek.active ||
-      constellations.active
+      constellations.active ||
+      activities.handsFull
   });
 
   const tea = createTeaCeremony({
@@ -589,7 +595,10 @@ export function createGame(ctx) {
     getYaw: ctx.getYaw,
     isAirborne: () => abilities.airborne,
     placeAt: (x, z) => ctx.goToSpot(x, z, '', true),
-    prepareRound: ctx.prepareRound,
+    prepareRound: () => {
+      activities.stopAll();
+      ctx.prepareRound();
+    },
     clearFootprints: ctx.clearFootprints,
     chimeFrom: ctx.chimeFrom,
     net,
@@ -619,6 +628,30 @@ export function createGame(ctx) {
     setCameraOverride: ctx.setCameraOverride,
     setMoodByKey: ctx.setMoodByKey,
     getMoodKey: ctx.getMoodKey,
+    progress,
+    toast: ctx.toast,
+    banner: ctx.banner,
+    chime: ctx.chime
+  });
+
+  const activities = createActivities({
+    scene,
+    camera,
+    lib: ctx.lib,
+    fx,
+    net,
+    player,
+    getWalkable: ctx.getWalkable,
+    getPartner: () => remote,
+    getPartnerName: () => remote?.name || 'Your friend',
+    getAvatarApi: ctx.getAvatarApi,
+    getSeatedId: () => ctx.getSeatedId?.() || null,
+    getMoodKey: ctx.getMoodKey,
+    getYaw: ctx.getYaw,
+    triggerEmote: (id) => hangout.triggerEmote(id, true),
+    setCameraOverride: ctx.setCameraOverride,
+    capture: ctx.capture,
+    releasePointer: ctx.releasePointer,
     progress,
     toast: ctx.toast,
     banner: ctx.banner,
@@ -673,6 +706,7 @@ export function createGame(ctx) {
     if (tea.handleNetEvent(type, p)) return;
     if (hideSeek.handleNetEvent(type, p)) return;
     if (constellations.handleNetEvent(type, p)) return;
+    if (activities.handleNetEvent(type, p)) return;
     if (voice.handleNetEvent(type, p, from)) return;
     if (hangout.handleNetEvent(type, p)) {
       if (p?.name && remote) {
@@ -827,6 +861,7 @@ export function createGame(ctx) {
 
   const hud = createHud({
     onOpen: () => ctx.closeOtherPanels(),
+    onFresh: () => refreshHud(),
     onJump: () => abilities.requestJump(),
     onSkill: (which) => castLocal(which),
     onRole: (r) => setRole(r),
@@ -845,6 +880,10 @@ export function createGame(ctx) {
     onHideSeek: (asSeeker) => hideSeek.start(asSeeker),
     onHideSeekArea: (id) => hideSeek.setArea(id),
     onHideSeekStop: () => hideSeek.cancel(),
+    onGoActivity: (id) => ctx.goToActivity?.(id),
+    onFishBook: () => activities.fishing.openBook(),
+    onPhoto: () => activities.photo.open(),
+    onAlbum: () => activities.photo.openAlbum(),
     onGoStargaze: () => ctx.goToSpot?.(constellations.spot.x, constellations.spot.z + 1.9, '✦ Press E on the blanket to lie back and draw constellations'),
     onGoTeaTable: () => ctx.goToTeaTable?.(),
     onWriteGift: () => {
@@ -975,7 +1014,8 @@ export function createGame(ctx) {
       festival: christmas?.status() || null,
       snowman: snowman?.status() || null,
       hideSeek: hideSeek.status(),
-      constellations: constellations.count
+      constellations: constellations.count,
+      activities: activities.status()
     });
     voice?.refresh(room);
   }
@@ -1040,6 +1080,7 @@ export function createGame(ctx) {
   let hudTimer = 0;
 
   return {
+    activities,
     debug: { coop, combat, collect, hangout, swanBoat, hotBalloon, secretFireworks, moonIsland, patches, updraftSites, isGuest },
     moonIsland,
     christmas,
@@ -1083,21 +1124,25 @@ export function createGame(ctx) {
     /** a full-screen dialog (gift writer / gift card) is open: world interaction is paused */
     /** movement input is ignored (being led hand in hand, or inside a full-screen activity) */
     get inputLocked() {
-      return handHold.led || hideSeek.blindfolded || constellations.active;
+      return handHold.led || hideSeek.blindfolded || constellations.active || activities.modal;
     },
     /** walk-cycle speed to show while this player is being led, else null */
     get ledSpeed() {
       return handHold.led ? handHold.ledSpeed : null;
     },
     get modalOpen() {
-      return !!christmas?.modalOpen || constellations.active || hideSeek.blindfolded;
+      return !!christmas?.modalOpen || constellations.active || hideSeek.blindfolded || activities.modal;
+    },
+    /** in the middle of fishing, cooking, a board game…: E belongs to it */
+    get activityActive() {
+      return activities.active;
     },
     /** no fast travel or tour in the middle of a round */
     get travelLocked() {
       return hideSeek.active;
     },
     onKeyDown(e) {
-      if (!hangout.chatOpen && hideSeek.onKeyDown(e)) return true;
+      if (!hangout.chatOpen && (hideSeek.onKeyDown(e) || activities.onKeyDown(e))) return true;
       if (hangout.onKeyDown(e)) return true;
       if (e.code === 'KeyZ' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && room.code) {
         voice.toggleKey();
@@ -1156,6 +1201,7 @@ export function createGame(ctx) {
       if (hideSeek.active) return hideSeek.interact(), true;
       if (cataclysmUniforms.uCataclysm.value > 0.15) return false;
       if (tea.active) return tea.interact();
+      if (activities.active) return activities.interact(player.position.x, player.position.z);
       if (tryBoardOrLeaveBoat()) return true;
       if (tryBoardOrLeaveBalloon()) return true;
       if (moonIsland.interact(player.position.x, player.position.z, callBoat)) return true;
@@ -1166,6 +1212,7 @@ export function createGame(ctx) {
         return true;
       }
       if (tea.interact()) return true;
+      if (activities.interact(player.position.x, player.position.z)) return true;
       if (constellations.interact(player.position.x, player.position.z)) return true;
       if (hangout.nearTeaHouse(player.position.x, player.position.z)) {
         hangout.drawTeaCard('icebreakers', true);
@@ -1176,6 +1223,7 @@ export function createGame(ctx) {
     interactPrompt() {
       if (hideSeek.active) return hideSeek.prompt();
       if (cataclysmUniforms.uCataclysm.value > 0.15) return null;
+      if (activities.active) return activities.prompt(player.position.x, player.position.z);
       const boatPrompt = swanBoat.getPrompt(player.position.x, player.position.z);
       if (boatPrompt) return boatPrompt;
       const balloonPrompt = hotBalloon.getPrompt(player.position.x, player.position.z);
@@ -1192,6 +1240,8 @@ export function createGame(ctx) {
       const teaPrompt = tea.prompt();
       if (teaPrompt) return teaPrompt;
       if (tea.active) return null;
+      const activityPrompt = activities.prompt(player.position.x, player.position.z);
+      if (activityPrompt) return activityPrompt;
       const starPrompt = constellations.prompt(player.position.x, player.position.z);
       if (starPrompt) return starPrompt;
       if (hangout.nearTeaHouse(player.position.x, player.position.z)) return '🍵 Draw a Tea & Talk card';
@@ -1276,6 +1326,7 @@ export function createGame(ctx) {
       tea.update(dt);
       hideSeek.update(dt, localSpeed);
       constellations.update(dt, t);
+      activities.update(dt, t);
       secretFireworks.update(dt, t);
 
       const localAv = ctx.getAvatarApi?.();

@@ -294,6 +294,16 @@ export function createHud(h) {
         <div class="adv-row"><div><b>🎄 Decorate the Christmas Tree</b><small>${d.festival.star ? 'Star placed — Merry Christmas ✦' : `Ornaments ${d.festival.found}/${d.festival.total} found · ${d.festival.hung}/${d.festival.total} hung${d.festival.carrying ? ` · carrying ${d.festival.carrying}` : ''}`}</small></div><button class="adv-btn" id="xmTreeBtn">Go to Tree</button></div>
         ${d.snowman ? `<div class="adv-row"><div><b>⛄ Build a Snowman</b><small>${d.snowman.done ? 'Built — dress him up together (E beside him)' : `${d.snowman.parts}/3 snowballs stacked · roll them from the snow drifts`}</small></div><button class="adv-btn ghost" id="xmSnowBtn">Go</button></div>` : ''}
         <div class="adv-row"><div><b>🎁 Gift Exchange</b><small>${d.festival.giftForMe ? 'A gift is waiting for you under the tree!' : d.festival.myGift === 'waiting' ? 'Your gift is waiting under the tree' : d.festival.myGift === 'opened' ? 'Your gift was unwrapped ✦' : 'Wrap a message for your friend'}</small></div><button class="adv-btn ${d.festival.giftForMe ? '' : 'ghost'}" id="xmGiftBtn">${d.festival.giftForMe ? 'Unwrap' : d.festival.myGift === 'waiting' ? 'Rewrap' : 'Wrap'}</button></div>` : ''}
+        <div class="adv-sec">🌿 Garden Activities</div>
+        ${[
+          ['🌱', 'plot', 'Your Garden Plot', [['go', 'Go']]],
+          ['🎣', 'fishing', 'Fishing', [['go', 'Go'], ['book', 'Book']]],
+          ['🥣', 'cooking', 'The Little Kitchen', [['go', 'Go']]],
+          ['🎲', 'yut', 'Yutnori', [['go', 'Go']]],
+          ['📷', 'photo', 'Photo Mode', [['photo', 'Open'], ['album', 'Album']]]
+        ]
+          .map(([icon, id, name, acts]) => `<div class="adv-row"><div><b>${icon} ${name}</b><small>${esc(d.activities?.[id])}</small></div><div style="display:flex;gap:6px">${acts.map(([a, label], i) => `<button class="adv-btn ${i ? 'ghost' : ''}" data-activity="${a}:${id}">${label}</button>`).join('')}</div></div>`)
+          .join('')}
         <div class="adv-sec">🎮 Realm Mini-Games &amp; Activities</div>
         <div class="adv-row"><div><b>🦢 Moonlight Swan Lake (2-Seater)</b><small>${d.inSwanBoat ? 'Currently cruising Moonlight Lake' : ({ pier: 'Boat is docked at the Pier', island: 'Boat is moored at Moon Island', lake: 'Boat is drifting out on the lake', coming: 'Boat is gliding to its dock…' }[d.boatWhere] || 'Pedal past lotus lanterns to Moon Island') + (d.boatBusy ? ' · your friend is aboard' : '')}</small></div><div style="display:flex;gap:6px">${d.inSwanBoat ? '' : '<button class="adv-btn ghost" id="mgCallBoatBtn" title="Ring for the empty boat to come to the nearest dock">🔔 Call</button>'}<button class="adv-btn ghost" id="mgResetBoatBtn" title="Boat stuck? Put it back at the pier">↺ Reset</button><button class="adv-btn" id="mgSwanBtn">${d.inSwanBoat ? 'Dock at Pier' : 'Visit Pier'}</button></div></div>
         <div class="adv-row"><div><b>🔥 Moon Island Campfire</b><small>${d.campfire || 'Sail to the island, light the fire &amp; roast marshmallows'}</small></div><button class="adv-btn" id="mgCampBtn">${d.inSwanBoat ? 'Sail There' : 'Go via Boat'}</button></div>
@@ -340,6 +350,13 @@ export function createHud(h) {
           if (d.festival?.giftForMe) h.onGoXmasTree?.();
           else h.onWriteGift?.();
         });
+      body.querySelectorAll('[data-activity]').forEach((b) => {
+        b.onclick = () => {
+          const [what, id] = b.dataset.activity.split(':');
+          api.closeAdventure();
+          ({ go: () => h.onGoActivity?.(id), book: () => h.onFishBook?.(), photo: () => h.onPhoto?.(), album: () => h.onAlbum?.() })[what]();
+        };
+      });
       $('hsSeekBtn') && ($('hsSeekBtn').onclick = () => (h.onHideSeek?.(true), api.closeAdventure()));
       $('hsHideBtn') && ($('hsHideBtn').onclick = () => (h.onHideSeek?.(false), api.closeAdventure()));
       body.querySelectorAll('[data-hs-area]').forEach((b) => (b.onclick = () => h.onHideSeekArea?.(b.dataset.hsArea)));
@@ -421,6 +438,7 @@ export function createHud(h) {
       return !adv.hidden;
     },
     openAdventure(t) {
+      h.onFresh?.();
       if (t) {
         const mapped = t === 'party' ? 'together' : t;
         tab = mapped;

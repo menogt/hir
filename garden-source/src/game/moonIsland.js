@@ -8,7 +8,9 @@
 // ============================================================================
 import * as T from 'three';
 import { MOON_CAMPFIRE, BOAT_BELLS, getWalkableHeight } from '../../layout.js';
-import { batchStaticGroup } from '../art/materials.js';
+import { batchStaticGroup, createRng } from '../art/materials.js';
+import { createKit } from '../art/props/kit.js';
+import { buildCampfire, buildCarriedLog, createCoals } from '../art/props/campfire.js';
 
 const BURN_SECONDS = 300; // full fuel → burned out
 const LOG_FUEL = 0.34;
@@ -59,91 +61,28 @@ export function createMoonIsland({ scene, camera, lib, fx, net, player, getPartn
 
   // ---------------------------------------------------------------- static art
   const stat = new T.Group();
-  const stoneMat = materials.stoneMat;
   const woodMat = materials.woodMat;
   const woodDark = materials.woodDarkMat || woodMat;
-  const ashMat = new T.MeshStandardMaterial({ color: '#2e2622', roughness: 1 });
 
-  // fire-pit ring of river stones
-  const stoneGeo = new T.DodecahedronGeometry(0.15, 0);
-  for (let i = 0; i < 11; i++) {
-    const a = (i / 11) * Math.PI * 2;
-    const s = new T.Mesh(stoneGeo, stoneMat);
-    s.position.set(cf.x + Math.cos(a) * 0.56, baseY + 0.06, cf.z + Math.sin(a) * 0.56);
-    s.scale.set(1.15 + Math.sin(i * 2.3) * 0.2, 0.72 + Math.cos(i * 1.7) * 0.12, 1.0);
-    s.rotation.set(i * 0.7, a, i * 0.4);
-    s.castShadow = true;
-    stat.add(s);
-  }
-  const ash = new T.Mesh(new T.CircleGeometry(0.5, 18), ashMat);
-  ash.rotation.x = -Math.PI / 2;
-  ash.position.set(cf.x, baseY + 0.02, cf.z);
-  stat.add(ash);
-  // teepee of burning logs
-  const pitLogGeo = new T.CylinderGeometry(0.045, 0.055, 0.7, 7);
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2 + 0.3;
-    const l = new T.Mesh(pitLogGeo, woodDark);
-    l.position.set(cf.x + Math.cos(a) * 0.17, baseY + 0.25, cf.z + Math.sin(a) * 0.17);
-    l.lookAt(cf.x, baseY + 0.62, cf.z);
-    l.rotateX(Math.PI / 2);
-    stat.add(l);
-  }
-
-  // two log benches facing the fire (match the cozy seats in layout.js)
-  const benchGeo = new T.CylinderGeometry(0.2, 0.21, 1.2, 10);
-  const ringGeo = new T.CircleGeometry(0.19, 10);
-  const footGeo = new T.BoxGeometry(0.16, 0.14, 0.34);
-  for (const ang of [-0.74, 0.74]) {
-    const bx = cf.x + Math.cos(ang) * 1.78;
-    const bz = cf.z + Math.sin(ang) * 1.78;
-    const by = getWalkableHeight(bx, bz);
-    const log = new T.Group();
-    log.position.set(bx, by, bz);
-    log.rotation.y = -ang; // log axis tangent to the circle around the fire
-    const body = new T.Mesh(benchGeo, woodDark);
-    body.rotation.x = Math.PI / 2;
-    body.position.y = 0.2;
-    body.castShadow = true;
-    body.receiveShadow = true;
-    log.add(body);
-    for (const side of [-1, 1]) {
-      const cap = new T.Mesh(ringGeo, woodMat);
-      cap.position.set(0, 0.2, side * 0.601);
-      cap.rotation.y = side > 0 ? 0 : Math.PI;
-      log.add(cap);
-      const foot = new T.Mesh(footGeo, woodDark);
-      foot.position.set(0, 0.05, side * 0.38);
-      foot.rotation.y = Math.PI / 2;
-      log.add(foot);
-    }
-    stat.add(log);
-  }
-
-  // firewood pile + chopping stump
-  const pileLogGeo = new T.CylinderGeometry(0.075, 0.08, 0.72, 8);
-  const pileY = getWalkableHeight(cf.woodX, cf.woodZ);
-  const pileRows = [3, 2, 1];
-  let row = 0;
-  for (const n of pileRows) {
-    for (let i = 0; i < n; i++) {
-      const l = new T.Mesh(pileLogGeo, i % 2 ? woodMat : woodDark);
-      l.rotation.z = Math.PI / 2;
-      l.rotation.y = 0.35;
-      const off = (i - (n - 1) / 2) * 0.16;
-      l.position.set(cf.woodX + off * Math.cos(0.35), pileY + 0.08 + row * 0.135, cf.woodZ - off * Math.sin(0.35));
-      l.castShadow = true;
-      stat.add(l);
-    }
-    row += 1;
-  }
-  const stump = new T.Mesh(new T.CylinderGeometry(0.2, 0.24, 0.3, 10), woodDark);
-  stump.position.set(cf.woodX - 0.62, pileY + 0.15, cf.woodZ + 0.18);
-  stat.add(stump);
-  const axe = new T.Mesh(new T.BoxGeometry(0.035, 0.42, 0.035), woodMat);
-  axe.position.set(cf.woodX - 0.62, pileY + 0.42, cf.woodZ + 0.18);
-  axe.rotation.z = 0.35;
-  stat.add(axe);
+  // Fire pit, log benches (they match the seats in layout.js), firewood and chopping stump
+  const kit = createKit(createRng(781));
+  const at = new T.Matrix4().makeTranslation(cf.x, baseY, cf.z);
+  const pit = buildCampfire({
+    kit,
+    rng: createRng(782),
+    benches: [-0.74, 0.74].map((ang) => {
+      const [x, z] = [Math.cos(ang) * 1.78, Math.sin(ang) * 1.78];
+      return [x, z, getWalkableHeight(cf.x + x, cf.z + z) - baseY, -ang];
+    }),
+    wood: [cf.woodX - cf.x, getWalkableHeight(cf.woodX, cf.woodZ) - baseY, cf.woodZ - cf.z]
+  });
+  const surfaces = { ...lib.props, bark: lib.plants.pineBark };
+  const camp = kit.buildShards(scene, at, surfaces);
+  const pitStones = new T.Mesh(pit.applyMatrix4(at), lib.props.paint);
+  pitStones.castShadow = pitStones.receiveShadow = true;
+  pitStones.layers.set(1);
+  scene.add(pitStones);
+  camp.push(pitStones);
 
   colliders.push({ x: cf.x, z: cf.z, r: 0.5 });
   colliders.push({ x: cf.woodX, z: cf.woodZ, r: 0.34 });
@@ -212,15 +151,10 @@ export function createMoonIsland({ scene, camera, lib, fx, net, player, getPartn
     fireRoot.add(m);
     flames.push({ mesh: m, mat, w: i === 1 ? 0.95 : 0.6, h: i === 1 ? 1.35 : 0.95 });
   }
-  const coalMat = new T.MeshStandardMaterial({ color: '#3a1d12', emissive: '#ff5a1a', emissiveIntensity: 0.6, roughness: 0.9 });
-  const coalGeo = new T.DodecahedronGeometry(0.07, 0);
-  for (let i = 0; i < 7; i++) {
-    const a = i * 2.1;
-    const c = new T.Mesh(coalGeo, coalMat);
-    c.position.set(Math.cos(a) * (0.1 + (i % 3) * 0.08), -0.03, Math.sin(a) * (0.1 + (i % 3) * 0.08));
-    c.rotation.set(i, i * 2, 0);
-    fireRoot.add(c);
-  }
+  const coals = createCoals(createRng(783));
+  const coalMat = coals.material;
+  coals.position.y = 0.01;
+  fireRoot.add(coals);
   const glowMat = new T.SpriteMaterial({ map: textures.glowTex, color: '#ff9446', transparent: true, opacity: 0.6, depthWrite: false, blending: T.AdditiveBlending });
   const glow = new T.Sprite(glowMat);
   glow.position.y = 0.55;
@@ -251,14 +185,17 @@ export function createMoonIsland({ scene, camera, lib, fx, net, player, getPartn
   const stickGeo = new T.CylinderGeometry(0.011, 0.013, 1, 5);
   stickGeo.translate(0, 0.5, 0);
   const mallowGeo = new T.CylinderGeometry(0.05, 0.05, 0.085, 10);
-  const carryGeo = new T.CylinderGeometry(0.07, 0.075, 0.6, 8);
+  const carryKit = createKit(createRng(784));
+  buildCarriedLog({ kit: carryKit, rng: createRng(785) });
+  const carryLog = new T.Group();
+  carryKit.build(carryLog, surfaces).forEach((m) => m.layers.set(1));
   function makeHands() {
     const stick = new T.Mesh(stickGeo, woodMat);
     const mallowMat = new T.MeshStandardMaterial({ color: '#fff7ec', roughness: 0.75, emissive: '#000000' });
     const mallow = new T.Mesh(mallowGeo, mallowMat);
     const burn = new T.Sprite(new T.SpriteMaterial({ map: textures.glowTex, color: '#ff7a2a', transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending }));
     burn.scale.setScalar(0.3);
-    const carry = new T.Mesh(carryGeo, woodDark);
+    const carry = carryLog.clone();
     [stick, mallow, burn, carry].forEach((o) => {
       o.visible = false;
       o.layers.set(1);
@@ -582,6 +519,7 @@ export function createMoonIsland({ scene, camera, lib, fx, net, player, getPartn
     const flick = 0.86 + Math.sin(t * 13.1) * 0.06 + Math.sin(t * 7.3 + 1.3) * 0.05 + Math.sin(t * 23.7) * 0.03;
     const near = distFire(player.position.x, player.position.z) < 60;
     fireRoot.visible = near;
+    for (const m of camp) m.visible = near;
     light.intensity = (fire.lit ? 2.8 * (0.55 + 0.45 * fire.fuel) * flick : 0.0);
     if (near) {
       const s = fire.lit ? 0.62 + 0.5 * fire.fuel : 0;
