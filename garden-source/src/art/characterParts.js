@@ -1,31 +1,40 @@
 import * as T from 'three';
-import { V, clamp, lerp, smoothstep } from './characterKit.js';
+import { V, clamp, curve, lerp, smoothstep } from './characterKit.js';
 
 /** What the characters modelled in code share: head and face, collar bands and hands. */
 export const FACE_AT = [-0.2, 1.138, 0.4]; // left edge, bottom edge and extent of the face picture in model space
 export const HEAD_Y = 1.345; // widest point of the head
-const CHIN = 0.184; // from there down to the chin
 const CROWN = 0.208;
+/**
+ * The face from the widest point (0) to the middle of the jaw's underside (1): [step, height, half width, front].
+ * Measured on the portraits: full cheeks down to the mouth, from there almost straight to a small chin; from the
+ * side the brow slopes in to the bridge of the nose, the lips stand forward and the chin steps back.
+ */
+const JAW = curve([
+  [0, 1.345, 0.174, 0.166], [0.1, 1.326, 0.1728, 0.1648], [0.2, 1.306, 0.171, 0.1615], [0.3, 1.284, 0.1685, 0.158], [0.4, 1.262, 0.1645, 0.1585],
+  [0.5, 1.24, 0.156, 0.162], [0.6, 1.218, 0.141, 0.1625], [0.7, 1.196, 0.1145, 0.158], [0.8, 1.173, 0.0745, 0.148], [0.9, 1.154, 0.034, 0.132], [1, 1.148, 0, 0.085]
+]);
 
 /**
- * Head surface in direction `d`, `out` above the skin (for hair and hats). Below the widest point the face stays
- * upright down to a small chin; the chin sits at the front, and from there the jaw rises back towards the ears.
+ * Head surface in direction `d`, `out` above the skin (for hair and hats). The chin sits at the front; from there
+ * the jaw runs back below the cheeks and rises towards the ears.
  */
 export function headAt(d, out = 0) {
   const level = Math.hypot(d.x, d.z);
   const [sx, sz] = level > 1e-6 ? [d.x / level, d.z / level] : [0, 0];
   // seen from above the face is a little flatter than a circle, so that both eyes look forward
-  const flat = level < 1e-6 ? 1 : lerp(1, Math.pow(Math.pow(Math.abs(sx), 2.7) + Math.pow(Math.abs(sz), 2.7), -1 / 2.7), smoothstep(sz, 0, 0.35));
+  const box = 2.7 - 0.62 * smoothstep(-d.y, 0.35, 0.85); // rounder around the mouth, which lets the lips stand out
+  const flat = level < 1e-6 ? 1 : lerp(1, Math.pow(Math.pow(Math.abs(sx), box) + Math.pow(Math.abs(sz), box), -1 / box), smoothstep(sz, 0, 0.35));
   if (d.y >= 0) return V(d.x * (0.174 * flat + out), HEAD_Y + d.y * (CROWN + out), d.z * ((d.z > 0 ? 0.166 * flat : 0.172) + out));
-  const t = -d.y;
-  const round = Math.pow(1 - Math.pow(t, 2.2), 0.5);
+  const t = Math.min(1, -d.y);
+  const step = Math.asin(t) / (Math.PI / 2);
   const chin = 0.085 * t * t * t; // the jaw's middle moves forward on the way down
-  const front = flat * (0.166 - chin) * Math.pow(1 - Math.pow(t, 4), 0.385);
+  const front = flat * (JAW(step, 3) - chin);
   const back = (0.172 + chin) * Math.sqrt(1 - t * t);
-  const x = sx * flat * 0.174 * (1 - 0.09 * t) * round;
+  const x = sx * flat * JAW(step, 2);
   const z = chin + sz * lerp(back, front, smoothstep(sz, -0.3, 0.45));
-  const rise = 0.05 * t * t * smoothstep(0.085 - z, 0, 0.24);
-  return V(x + d.x * out, HEAD_Y - t * CHIN + rise + d.y * out, z + d.z * out);
+  const rise = 0.05 * t * t * smoothstep(0.045 - z, 0, 0.2);
+  return V(x + d.x * out, JAW(step, 1) + rise + d.y * out, z + d.z * out);
 }
 
 /** Point `out` above the skin at height `y`; `a` is measured from the front towards the character's left. */
@@ -44,8 +53,8 @@ export function onHead(a, y, out) {
   return at((lo + hi) / 2);
 }
 
-export const EYE = { x: 0.081, y: 1.3 };
-/** Paints the face picture; `look`: { skin, lashes, brow: [thickness, slant], lip, blush }. */
+export const EYE = { x: 0.0975, y: 1.3 };
+/** Paints the face picture; `look`: { skin, lashes, brow: [thickness, slant], lip, blush, iris?: [middle, ring], mouth?: [width, curve] }. */
 export function paintFace(g, look) {
   return (w, h) => {
     const X = (x) => ((x - FACE_AT[0]) / FACE_AT[2]) * w;
@@ -66,18 +75,31 @@ export function paintFace(g, look) {
       g.restore();
     };
     g.globalAlpha = 0.6;
-    glow(0, 1.37, 0.15, 0.13, 'rgba(255,240,230,@)');
+    glow(0, 1.36, 0.15, 0.13, 'rgba(255,240,230,@)');
+    // the jaw turns away from the light: a warm shade along its edge, soft towards the cheeks
+    g.strokeStyle = '#d98468';
+    g.lineCap = g.lineJoin = 'round';
+    for (const [wide, alpha] of [[0.07, 0.04], [0.052, 0.05], [0.036, 0.06], [0.022, 0.07], [0.01, 0.08]]) {
+      g.globalAlpha = alpha;
+      g.lineWidth = wide * k;
+      g.beginPath();
+      for (let i = -30; i <= 30; i++) {
+        const step = 1 - Math.abs(i) / 75; // from cheek to cheek
+        g.lineTo(X(Math.sign(i) * JAW(step, 2) * 1.03), Y(JAW(step, 1) - 0.004));
+      }
+      g.stroke();
+    }
     g.globalAlpha = look.blush;
-    for (const d of [-1, 1]) glow(d * 0.097, 1.244, 0.042, 0.032, 'rgba(238,120,118,@)');
-    g.globalAlpha = 0.3;
-    glow(0, 1.25, 0.02, 0.014, 'rgba(236,130,115,@)');
+    for (const d of [-1, 1]) glow(d * 0.12, 1.238, 0.056, 0.042, 'rgba(240,122,108,@)');
+    g.globalAlpha = 0.5;
+    glow(0, 1.246, 0.024, 0.015, 'rgba(236,130,115,@)');
     g.globalAlpha = 1;
     g.lineCap = g.lineJoin = 'round';
 
     for (const d of [-1, 1]) {
       g.save();
       g.translate(X(d * EYE.x), Y(EYE.y));
-      g.scale(d * k * 0.001, k * 0.001); // thousandths of a unit; +x points to the temple
+      g.scale(d * k * 0.00124, k * 0.00124); // +x points to the temple
       g.globalAlpha = 0.35; // warm lid
       g.fillStyle = '#d98f80';
       g.beginPath();
@@ -97,35 +119,39 @@ export function paintFace(g, look) {
       g.fillStyle = '#fffdfa';
       g.fill();
       g.clip();
-      const iris = g.createRadialGradient(-1, 4, 4, -1, 0, 28);
-      iris.addColorStop(0, '#17141a');
-      iris.addColorStop(0.45, '#26222a');
-      iris.addColorStop(0.8, '#5a525c');
-      iris.addColorStop(1, '#2a242b');
+      const iris = g.createLinearGradient(0, -28, 0, 28); // dark under the lid, light below
+      iris.addColorStop(0, '#100d11');
+      iris.addColorStop(0.4, look.iris?.[0] || '#26222a');
+      iris.addColorStop(0.78, look.iris?.[1] || '#5a525c');
+      iris.addColorStop(1, '#9a8a8c');
       g.fillStyle = iris;
       g.beginPath();
-      g.ellipse(-1, 0, 25, 28, 0, 0, Math.PI * 2);
+      g.ellipse(-6, 0, 25, 28, 0, 0, Math.PI * 2);
       g.fill();
-      g.fillStyle = 'rgba(190,180,196,0.4)'; // light through the lower iris
+      g.strokeStyle = '#1d171b';
+      g.lineWidth = 3;
+      g.stroke();
+      g.fillStyle = '#0d0b0e'; // pupil
       g.beginPath();
-      g.ellipse(-1, 16, 15, 7, 0, 0, Math.PI * 2);
+      g.ellipse(-6, -1, 11.5, 13, 0, 0, Math.PI * 2);
       g.fill();
       g.fillStyle = 'rgba(60,40,50,0.28)'; // shade of the upper lid
       g.fillRect(-45, -40, 95, 22);
       g.restore();
       g.fillStyle = '#ffffff'; // catchlights, both from the same side
       g.beginPath();
-      g.ellipse(-9 * d, -10, 7.5, 8.5, 0, 0, Math.PI * 2);
-      g.ellipse(10 * d, 11, 3.2, 3.2, 0, 0, Math.PI * 2);
+      g.ellipse(-6 - 8 * d, -10, 6.8, 7.8, 0, 0, Math.PI * 2);
+      g.ellipse(-6 + 10 * d, 11, 3, 3, 0, 0, Math.PI * 2);
       g.fill();
       g.strokeStyle = g.fillStyle = '#241a1f';
       if (look.lashes) {
         g.beginPath(); // upper lashes, thicker outwards, with a wing
         g.moveTo(-39, 10);
-        g.bezierCurveTo(-28, -29, 14, -46, 42, -12);
-        g.lineTo(55, -22);
-        g.bezierCurveTo(47, -4, 41, -2, 38, -7);
-        g.bezierCurveTo(14, -37, -25, -22, -39, 10);
+        g.bezierCurveTo(-30, -33, 12, -48, 42, -17);
+        g.lineTo(53, -21);
+        g.bezierCurveTo(48, -10, 43, -4, 39, 0);
+        g.bezierCurveTo(33, -20, 8, -33, -12, -26);
+        g.bezierCurveTo(-27, -20, -34, -6, -39, 10);
         g.fill();
         g.lineWidth = 3;
         for (const [x0, y0, x1, y1] of [[27, -27, 35, -36], [36, -19, 47, -28]]) {
@@ -135,15 +161,17 @@ export function paintFace(g, look) {
           g.stroke();
         }
       } else {
-        g.beginPath(); // a plain firm lid line
-        g.moveTo(-38, 9);
-        g.bezierCurveTo(-28, -27, 14, -43, 42, -9);
-        g.lineTo(45, -5);
-        g.bezierCurveTo(14, -35, -25, -21, -38, 9);
+        g.beginPath(); // a firm lid line, broad above and pointed at the temple
+        g.moveTo(-39, 10);
+        g.bezierCurveTo(-30, -33, 10, -46, 49, -15);
+        g.bezierCurveTo(45, -10, 42, -5, 39, 1);
+        g.bezierCurveTo(33, -20, 6, -32, -14, -25);
+        g.bezierCurveTo(-27, -19, -34, -6, -39, 10);
         g.fill();
       }
-      g.globalAlpha = 0.5;
-      g.lineWidth = 2;
+      g.globalAlpha = 0.6;
+      g.lineWidth = 2.2;
+      g.strokeStyle = '#8a5347';
       g.beginPath(); // crease and lower lid
       g.moveTo(-26, -29);
       g.bezierCurveTo(-8, -47, 18, -48, 38, -30);
@@ -152,7 +180,8 @@ export function paintFace(g, look) {
       g.stroke();
       g.globalAlpha = 0.85;
       g.fillStyle = '#3a2b2e';
-      const [thick, slant] = look.brow;
+      const [thick, slant] = look.brow; // a positive slant draws the inner end down
+      g.scale(0.94, 0.87);
       g.beginPath();
       g.moveTo(-30, -66 + slant);
       g.bezierCurveTo(-10, -80, 20, -84, 47, -66 - slant * 0.4);
@@ -164,8 +193,9 @@ export function paintFace(g, look) {
 
     // small smiling mouth, nose shadow
     g.save();
-    g.translate(X(0), Y(1.211));
-    g.scale(k * 0.00088, k * 0.00092);
+    g.translate(X(0), Y(1.2075));
+    const [wide, smile] = look.mouth || [1, 1];
+    g.scale(k * 0.00102 * wide, k * 0.00098 * smile);
     g.fillStyle = look.lip;
     g.beginPath();
     g.moveTo(-21, -4);
@@ -182,39 +212,65 @@ export function paintFace(g, look) {
     g.globalAlpha = 0.35;
     g.strokeStyle = '#c97f6c';
     g.beginPath();
-    g.moveTo(-8, -34);
-    g.quadraticCurveTo(0, -29, 8, -34);
+    g.moveTo(-9, -36);
+    g.quadraticCurveTo(0, -29, 9, -36);
     g.stroke();
     g.restore();
   };
 }
 
-/** Head with nose, lips and chin, ears and neck. `face` is the texture region of the face picture. */
-export function addHead(m, face, skin, skinDeep) {
+/** Head with nose, lips and chin, ears and neck. `face` is the texture region of the face picture; `long` lengthens the chin, `ears` < 1 keeps the ears under hair that falls over them. */
+export function addHead(m, face, skin, skinDeep, { long = 0, ears = 1 } = {}) {
   const HEAD = { Head: 1 };
   m.ellipsoid(V(0, 0, 0), [1, 1, 1], (d) => {
     const p = headAt(d);
-    const u = d.z < -0.12 ? (d.x > 0 ? 0.985 : 0.015) : clamp((p.x - FACE_AT[0]) / FACE_AT[2], 0.015, 0.985);
+    p.y -= long * smoothstep(1.24 - p.y, 0, 0.09);
+    // towards the ears the picture runs out into plain skin, so that no edge shows
+    const x = lerp(p.x, Math.sign(d.x) * 0.194, smoothstep(0.3 - d.z, 0, 0.42));
+    const u = clamp((x - FACE_AT[0]) / FACE_AT[2], 0.015, 0.985);
     const v = clamp((p.y - FACE_AT[1]) / FACE_AT[2], 0.01, 0.99);
     return [face[0] + u * face[2], face[1] + (1 - v) * face[3]];
   }, HEAD, {
-    nu: 48,
-    nv: 38,
+    nu: 56,
+    nv: 50,
     shade: (d) => 1 - 0.12 * smoothstep(-d.y, 0.95, 1),
     warp: (p, d) => {
       p.copy(headAt(d));
       if (d.z <= 0) return;
       const bump = (x, y, rx, ry) => Math.exp(-Math.pow((Math.abs(p.x) - x) / rx, 2) - Math.pow((p.y - y) / ry, 2));
-      p.z += 0.02 * bump(0, 1.251, 0.017, 0.017) + 0.006 * bump(0, 1.212, 0.026, 0.012) + 0.005 * bump(0, 1.178, 0.032, 0.012) - 0.005 * bump(EYE.x, EYE.y, 0.045, 0.035);
-      p.addScaledVector(V(d.x, 0, d.z), 0.006 * bump(0.102, 1.244, 0.05, 0.034)); // cheeks
+      const nose = p.y > 1.252 ? 0.03 : 0.0135; // long slope down from the bridge, short underside
+      p.z += 0.0255 * bump(0, 1.252, 0.0165, nose) + 0.0075 * bump(0, 1.217, 0.026, 0.0085) - 0.002 * bump(0, 1.2075, 0.026, 0.0035) + 0.0068 * bump(0, 1.2005, 0.022, 0.0065) - 0.0025 * bump(0, 1.188, 0.026, 0.006) + 0.003 * bump(0, 1.172, 0.026, 0.01);
+      p.z -= 0.004 * bump(EYE.x - 0.01, EYE.y, 0.045, 0.034);
+      p.addScaledVector(V(d.x, 0, d.z * 0.4), 0.0055 * bump(0.112, 1.236, 0.05, 0.036)); // cheeks
+      p.y -= long * smoothstep(1.24 - p.y, 0, 0.09);
     }
   });
-  m.tube([V(0, 1.06, -0.012), V(0, 1.12, -0.01), V(0, 1.22, -0.006)], () => 0.052, V(1, 0, 0), () => skin, (p) => ({ Neck: 1 - smoothstep(p.y, 1.12, 1.2), Head: smoothstep(p.y, 1.12, 1.2) }), { nu: 14, shade: (u, t) => 0.86 - 0.08 * t });
+  m.tube([V(0, 1.06, -0.014), V(0, 1.12, -0.018), V(0, 1.22, -0.018)], () => 0.052, V(1, 0, 0), () => skin, (p) => ({ Neck: 1 - smoothstep(p.y, 1.12, 1.2), Head: smoothstep(p.y, 1.12, 1.2) }), { nu: 14, shade: (u, t) => 0.86 - 0.08 * t });
   for (const s of [-1, 1]) {
     const q = new T.Quaternion().setFromEuler(new T.Euler(0.1, s * 0.5, s * -0.12));
-    m.ellipsoid(V(s * 0.178, 1.286, -0.012), [0.021, 0.043, 0.03], () => skin, HEAD, { nu: 12, nv: 8, quat: q });
-    m.ellipsoid(V(s * 0.192, 1.285, 0.003), [0.008, 0.028, 0.017], () => skinDeep, HEAD, { nu: 10, nv: 6, quat: q });
+    m.ellipsoid(V(s * 0.184 * ears, 1.29, -0.022), [0.023, 0.05, 0.035], () => skin, HEAD, { nu: 18, nv: 12, quat: q });
+    const ear = V(s * 0.184 * ears, 1.29, -0.022);
+    const out = (x, y, z) => V(s * x, y, z).applyQuaternion(q).add(ear); // on the outer side of the ear
+    m.ellipsoid(out(0.0135, 0.001, 0.003), [0.0125, 0.036, 0.0235], () => skinDeep, HEAD, { nu: 16, nv: 10, quat: q });
+    const fold = new T.CatmullRomCurve3([out(0.021, -0.008, 0.019), out(0.0245, 0.012, 0.016), out(0.0255, 0.019, 0.003), out(0.0245, 0.008, -0.008), out(0.0225, -0.012, -0.009)]);
+    m.tube(fold.getPoints(14), (t) => 0.0042 * Math.sin(Math.PI * clamp(t, 0.12, 0.88)) + 0.0004, V(0, 0, 1), () => skin, HEAD, { nu: 8 }); // inner fold
   }
+}
+
+/**
+ * Hair close to the head, from the crown down to a hairline (`line`: height as d.y by angle from the front). The rows
+ * of the mesh follow the hairline, so that its edge is smooth where it dives under the skin.
+ */
+export function addHairCap(m, nu, nv, line, uv, w, { shade, warp }) {
+  m.grid(nu, nv, (u, v) => {
+    const a = (u - 0.5) * Math.PI * 2;
+    const low = Math.asin(clamp(line(Math.abs(a)) - 0.056, -0.999, 0.999));
+    const e = lerp(Math.PI / 2, low, 1 - Math.pow(1 - v, 1.35)); // closer rows at the edge
+    const d = V(Math.cos(e) * Math.sin(a), Math.sin(e), Math.cos(e) * Math.cos(a));
+    const p = V(0, 0, 0);
+    warp(p, d);
+    return { p, uv: uv(d), w, shade: shade(d) };
+  });
 }
 
 /** Collar band over the body: stops are [x, y, onBack]; `uv(across, along)` picks the colour. */
@@ -273,6 +329,8 @@ export const toward = (from, to, k) => from + (to - from) * k;
 
 /** Sitting on the floor under a long skirt: shins tucked back. */
 export function kneel(b, amount) {
+  b.LeftFoot.scale.setScalar(1 - 0.75 * amount); // the soles would come out of the skirt behind
+  b.RightFoot.scale.setScalar(1 - 0.75 * amount);
   if (amount < 0.01) return;
   for (const side of ['Left', 'Right']) {
     b[`${side}Thigh`].rotation.x = toward(b[`${side}Thigh`].rotation.x, 1.42, amount);

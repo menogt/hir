@@ -267,7 +267,7 @@ function paintTexture() {
     g.fillStyle = COLOURS[k];
     g.fillRect(x - 16, y - 16, 32, 32);
   }
-  inRegion(FACE, paintFace(g, { skin: COLOURS.skin, lashes: false, brow: [17, -2], lip: '#e2a08f', blush: 0.3 }));
+  inRegion(FACE, paintFace(g, { skin: COLOURS.skin, lashes: false, brow: [20, 3], lip: '#e2a08f', blush: 0.3 }));
 
   texture = new T.CanvasTexture(canvas);
   texture.colorSpace = T.SRGBColorSpace;
@@ -776,8 +776,8 @@ export function buildSeonbiAvatar(scene) {
     faceSpec: {
       eyeX: EYE.x + 0.002,
       eyeY: EYE.y + 0.002,
-      eyeRx: 0.047,
-      eyeRy: 0.037,
+      eyeRx: 0.0585,
+      eyeRy: 0.047,
       eyeMinZ: 0.08,
       skinCol: COLOURS.skin,
       lashCol: '#241a1f',

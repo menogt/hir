@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { createRiggedCharacterAvatar } from './hanbokGirlAvatar.js';
-import { EYE, HEAD_Y, addCollar, addHand, addHead, addKnot, addTassel, headAt, kneel, onHead, paintFace, toward } from './characterParts.js';
+import { EYE, HEAD_Y, addCollar, addHairCap, addHand, addHead, addKnot, addTassel, headAt, kneel, onHead, paintFace, toward } from './characterParts.js';
 import { ModelBuilder, V, clamp, createAvatarSkeleton, createPainter, curve, goldInk, lerp, paintBlossom, paintCrane, paintLeaf, paintLotus, paintVine, smoothstep } from './characterKit.js';
 
 /**
@@ -156,7 +156,7 @@ function paintTexture() {
     g.fillStyle = COLOURS[k];
     g.fillRect(x - 16, y - 16 + 0, 32, 32);
   }
-  inRegion(FACE, paintFace(g, { skin: COLOURS.skin, lashes: true, brow: [10, 1], lip: '#e58a82', blush: 0.42 }));
+  inRegion(FACE, paintFace(g, { skin: COLOURS.skin, lashes: true, brow: [12, 2], lip: '#e58a82', blush: 0.42 }));
 
   texture = new T.CanvasTexture(canvas);
   texture.colorSpace = T.SRGBColorSpace;
@@ -238,10 +238,8 @@ function buildGeometry(index) {
     return [HAIR[0] + 6 + Math.abs(around) * (HAIR[2] - 12), HAIR[1] + 6 + (1 - along) * (HAIR[3] - 12)];
   };
   // Height of the hairline (as d.y) by angle from the front
-  const hairline = curve([[0, 0.75], [0.22, 0.7], [0.55, 0.52], [0.85, 0.27], [1.1, 0.06], [1.35, -0.06], [1.55, -0.12], [1.8, -0.4], [2.2, -0.62], [3.15, -0.66]]);
-  m.ellipsoid(V(0, 0, 0), [1, 1, 1], hairUv, HEAD, {
-    nu: 76,
-    nv: 36,
+  const hairline = curve([[0, 0.72], [0.22, 0.69], [0.55, 0.52], [0.85, 0.27], [1.1, 0.06], [1.35, -0.06], [1.55, -0.12], [1.8, -0.4], [2.2, -0.62], [3.15, -0.66]]);
+  addHairCap(m, 88, 32, hairline, hairUv, HEAD, {
     shade: (d) => {
       const strand = Math.sin((Math.atan2(d.x, d.dot(upOfBun)) / Math.PI) * 74);
       return 0.92 + 0.08 * strand;
@@ -250,7 +248,7 @@ function buildGeometry(index) {
       const a = Math.abs(Math.atan2(d.x, d.z));
       const over = smoothstep(d.y - hairline(a), -0.05, 0.13);
       const around = Math.atan2(d.x, d.dot(upOfBun));
-      const parting = Math.exp(-Math.pow(d.x / 0.035, 2)) * smoothstep(d.z + d.y * 0.7, 0.1, 0.5);
+      const parting = Math.exp(-Math.pow(d.x / 0.035, 2)) * smoothstep(d.z + d.y * 0.7, 0.1, 0.5) * smoothstep(d.y - hairline(a), 0.06, 0.16);
       const ridge = 0.0018 * Math.sin(around * 23) + 0.001 * Math.sin(around * 47 + 1);
       const thick = 0.036 + 0.01 * Math.abs(d.x) + ridge - 0.02 * parting;
       p.copy(headAt(d, lerp(-0.022, thick, over)));
@@ -259,8 +257,8 @@ function buildGeometry(index) {
   // face-framing strands
   for (const s of [-1, 1]) {
     const lock = (pts, r) => m.tube(new T.CatmullRomCurve3(pts.map(([a, y, out]) => onHead(s * a, y, out))).getPoints(12), (t) => [r * (1 - Math.pow(t, 2.2)) + 0.0012, r * 0.42 * (1 - t) + 0.001], V(s, 0, -0.5), (u, t) => [HAIR[0] + 20 + u * 40, HAIR[1] + 40 + t * 180], HEAD, { nu: 7 });
-    lock([[0.1, 1.51, 0.026], [0.42, 1.474, 0.032], [0.72, 1.418, 0.028], [0.94, 1.36, 0.02], [1.04, 1.31, 0.012]], 0.015);
-    lock([[0.8, 1.47, 0.034], [1.08, 1.41, 0.034], [1.2, 1.34, 0.024], [1.2, 1.275, 0.016], [1.14, 1.2, 0.02]], 0.013);
+    lock([[0.1, 1.51, 0.026], [0.42, 1.474, 0.032], [0.72, 1.418, 0.03], [0.98, 1.362, 0.024], [1.1, 1.3, 0.014]], 0.021);
+    lock([[0.8, 1.47, 0.034], [1.12, 1.41, 0.034], [1.26, 1.34, 0.026], [1.28, 1.268, 0.018], [1.16, 1.2, 0.022]], 0.02);
     lock([[0.24, 1.498, 0.024], [0.54, 1.442, 0.022], [0.74, 1.39, 0.014], [0.83, 1.35, 0.01]], 0.007);
     // braid from the temple, over the ear, into the bun
     const braid = new T.CatmullRomCurve3([...[[0.86, 1.475, 0.038], [1.18, 1.422, 0.05], [1.55, 1.366, 0.052], [1.95, 1.318, 0.05], [2.35, 1.28, 0.05]].map(([a, y, out]) => onHead(s * a, y, out)), V(s * 0.08, 1.262, -0.205)]);
@@ -543,8 +541,8 @@ export function buildHerbalistAvatar(scene) {
     faceSpec: {
       eyeX: EYE.x + 0.002,
       eyeY: EYE.y + 0.002,
-      eyeRx: 0.047,
-      eyeRy: 0.037,
+      eyeRx: 0.0585,
+      eyeRy: 0.047,
       eyeMinZ: 0.08,
       skinCol: COLOURS.skin,
       lashCol: '#241a1f',

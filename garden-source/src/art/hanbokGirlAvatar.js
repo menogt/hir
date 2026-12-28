@@ -543,7 +543,7 @@ export function createRiggedCharacterAvatar(scene, {
         obj.layers.enable(0);
         obj.layers.enable(1);
         if (obj.isBone) boneMap[obj.name] = obj;
-        if (obj.isSkinnedMesh) {
+        if (obj.isSkinnedMesh && !obj.userData.ownMaterial) {
           skinnedMesh = obj;
           if (obj.geometry) obj.geometry = obj.geometry.clone();
           obj.castShadow = true;
