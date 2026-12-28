@@ -23,6 +23,7 @@ const PainterlyGradeShader = {
     uSharpen: { value: 0.36 },
     uVignette: { value: 0.22 },
     uLift: { value: 0.008 },
+    uShadowGrey: { value: 0.0 }, // Very High: colour drains from deep shade, as on film
     uCataclysm: { value: 0.0 },
     uCataclysmFlash: { value: 0.0 }
   },
@@ -44,6 +45,7 @@ const PainterlyGradeShader = {
     uniform float uSharpen;
     uniform float uVignette;
     uniform float uLift;
+    uniform float uShadowGrey;
     uniform float uCataclysm;
     uniform float uCataclysmFlash;
     varying vec2 vUv;
@@ -83,6 +85,7 @@ const PainterlyGradeShader = {
       float sat = mx - mn;
       float vib = 1.0 + uVibrance * (1.0 - sat) * (1.0 - smoothstep(0.85, 1.0, l));
       c = mix(vec3(l), c, vib * uSaturation);
+      if (uShadowGrey > 0.0) c = mix(vec3(l), c, 1.0 - uShadowGrey * (1.0 - smoothstep(0.04, 0.42, l)));
 
       // Split toning: cool violet shadows, warm gold highlights (luminance preserving-ish)
       float shadowW = 1.0 - smoothstep(0.05, 0.55, l);
@@ -127,8 +130,11 @@ export function createPainterlyGradePass() {
   // 0 = painterly, 1 = close to what a camera would see (Golden Hour)
   const natural = { uVibrance: 0.12, uSaturation: 1.04, uContrast: 0.34, uSplitStrength: 0.03, uVignette: 0.26, uLift: 0.0 };
   const base = Object.fromEntries(Object.keys(natural).map((k) => [k, pass.uniforms[k].value]));
-  pass.setNatural = (amount) => {
-    for (const k in natural) pass.uniforms[k].value = base[k] + (natural[k] - base[k]) * amount;
+  // Very High: deep blacks, soft highlights, colours close to the light's own
+  const cinematic = { uVibrance: 0.20, uSaturation: 1.05, uContrast: 0.40, uSplitStrength: 0.06, uVignette: 0.30, uLift: 0.0 };
+  pass.setNatural = (amount, veryHigh = false) => {
+    pass.uniforms.uShadowGrey.value = veryHigh ? 0.38 : 0.0;
+    for (const k in natural) pass.uniforms[k].value = veryHigh ? cinematic[k] : base[k] + (natural[k] - base[k]) * amount;
   };
   return pass;
 }

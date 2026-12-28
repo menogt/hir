@@ -27,6 +27,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Golden Hour**, a fourth choice under Weather & Sky: a low sun with long shadows, backlit blossom, haze that turns gold toward the sun, lit clouds and water that mirrors them, in natural colours. It draws as fast as Afternoon.
 - **Clear Morning**, a fifth choice: the same natural light with cool blue air, a lavender horizon and a pale sun.
 - **Voice chat**: talk with your friend while you play. Both players choose to join (Z), and either can mute or leave at any time.
+- **Very High**, a fourth choice under Graphics: bounced light and soft contact shadows, reflections on water and damp stone, sun shafts and ground mist, light patterns on the pond floor and finer surface relief. Needs a stronger computer than High; the other levels are unchanged.
 
 ### Changed
 - Landmarks along the path are decoration for visitors now; the organ can still be played.

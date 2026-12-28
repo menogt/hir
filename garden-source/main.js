@@ -88,6 +88,8 @@ import { buildHerbalistAvatar, HERBALIST_OUTFITS } from './src/art/characterHerb
 import { buildHat, buildSeonbiAvatar, SEONBI_OUTFITS } from './src/art/characterSeonbi.js';
 import { buildAvatarShaderProbe } from './src/art/hanbokGirlAvatar.js';
 import { createOptionMenu } from './src/ui/optionMenu.js';
+import { CinematicPass } from './src/art/cinematicPass.js';
+import { surface, cineUniforms, createRelief } from './src/art/cineSurface.js';
 import { createGame } from './src/game/game.js';
 import { isFestivalActive } from './src/game/christmas.js';
 import './style.css';
@@ -883,12 +885,15 @@ const outputPass = new OutputPass();
 // Painterly colour grade runs after tone mapping on every quality level (one cheap full-screen pass)
 const gradePass = createPainterlyGradePass();
 composer.addPass(renderPass);
+const cinePass = new CinematicPass(scene, camera, sun, { waterLevel: WATER_LEVEL });
+composer.addPass(cinePass); // stands in for renderPass on Very High
 composer.addPass(bloomPass);
 composer.addPass(outputPass);
 composer.addPass(gradePass);
 
 let shadersWarm = false; // set once the entry screen has built the shaders for the first preset
-const QUALITY_LEVELS = ['low', 'medium', 'high'];
+const QUALITY_LEVELS = ['low', 'medium', 'high', 'very_high'];
+const QUALITY_NAMES = { low: 'Low', medium: 'Medium', high: 'High', very_high: 'Very High' };
 let qualityMenu = null;
 let qualityIndex = mobile ? 1 : 2;
 let usePostFX = true;
@@ -910,8 +915,14 @@ function dropShadowsWhenReady() {
     renderer,
     scene,
     camera,
-    enter: () => setShadows(false),
-    leave: () => setShadows(true)
+    enter: () => {
+      setShadows(false);
+      showSurfaces(false);
+    },
+    leave: () => {
+      setShadows(true);
+      showSurfaces(cineShown);
+    }
   })
     .catch(() => {}) // whatever is missing is built on first use, as before
     .then(() => {
@@ -924,7 +935,101 @@ function keepShadows() {
   setShadows(true);
 }
 
+// ---- Very High: ray-marched light (cinematicPass.js) on surfaces of their own (cineSurface.js).
+// The light starts at once; the surface shaders are built in the background and appear when all are ready
+let veryHigh = false;
+let cineShown = false; // whether the scene shows the Very High surfaces
+let cineReady = false;
+let cineJob = null;
+let cineEnv = 1;
+const relief = createRelief(renderer, lib.relief);
+function showSurfaces(on) {
+  surface.cinematic = on;
+  relief.apply(on);
+  pond.setCinematic(on, renderer);
+}
+function switchSurfaces(on) {
+  if (cineShown === on) return;
+  cineShown = on;
+  showSurfaces(on);
+  scene.traverse((o) => {
+    for (const m of [o.material].flat()) if (m?.userData.stylized || m?.normalMap || m?.bumpMap) m.needsUpdate = true;
+  });
+}
+function setVeryHigh(on) {
+  veryHigh = on;
+  cinePass.setEnabled(on);
+  renderPass.enabled = !on;
+  // Finer shadows close to the player; the map is only drawn again when the player has walked a few metres
+  const size = on ? 3072 : 2048;
+  if (sun.shadow.mapSize.x !== size) {
+    sun.shadow.mapSize.set(size, size);
+    sun.shadow.map?.dispose();
+    sun.shadow.map = null;
+    const half = on ? 33 : 36;
+    Object.assign(sun.shadow.camera, { left: -half, right: half, top: half, bottom: -half });
+    sun.shadow.camera.updateProjectionMatrix();
+    sun.shadow.normalBias = on ? 0.03 : 0.022;
+  }
+  if (!on) return switchSurfaces(false);
+  if (cineReady || !shadersWarm) return switchSurfaces(true);
+  let shadowsBefore = true;
+  cineJob ??= warmPrograms({
+    renderer,
+    scene,
+    camera,
+    enter: () => {
+      shadowsBefore = renderer.shadowMap.enabled;
+      setShadows(true);
+      showSurfaces(true);
+    },
+    leave: () => {
+      setShadows(shadowsBefore);
+      showSurfaces(cineShown);
+    }
+  })
+    .catch(() => {})
+    .then(() => {
+      cineReady = true;
+      if (veryHigh) switchSurfaces(true);
+    });
+}
+
+// Very High gives the sun more and the even light from all sides less, so that shapes come out.
+// beam/haze: light the air throws back from sun and sky; air: [even haze, mist near the ground, how fast it thins out upward]
+const CINE_LIGHT = {
+  golden: { sun: 1.8, hemi: 0.42, fill: 0.4, env: 0.62, beam: 0.42, haze: 0.60, glow: 1.5, air: [0.0020, 0.018, 0.6] },
+  daylight: { sun: 1.35, hemi: 0.62, fill: 0.7, env: 0.75, beam: 0.40, haze: 0.60, glow: 2.4, air: [0.0016, 0.014, 0.7] },
+  twilight: { sun: 1.15, hemi: 0.70, fill: 0.7, env: 0.60, beam: 0.60, haze: 1.0, glow: 2.6, air: [0.0022, 0.030, 0.55] },
+  sunset: { sun: 1.05, hemi: 0.60, fill: 0.6, env: 0.72, beam: 0.34, haze: 0.45, glow: 1.8, air: [0.0016, 0.014, 0.7] },
+  morning: { sun: 1.25, hemi: 0.50, fill: 0.25, env: 0.62, beam: 0.24, haze: 0.60, glow: 1.2, air: [0.0016, 0.018, 0.65] }
+};
+const PLAIN_LIGHT = { sun: 1, hemi: 1, fill: 1, env: 1 };
+const cineAir = new T.Vector3();
+let cineBeam = 0.3;
+let cineHaze = 0.5;
+function updateCinematic(look, amount, t) {
+  const u = cinePass.airMat.uniforms;
+  cineUniforms.uCineTime.value = t;
+  cineUniforms.uCineSun.value.subVectors(sun.position, sun.target.position).normalize();
+  cineUniforms.uCineSunColor.value.copy(sun.color).multiplyScalar(sun.intensity * 0.32);
+  cineUniforms.uCineSky.value.copy(scene.fog.color);
+  const g = cineUniforms.uCineGlow;
+  g.value = T.MathUtils.lerp(g.value, look.glow, amount);
+  u.uAir.value.lerp(cineAir.fromArray(look.air), amount);
+  cineBeam = T.MathUtils.lerp(cineBeam, look.beam, amount);
+  cineHaze = T.MathUtils.lerp(cineHaze, look.haze, amount);
+  u.uSunLight.value.copy(sun.color).multiplyScalar(sun.intensity * cineBeam);
+  u.uSkyLight.value.copy(scene.fog.color).multiplyScalar(cineHaze);
+}
+
+function sizeBloom() {
+  if (veryHigh) bloomPass.setSize(innerWidth / 2, innerHeight / 2);
+  else bloomPass.setSize(innerWidth, innerHeight);
+}
+
 function applyQualityPreset(level) {
+  setVeryHigh(level === 'very_high');
   if (level === 'low') {
     renderer.setPixelRatio(1);
     dropShadowsWhenReady();
@@ -947,6 +1052,18 @@ function applyQualityPreset(level) {
     petals.count = reduced ? 0 : Math.floor(maxPetals * 0.55);
     guideOrb.visible = true;
     activeLightCount = 4;
+  } else if (level === 'very_high') {
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+    keepShadows();
+    usePostFX = true;
+    bloomPass.enabled = true;
+    bloomPass.radius = 0.55;
+    gradePass.uniforms.uSharpen.value = 0.50;
+    pond.setWaterMode('very_high');
+    petals.visible = !reduced;
+    petals.count = reduced ? 0 : Math.floor(maxPetals * 0.78);
+    guideOrb.visible = true;
+    activeLightCount = LIGHT_POOL_SIZE;
   } else {
     renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.5 : 2.0));
     keepShadows();
@@ -964,15 +1081,16 @@ function applyQualityPreset(level) {
   }
   atmosphere.setQuality(level);
   terrainRes.groundCover.setDensity(level);
-  snowfall.setQuality(level, renderer.getPixelRatio());
-  winterDecor.setPixelRatio(renderer.getPixelRatio());
-  glowPointsMat.uniforms.uPixelRatio.value = renderer.getPixelRatio();
+  const drawnRatio = renderer.getPixelRatio() * (veryHigh ? cinePass.scale : 1);
+  snowfall.setQuality(level, drawnRatio);
+  winterDecor.setPixelRatio(drawnRatio);
+  glowPointsMat.uniforms.uPixelRatio.value = drawnRatio;
   composer.setSize(innerWidth, innerHeight);
   composer.setPixelRatio(renderer.getPixelRatio());
-  bloomPass.setSize(innerWidth, innerHeight);
+  sizeBloom();
   gradePass.setResolution(innerWidth, innerHeight, renderer.getPixelRatio());
   renderer.shadowMap.needsUpdate = true;
-  const qText = level.charAt(0).toUpperCase() + level.slice(1);
+  const qText = QUALITY_NAMES[level];
   $('qualityButton').querySelector('.slot-label').textContent = qText;
   $('qualityButton').title = `Graphics: ${qText}`;
   qualityMenu?.refresh();
@@ -998,12 +1116,13 @@ qualityMenu = createOptionMenu({
   options: [
     { id: 'low', icon: '🌱', label: 'Low', hint: 'Smoothest · no shadows' },
     { id: 'medium', icon: '🌿', label: 'Medium', hint: 'Balanced · shadows on' },
-    { id: 'high', icon: '🌸', label: 'High', hint: 'Best looking · sharp with soft glow' }
+    { id: 'high', icon: '🌸', label: 'High', hint: 'Sharp with soft glow' },
+    { id: 'very_high', icon: '💎', label: 'Very High', hint: 'Cinematic light and reflections · slowest' }
   ],
   getValue: () => QUALITY_LEVELS[qualityIndex],
   onPick: (level) => {
     setQuality(level);
-    showStatusToast(`Graphics: ${level.charAt(0).toUpperCase() + level.slice(1)}`, 2200);
+    showStatusToast(`Graphics: ${QUALITY_NAMES[level]}${level === 'very_high' && !cineReady ? ' · finer surfaces appear in a moment' : ''}`, level === 'very_high' ? 3600 : 2200);
   },
   onOpen: beforeOptionMenu
 });
@@ -3910,8 +4029,11 @@ function frame(now) {
     updateSunShadowCenter(player.position.x, player.position.z, true);
   }
   scene.environment = goldenSunUp ? naturalLight[moodUniforms.uCool.value > 0.5 ? 'morning' : 'sunset'] : moodUniforms.uWinter.value > 0.5 ? envWinter : moodUniforms.uAfternoon.value > 0.5 ? envAfternoon : envDay;
-  scene.environmentIntensity = 0.5 + 0.3 * moodUniforms.uGolden.value;
-  gradePass.setNatural(moodUniforms.uGolden.value);
+  const cineLook = veryHigh ? CINE_LIGHT[targetMood.key] : PLAIN_LIGHT;
+  cineEnv = veryHigh ? T.MathUtils.lerp(cineEnv, cineLook.env, moodLerp) : 1;
+  scene.environmentIntensity = (0.5 + 0.3 * moodUniforms.uGolden.value) * cineEnv;
+  gradePass.setNatural(moodUniforms.uGolden.value, veryHigh);
+  coolFill.intensity = 0.36 * cineLook.fill;
   coolFill.color.lerpColors(FILL_DAY, FILL_AFTERNOON, moodUniforms.uAfternoon.value).lerp(FILL_WINTER, moodUniforms.uWinter.value)
     .lerp(moodUniforms.uCool.value > 0.5 ? FILL_MORNING : FILL_GOLDEN, moodUniforms.uGolden.value);
   scene.background.lerp(targetMood.bg, moodLerp);
@@ -3919,16 +4041,18 @@ function frame(now) {
   scene.fog.density = T.MathUtils.lerp(scene.fog.density, targetMood.fogDensity, moodLerp);
   skyMat.color.lerp(targetMood.skyTint, moodLerp);
   sun.color.lerp(targetMood.sunColor, moodLerp);
-  sun.intensity = T.MathUtils.lerp(sun.intensity, targetMood.sunInt, moodLerp);
+  sun.intensity = T.MathUtils.lerp(sun.intensity, targetMood.sunInt * cineLook.sun, moodLerp);
   hemi.color.lerp(targetMood.hemiSky, moodLerp);
   hemi.groundColor.lerp(targetMood.hemiGround, moodLerp);
-  hemi.intensity = T.MathUtils.lerp(hemi.intensity, targetMood.hemiInt, moodLerp);
+  hemi.intensity = T.MathUtils.lerp(hemi.intensity, targetMood.hemiInt * cineLook.hemi, moodLerp);
   starMat.opacity = T.MathUtils.lerp(starMat.opacity, targetMood.starOp, moodLerp);
   starField.visible = QUALITY_LEVELS[qualityIndex] !== 'low' && starMat.opacity > 0.02;
   moon.material.opacity = T.MathUtils.lerp(moon.material.opacity, targetMood.moonOp, moodLerp);
   moon.material.color.copy(catColors.moonChill);
   moonHalo.material.opacity = T.MathUtils.lerp(moonHalo.material.opacity, targetMood.moonOp, moodLerp);
   curMoodLightScale = T.MathUtils.lerp(curMoodLightScale, targetMood.lightScale * moodLightBoost, moodLerp);
+
+  if (veryHigh) updateCinematic(cineLook, moodLerp, t);
 
   if (cAmt > 0.001) {
     scene.background.lerp(catColors.bg, cAmt);
@@ -3993,8 +4117,9 @@ function frame(now) {
   } else {
     moon.scale.setScalar(1.0);
     if (bloomPass.enabled) {
-      bloomPass.strength = 0.38;
-      bloomPass.threshold = 0.78 + 0.16 * moodUniforms.uWinter.value; // lit snow must not glow
+      bloomPass.strength = veryHigh ? 0.30 : 0.38;
+      // Bloom sees light before tone mapping, where sunlit white is about 1.2: above that only lamps are left
+      bloomPass.threshold = veryHigh ? 1.35 : 0.78 + 0.16 * moodUniforms.uWinter.value; // lit snow must not glow
     }
     if (snowfall?.points) snowfall.points.visible = QUALITY_LEVELS[qualityIndex] !== 'low' || moodUniforms.uWinter.value > 0.05;
     petals.visible = QUALITY_LEVELS[qualityIndex] !== 'low' && !reduced && moodUniforms.uWinter.value < 0.5;
@@ -4967,7 +5092,7 @@ addEventListener('resize', () => {
   orthoCamera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
   composer.setSize(innerWidth, innerHeight);
-  bloomPass.setSize(innerWidth, innerHeight);
+  sizeBloom();
   gradePass.setResolution(innerWidth, innerHeight, renderer.getPixelRatio());
 });
 
@@ -5039,6 +5164,7 @@ window.gardenState = () => {
     visitCount,
     entryGreeting,
     quality: QUALITY_LEVELS[qualityIndex],
+    finerSurfaces: cineShown,
     mood: MOOD_PRESETS[moodIndex].key,
     cataclysmProgress: Number(cataclysm.getIntensity().toFixed(3)),
     tourActive,

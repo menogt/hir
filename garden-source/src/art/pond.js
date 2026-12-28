@@ -15,6 +15,28 @@ import {
   isOnSwanPier
 } from '../../layout.js';
 import { GOLDEN_SKY_GLSL, GOLDEN_SUN } from './goldenHour.js';
+import { cineUniforms, CINE_WAVE_GLSL, bakeWaves } from './cineSurface.js';
+
+// Only compiled for the Very High preset (#ifdef CINE)
+const CINE_WATER_PARS = `
+      #ifdef CINE
+        uniform sampler2D uCineWaves;
+        uniform vec3 uCineSun;
+        uniform vec3 uCineSunColor;
+        uniform vec3 uCineSky;
+        ${CINE_WAVE_GLSL}
+        // Two nets of light sliding over each other: only where both are bright does the bottom light up
+        float cineCaustic(vec2 p, float t) {
+          float a = texture2D(uCineWaves, p * 0.23 + vec2(0.017, 0.011) * t).r;
+          float b = texture2D(uCineWaves, p.yx * 0.19 - vec2(0.013, 0.019) * t).r;
+          return min(a, b) * 1.6 + a * b * 0.9;
+        }
+        // Tiny mirrors that flash when they happen to face the sun
+        float cineSparkle(vec2 p, vec3 view, float t) {
+          vec2 s = (texture2D(uCineWaves, p * 0.83 + vec2(0.05, 0.03) * t).gb + texture2D(uCineWaves, p * 1.31 - vec2(0.04, 0.06) * t).bg - 1.0) * 0.55;
+          return pow(max(dot(reflect(-view, normalize(vec3(s.x, 1.0, s.y))), uCineSun), 0.0), 420.0);
+        }
+      #endif`;
 
 /**
  * Centered Reflecting Pond at (0, 0) spanning the north & south lobes under the arched stone bridge.
@@ -85,6 +107,7 @@ export function buildReflectivePond(scene, lib) {
       uniform vec3 uBlossomTint;
       varying vec3 vWorldPos;
       varying vec2 vUv;
+      ${CINE_WATER_PARS}
 
       vec2 pHash2(vec2 p) {
         p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
@@ -150,6 +173,16 @@ export function buildReflectivePond(scene, lib) {
         float shallow = shore.x * shore.x * (0.62 - fresnel * 0.25);
         col = mix(col, mix(mix(vec3(0.13, 0.36, 0.36), vec3(0.03, 0.17, 0.20), uWinter), mix(vec3(0.17, 0.17, 0.10), vec3(0.11, 0.24, 0.27), uCool), uGolden) + glint, shallow / max(alpha, shallow));
         alpha = max(alpha, shallow);
+        #ifdef CINE
+          // The mirror below carries the picture; this layer adds depth, light on the bottom and sparks of sun
+          alpha *= 0.62;
+          alpha = max(alpha, shallow * 0.8);
+          col *= 0.8;
+          vec3 sunlight = uCineSunColor * (1.0 - 0.7 * uWinter) * (1.0 - uCataclysm);
+          float net = cineCaustic(vWorldPos.xz, uTime) * (0.18 + 0.82 * shore.x) * (1.0 - fresnel);
+          col += sunlight * vec3(0.36, 0.46, 0.38) * net / max(alpha, 0.2);
+          col += sunlight * cineSparkle(vWorldPos.xz, viewDir, uTime) * 2.6 / max(alpha, 0.2);
+        #endif
         col = mix(col, uSkyHorizon * 0.35 + vec3(0.62), shore.y);
         alpha = mix(alpha, 0.85, shore.y);
         if (uCataclysm > 0.001) {
@@ -230,7 +263,13 @@ export function buildReflectivePond(scene, lib) {
       uniform vec2 uLakeCenter;
       uniform vec2 uLakeRadii;
       uniform float uMode;
+      #ifdef CINE
+        #define CINE_FOAM 0.30
+      #else
+        #define CINE_FOAM 0.64
+      #endif
       varying vec3 vWorldPos;
+      ${CINE_WATER_PARS}
 
       vec2 lHash2(vec2 p) {
         p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
@@ -293,6 +332,11 @@ export function buildReflectivePond(scene, lib) {
                                  sin(q.y * 6.1 - q.x * 3.3 - uTime * 1.3) + sin(q.y * 11.3 + q.x * 8.3 + uTime * 2.3) * 0.7) * 0.030 * fine * uGolden);
         }
 
+        #ifdef CINE
+          float cineFar = length(vWorldPos - cameraPosition);
+          vec2 slope = cineWave(uCineWaves, vWorldPos.xz, uTime) * (0.34 / (1.0 + cineFar * 0.012));
+          n = normalize(vec3(slope.x, 1.0, slope.y));
+        #endif
         float ndotv = clamp(dot(n, viewDir), 0.0, 1.0);
         float fresnel = mix(0.24, 0.88, pow(1.0 - ndotv, 2.5));
         float skyGrad = clamp((vWorldPos.z + 12.0) / 24.0, 0.0, 1.0);
@@ -367,18 +411,31 @@ export function buildReflectivePond(scene, lib) {
           skyRefl = mix(skyRefl, vec3(0.42, 0.34, 0.38), pavRefl * 0.24);
         }
 
+        #ifdef CINE
+          // Clear, deep water in place of the bright turquoise, and a mirror that follows the angle of view
+          float day = (1.0 - uGolden) * (1.0 - uWinter);
+          vec3 deep = mix(vec3(0.010, 0.050, 0.068), vec3(0.055, 0.215, 0.215), shallowMask);
+          waterBase = mix(waterBase, deep * (0.35 + 0.65 * clamp(uCineSunColor.g, 0.0, 1.2)), day);
+          vec3 up = reflect(-viewDir, n);
+          skyRefl = mix(skyRefl, uCineSky * mix(1.35, 0.62, smoothstep(0.0, 0.55, abs(up.y))), day);
+          fresnel = 0.035 + 0.965 * pow(1.0 - ndotv, 4.2);
+          vec3 sunlight = uCineSunColor * (1.0 - 0.8 * uWinter);
+          waterBase += sunlight * vec3(0.26, 0.38, 0.32) * cineCaustic(vWorldPos.xz, uTime) * (0.10 + 0.90 * shallowMask) / (1.0 + cineFar * 0.02);
+        #endif
         vec3 col = mix(waterBase, skyRefl, fresnel);
 
         // Stylized dual-sine turquoise water caustics (not drawn in Golden Hour)
+        #ifndef CINE
         if (uGolden < 0.999) {
         float caustic = smoothstep(0.62, 0.98, (sin(vWorldPos.x * 1.9 + uTime * 0.9 + w2) * 0.5 + 0.5) * (cos(vWorldPos.z * 2.1 - uTime * 0.75 + w1) * 0.5 + 0.5));
         col += vec3(0.08, 0.16, 0.17) * caustic * (0.45 + shallowMask * 0.85) * uMode * (1.0 - 0.75 * uWinter) * (1.0 - uGolden);
         }
+        #endif
 
         // Animated crisp shoreline foam ring hugging Moon Island, Gyeonghoeru quay/island & Geumcheon canal banks
         float foamWave = sin(shoreDist * 6.5 - uTime * 2.4 + w1 * 1.4) * 0.5 + 0.5;
         float foamLine = smoothstep(0.95, 0.08, shoreDist) * smoothstep(0.45, 0.88, foamWave + (1.0 - clamp(shoreDist, 0.0, 1.0)) * 0.55) * waterZone;
-        col = mix(col, uFoamColor, foamLine * 0.64 * uMode * (1.0 - uWinter) * (1.0 - 0.8 * uGolden));
+        col = mix(col, uFoamColor, foamLine * CINE_FOAM * uMode * (1.0 - uWinter) * (1.0 - 0.8 * uGolden));
         // Ice grown out from the banks, with a paler broken edge
         float iceEdge = 0.75 + 0.35 * w1 + 0.2 * sin(vWorldPos.x * 3.7 + vWorldPos.z * 2.9);
         float ice = (1.0 - smoothstep(iceEdge - 0.12, iceEdge, shoreDist)) * waterZone * uWinter;
@@ -392,11 +449,15 @@ export function buildReflectivePond(scene, lib) {
         }
 
         // Crisp anime sun sparkle glint
+        #ifdef CINE
+          col += uCineSunColor * cineSparkle(vWorldPos.xz, viewDir, uTime) * 3.0 * (1.0 - 0.6 * uWinter);
+        #else
         if (uGolden < 0.999) {
         vec3 reflDir = reflect(-normalize(uLightDir), n);
         float spec = pow(max(dot(reflDir, viewDir), 0.0), 56.0);
         col += uShimmerColor * spec * 0.68 * uMode * (1.0 - 0.6 * uWinter) * (1.0 - uGolden);
         }
+        #endif
         if (uGolden > 0.001) {
           float toSun = max(dot(reflect(-viewDir, n), goldenSunDir), 0.0);
           col += mix(vec3(1.0, 0.62, 0.32), vec3(0.95, 0.88, 0.84), uCool) * (pow(toSun, 340.0) * 2.6 + pow(toSun, 40.0) * 0.16) * uGolden;
@@ -417,6 +478,10 @@ export function buildReflectivePond(scene, lib) {
           col = mix(col, catWater, uCataclysm);
         }
         gl_FragColor = vec4(col, 1.0);
+        #ifdef CINE
+          // Tells the reflection rays how much of a mirror this spot is
+          gl_FragColor.a = 1.0 - fresnel * (1.0 - uCataclysm) * (1.0 - foamLine * 0.5);
+        #endif
       }
     `
   });
@@ -680,13 +745,67 @@ export function buildReflectivePond(scene, lib) {
   let nextRippleIdx = 0;
   let curTime = 0;
 
+  // Very High: the pond's mirror bends with the wavelets
+  let cineMirror = null;
+  const plainMirror = reflector.material;
+  function buildCineWater(renderer) {
+    cineUniforms.uCineWaves.value ??= bakeWaves(renderer);
+    const plain = plainMirror.uniforms;
+    cineMirror = new T.ShaderMaterial({
+      uniforms: { tDiffuse: plain.tDiffuse, textureMatrix: plain.textureMatrix, uTime: fallbackMat.uniforms.uTime, uCineWaves: cineUniforms.uCineWaves },
+      vertexShader: /* glsl */ `
+        uniform mat4 textureMatrix;
+        varying vec4 vMirror;
+        varying vec3 vWorldPos;
+        void main() {
+          vMirror = textureMatrix * vec4(position, 1.0);
+          vWorldPos = (modelMatrix * vec4(position, 1.0)).xyz;
+          gl_Position = projectionMatrix * viewMatrix * vec4(vWorldPos, 1.0);
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D tDiffuse;
+        uniform sampler2D uCineWaves;
+        uniform float uTime;
+        varying vec4 vMirror;
+        varying vec3 vWorldPos;
+        ${CINE_WAVE_GLSL}
+        void main() {
+          vec3 view = normalize(cameraPosition - vWorldPos);
+          vec2 slope = cineWave(uCineWaves, vWorldPos.xz, uTime);
+          vec2 at = vMirror.xy / vMirror.w;
+          // Ripples stretch a mirror image up and down more than sideways; three taps soften its pixels
+          vec2 bend = slope * vec2(0.035, 0.085);
+          vec3 seen = texture2D(tDiffuse, at + bend).rgb * 0.5 + texture2D(tDiffuse, at + bend * 1.25 + vec2(0.0, 0.0022)).rgb * 0.25 + texture2D(tDiffuse, at + bend * 0.75 - vec2(0.0012, 0.0)).rgb * 0.25;
+          float facing = clamp(dot(normalize(vec3(slope.x * 0.25, 1.0, slope.y * 0.25)), view), 0.0, 1.0);
+          float mirror = 0.16 + 0.84 * pow(1.0 - facing, 2.6);
+          gl_FragColor = vec4(mix(vec3(0.012, 0.040, 0.044), seen, mirror), 1.0);
+        }`
+    });
+    for (const m of [rippleOverlayMat, fallbackMat]) {
+      const { uCineWaves, uCineSun, uCineSunColor, uCineSky } = cineUniforms;
+      Object.assign(m.uniforms, { uCineWaves, uCineSun, uCineSunColor, uCineSky });
+    }
+  }
+
   return {
+    /** Shows the Very High water. Its shaders are built the first time. */
+    setCinematic(on, renderer) {
+      if (on && !cineMirror) buildCineWater(renderer);
+      if (!cineMirror) return;
+      reflector.material = on ? cineMirror : plainMirror;
+      for (const m of [rippleOverlayMat, fallbackMat]) {
+        if (!!m.defines?.CINE === on) continue;
+        if (on) (m.defines ??= {}).CINE = 1;
+        else delete m.defines.CINE;
+        m.needsUpdate = true;
+      }
+    },
     reflector,
     rippleOverlay,
     waterFallback,
     lakeMesh,
     setWaterMode(preset) {
-      const isHigh = preset === 'high';
+      const isHigh = preset === 'high' || preset === 'very_high';
       const isLow = preset === 'low';
       reflector.visible = isHigh;
       rippleOverlay.visible = isHigh;

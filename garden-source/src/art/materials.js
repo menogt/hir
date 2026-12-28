@@ -5,6 +5,8 @@ import { SHELTER_GLSL, shelterUniforms } from './shelter.js';
 import { writeMemory } from './memoryText.js';
 import { coolUniform, goldenUniform } from './goldenHour.js';
 
+import { surface, cineUniforms, addCineSurface } from './cineSurface.js';
+
 export const PALETTE = {
   blossomDeep: '#D98DA9',
   blossomMid: '#F1B3C8',
@@ -93,8 +95,11 @@ export function createMaterialLibrary(renderer) {
   ) {
     const snowCover = winter && { cover: 0.94, minY: 0.45, patchy: 0.25, frost: null, shrink: 0, ...winter };
     const key = `wi${snowCover ? Object.values(snowCover).join('/') : 0}-albion-s${snow ? `${snow.strength}-${snow.minY}` : 0}-w${wind ? `${wind.amp}-${wind.speed}` : 0}-r${rimStrength}-c${coolShadowLift}-sh${shatter ? 1 : 0}-gc${groundCracks ? 1 : 0}-fb${foliageBurn ? 1 : 0}-fo${foliage ? `${foliage.wrap}-${foliage.backlight}-${foliage.backColor.join()}` : 0}-m${moss ? `${moss.minY}-${moss.strength}` : 0}-gl${groundLit ? 1 : 0}-rg${ragged ? 1 : 0}`;
-    material.customProgramCacheKey = () => key;
+    material.userData.stylized = true;
+    // Very High has a second shader for the same material (cineSurface.js)
+    material.customProgramCacheKey = () => (surface.cinematic ? `${key}|cine${JSON.stringify(material.userData.cine || {})}` : key);
     material.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, cineUniforms);
       if (wind) {
         shader.uniforms.uTime = windUniforms.uTime;
         shader.uniforms.uWindAmp = windUniforms.uWindAmp;
@@ -458,6 +463,7 @@ export function createMaterialLibrary(renderer) {
         ${cataclysmFrag}
         #include <dithering_fragment>`
       );
+      if (surface.cinematic) addCineSurface(shader, material.userData.cine, { rimStrength, winter: !!snowCover });
     };
   }
 
@@ -1422,7 +1428,35 @@ export function createMaterialLibrary(renderer) {
     side: T.DoubleSide
   });
 
+
+  // Very High only: how each surface answers the light (cineSurface.js)
+  const looks = [
+    [stoneMat, { wetEdge: 1, gloss: 0.9 }],
+    [stoneDarkMat, { wetEdge: 1, gloss: 0.88 }],
+    [boulderMat, { wetEdge: 1 }],
+    [flagstoneMat, { wetEdge: 1, damp: 0.62 }],
+    [bakseokMat, { damp: 0.9 }],
+    [woodMat, { gloss: 0.72 }],
+    [woodDarkMat, { gloss: 0.62 }],
+    [vermilionPillarMat, { gloss: 0.6 }],
+    [dancheongBeamMat, { gloss: 0.8 }],
+    [roofTileMat, { gloss: 0.62 }],
+    [palaceRoofMat, { gloss: 0.6 }],
+    [hanjiMat, { glow: 1 }],
+    [palaceHanjiMat, { glow: 1 }],
+    [shojiMat, { glow: 1 }],
+    [skyLanternMat, { glow: 1 }],
+    [grassMat, { leaf: 1.1 }]
+  ];
+  for (const [m, look] of looks) m.userData.cine = look;
+  const relief = [
+    [stoneMat, 0.75], [stoneDarkMat, 0.8], [boulderMat, 0.7], [flagstoneMat, 0.85], [bakseokMat, 0.8], [kkotdamMat, 0.9], [gravelMat, 1.0],
+    [groundMat, 0.6], [barkMat, 1.0], [treeBarkMat, 1.2], [woodMat, 0.7], [woodDarkMat, 0.75], [vermilionPillarMat, 0.5],
+    [roofTileMat, 1.1], [palaceRoofMat, 1.15], [hanjiMat, 0.5], [palaceHanjiMat, 0.5]
+  ];
+
   return {
+    relief,
     applyStylizedShader,
     textures: {
       grassTex,

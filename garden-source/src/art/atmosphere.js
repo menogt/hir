@@ -186,7 +186,7 @@ export function buildGardenAtmosphere(scene) {
       const cat = cataclysmUniforms.uCataclysm.value;
       const natural = moodKey === 'sunset' || moodKey === 'morning';
       const showAtmo = qualityMode !== 'low' && cat <= 0.15;
-      sunbeamGroup.visible = showAtmo && !(natural && beamMat.uniforms.uOpacity.value < 0.004); // the air itself glows instead
+      sunbeamGroup.visible = showAtmo && qualityMode !== 'very_high' && !(natural && beamMat.uniforms.uOpacity.value < 0.004); // the air itself glows instead; Very High marches real beams
       motePoints.visible = showAtmo;
       teaSpillMesh.visible = cat <= 0.15;
       if (!showAtmo) return;
