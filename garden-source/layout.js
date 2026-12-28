@@ -1401,7 +1401,10 @@ export function canPlace(x, z, radius = 0.6, options = {}) {
  * Validates and registers a placed item so subsequent placements cannot overlap it.
  */
 export function registerPlacement(x, z, radius, kind = 'prop', options = {}) {
-  if (!canPlace(x, z, radius, options)) return false;
+  if (!canPlace(x, z, radius, options)) {
+    if (import.meta.env?.DEV && /tree|evergreen|lantern/.test(kind)) console.warn(`No room for the ${kind} at ${x}, ${z}`);
+    return false;
+  }
   placedObstacles.push({ x, z, radius, kind });
   return true;
 }

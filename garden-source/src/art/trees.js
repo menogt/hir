@@ -4,7 +4,7 @@ import { createCherry, createPine, createMaple, plantInstances } from './plants/
 import { getGroundHeight, registerPlacement } from '../../layout.js';
 
 // These cherries turned into red maples: single accents, spread over the garden
-const MAPLES = new Set(['-14.6,19.2', '19,1.7', '-24.2,-12.2', '8.3,-24.6', '16.8,-38.4', '-38.8,-27.2', '133,-56.1']);
+const MAPLES = new Set(['-16.6,19.4', '19,1.7', '-24.2,-12.2', '8.3,-24.6', '16.8,-38.4', '-38.8,-27.2', '133,-56.1']);
 
 /**
  * Cherry trees, red maples and Korean red pines. A few different trees are grown once
@@ -56,11 +56,11 @@ export function buildTrees(scene, { plants }) {
     // Center-back continuous billowy cherry blossom ridge framing the distant mountain
     [-7.2, -13.4, 1.22, 0.5, -0.9],
     [-3, -14.1, 1.28, 0.2, 0.8, BANK],
-    [1.2, -14, 1.24, 0.0, 0.7, BANK],
+    [3.6, -13.2, 1.24, 0.0, 0.7, BANK],
     [-11.3, -14.2, 1.12, -0.2, -0.9, BANK],
     [-6, -23.4, 1.28, 0.3, 0.4, BANK],
     [8.3, -24.6, 1.12, -0.4, 0.4, BANK],
-    [17, -18.6, 1.22, -0.6, 0.5, BANK],
+    [18.6, -17, 1.22, -0.6, 0.5, BANK],
     // Right foreground & mid-right sakura canopies arching over the right bank & jeongja
     [14.4, 14.7, 1.12, -1.9, -0.4, BANK],
     [16, 0.2, 1.30, -1.8, -0.3, BANK],
@@ -69,7 +69,7 @@ export function buildTrees(scene, { plants }) {
     // Outer soft enclosure trees
     [-24.2, -12.2, 1.18, 0.8, 0.2, BANK],
     [19, 1.7, 1.12, -0.8, 0.1, BANK],
-    [-14.6, 19.2, 1.16, 1.1, -0.6, BANK],
+    [-16.6, 19.4, 1.16, 1.1, -0.6, BANK],
     // Moon Island cherry blossom & Expanded North-West Blossom Promenade + 10x Swan Lake Archipelago trees!
     [40.7, -6.8, 0.88, 0.2, 0.1, { ignoreKeepOutKinds: ['island'], allowBankEdge: true, minPondMargin: 0.25 }],
     [27.7, 16, 1.18, -0.3, -0.5, { allowBankEdge: true, minPondMargin: 0.55 }],

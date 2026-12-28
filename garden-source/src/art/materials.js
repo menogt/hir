@@ -44,6 +44,8 @@ export const moodUniforms = {
   uCool: coolUniform
 };
 
+/** The places are put away while the world lies in ruins. */
+export const worldIsRuined = () => cataclysmUniforms.uCataclysm.value > 0.15;
 export const cataclysmUniforms = {
   uCataclysm: { value: 0.0 },
   uCataclysmTime: { value: 0.0 },

@@ -6,7 +6,7 @@
 // ============================================================================
 import * as T from 'three';
 import { STATION_LAYOUT } from '../../../layout.js';
-import { createRng } from '../../art/materials.js';
+import { createRng, worldIsRuined } from '../../art/materials.js';
 import { TAU, ball, createKit, rod, turned } from '../../art/props/kit.js';
 import { PLOT } from '../../art/props/activityPlaces.js';
 import { createCosmos, createDaisy, createIris, createPeony } from '../../art/plants/index.js';
@@ -393,7 +393,7 @@ export function createGardenPlot({ scene, lib, fx, net, player, getWalkable, get
     },
     update(dt, t) {
       const near = Math.hypot(player.position.x - cx, player.position.z - cz);
-      root.visible = near < 34;
+      root.visible = !worldIsRuined() && near < 34;
       timer -= dt;
       if (timer <= 0) {
         timer = 1.5;

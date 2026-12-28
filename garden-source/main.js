@@ -49,7 +49,8 @@ import {
   createRng,
   createMaterialLibrary,
   globalBatchStaticScene,
-  moodUniforms
+  moodUniforms,
+  worldIsRuined
 } from './src/art/materials.js';
 import { getTerrainHeight, buildTerrainAndFoliage } from './src/art/terrain.js';
 import { buildTrees } from './src/art/trees.js';
@@ -366,6 +367,7 @@ const catColors = {
 let catCompleteAnnounced = false;
 function triggerWorldCataclysm(corrupt, { instant = false } = {}) {
   if (corrupt) {
+    game?.activities?.stopAll();
     if (!instant) ensureAudio();
     if ($('message') && !$('message').hidden && typeof closeMessage === 'function') closeMessage();
     if (typeof stopTour === 'function' && tourActive) stopTour();
@@ -2036,6 +2038,7 @@ function goToSpot(x, z, message, force = false) {
 
 /** In front of an activity, looking at it. */
 function goToActivity(id) {
+  if (worldIsRuined()) return void showStatusToast('Nothing can be done here until the world is restored.', 3200);
   const front = (spotId, away) => {
     const { x, z } = SPOTS.find((s) => s.id === spotId).location;
     const turn = propFacing(spotId);
@@ -3084,11 +3087,11 @@ function interact() {
     );
     return;
   }
-  if (game?.interact()) return;
   if (nearLivingAction === 'envelope') {
     collectDailyEnvelopeNow();
     return;
   }
+  if (game?.interact()) return;
   if (nearLivingAction === 'visitor') {
     triggerDiscoveryBurst(dailyVisitor.x, getWalkableHeight(dailyVisitor.x, dailyVisitor.z) + 0.5, dailyVisitor.z);
     chime([523.25, 659.25, 783.99]);
@@ -4270,7 +4273,7 @@ function frame(now) {
   else if (dGhostNow < 2.75 && (spiritFollowing || foundDiscoveries.has('discovery-03'))) nearLivingAction = 'spirit';
   else if (nearSeat && currentAvatar?.activeEmote !== 'sit') nearLivingAction = 'seat';
   else if (dRoyalDrum < 3.1) nearLivingAction = 'royalDrum';
-  else if (nearest < 0 && dPondKoi < 2.1) nearLivingAction = 'koi';
+  else if (nearest < 0 && dPondKoi < 2.1 && !game?.interactPrompt?.()) nearLivingAction = 'koi'; // the photo stand is close by
   else if (nearest < 0 && dEnv < 2.25) nearLivingAction = 'envelope';
 
   const boatOverridePrompt = game && (
@@ -4591,7 +4594,8 @@ function frame(now) {
   }
   for (let i = 0; i < spotGroups.length; i++) {
     const { x, z } = SPOTS[i].location;
-    spotGroups[i].visible = Math.hypot(x - refCamX, z - refCamZ) < 24.0;
+    // The deck stays: it can still be walked on
+    spotGroups[i].visible = (!hideCuteNow || SPOTS[i].id === 'fishing-deck') && Math.hypot(x - refCamX, z - refCamZ) < 24.0;
   }
   for (const room of [pavilion.teaHouse.interior, pavilion.jeongja.interior, palace.interior]) {
     const near = Math.hypot(room.x - refCamX, room.z - refCamZ) < room.reach;

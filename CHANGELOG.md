@@ -27,10 +27,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Golden Hour**, a fourth choice under Weather & Sky: a low sun with long shadows, backlit blossom, haze that turns gold toward the sun, lit clouds and water that mirrors them, in natural colours. It draws as fast as Afternoon.
 - **Clear Morning**, a fifth choice: the same natural light with cool blue air, a lavender horizon and a pale sun.
 - **Voice chat**: talk with your friend while you play. Both players choose to join (Z), and either can mute or leave at any time.
-- **Very High**, a fourth choice under Graphics: bounced light and soft contact shadows, reflections on water and damp stone, sun shafts and ground mist, light patterns on the pond floor and finer surface relief. Needs a stronger computer than High; the other levels are unchanged.
+- **Five activities**: grow flowers and fruit in a garden plot, fish from the deck, cook in the little kitchen, play yutnori and take pictures in photo mode. All of them work alone or with your friend; find them beside the paths or under Party & Games → Hangout.
+- **Four new characters**: a royal maiden, a celestial maiden, a hwarang guard and a crown prince.
 
 ### Changed
-- Landmarks along the path are decoration for visitors now; the organ can still be played.
+- New trees, bushes, flowers, furniture, lake pavilion, stone bridge, waterfall, tiled palace roofs and throne room, all modelled for this garden.
+- Faces have fuller cheeks, a tapered jaw and larger eyes.
+- The camera's wall check looks only at the walls nearby and takes a small part of the time it used to.
+- The Very High graphics choice is switched off for now.
 - **Garden graphics upgrade**: new sakura and Korean pines, azalea bushes, bevelled mossy granite, swaying grass and wildflowers, and path edges that fade into the lawn.
 - Tea house, pavilion and palace roofs have real tile sizes and upswept corners; beams are painted in muted dancheong colours and stonework is laid at one scale.
 - The pond has a pebble shore, clear shallows and a thin foam line; the Afternoon mood has a new painted sky.

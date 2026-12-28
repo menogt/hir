@@ -882,7 +882,7 @@ export function createGame(ctx) {
     onHideSeekStop: () => hideSeek.cancel(),
     onGoActivity: (id) => ctx.goToActivity?.(id),
     onFishBook: () => activities.fishing.openBook(),
-    onPhoto: () => activities.photo.open(),
+    onPhoto: () => (hideSeek.active ? ctx.toast('Finish the round of hide & seek first.', 2600) : activities.photo.open()),
     onAlbum: () => activities.photo.openAlbum(),
     onGoStargaze: () => ctx.goToSpot?.(constellations.spot.x, constellations.spot.z + 1.9, '✦ Press E on the blanket to lie back and draw constellations'),
     onGoTeaTable: () => ctx.goToTeaTable?.(),
@@ -1287,7 +1287,7 @@ export function createGame(ctx) {
       hangout.update(dt, t);
 
       let boatInput = null;
-      if (swanBoat.isLocalAboard() && !hud.adventureOpen && !hangout.chatOpen) {
+      if (swanBoat.isLocalAboard() && !hud.adventureOpen && !hangout.chatOpen && !activities.modal) {
         const keyFwd = Number(keys.has('KeyW') || keys.has('ArrowUp')) - Number(keys.has('KeyS') || keys.has('ArrowDown'));
         const keyTurn = Number(keys.has('KeyA') || keys.has('ArrowLeft')) - Number(keys.has('KeyD') || keys.has('ArrowRight'));
         boatInput = {
@@ -1299,7 +1299,7 @@ export function createGame(ctx) {
       swanBoat.update(dt, t, boatInput, ctx.pond);
 
       let flightInput = null;
-      if (hotBalloon.isLocalAboard() && !hud.adventureOpen && !hangout.chatOpen) {
+      if (hotBalloon.isLocalAboard() && !hud.adventureOpen && !hangout.chatOpen && !activities.modal) {
         let inX = Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft')) + (stickInput?.x || 0);
         let inZ = Number(keys.has('KeyS') || keys.has('ArrowDown')) - Number(keys.has('KeyW') || keys.has('ArrowUp')) + (stickInput?.y || 0);
         const fLen = Math.max(1, Math.hypot(inX, inZ));

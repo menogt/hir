@@ -8,7 +8,7 @@
 // ============================================================================
 import * as T from 'three';
 import { STATION_LAYOUT, YUT_TURN } from '../../../layout.js';
-import { createRng } from '../../art/materials.js';
+import { createRng, worldIsRuined } from '../../art/materials.js';
 import { ball, createKit, turned } from '../../art/props/kit.js';
 import { YUT_BOARD } from '../../art/props/activityPlaces.js';
 import { pack, unpack, createPanel } from './panel.js';
@@ -490,7 +490,7 @@ export function createYutnori({ scene, lib, fx, net, player, getWalkable, getPar
       if (S && duo) stop(false);
     },
     update(dt, t) {
-      mat.visible = Math.hypot(player.position.x - cx, player.position.z - cz) < 30;
+      mat.visible = !worldIsRuined() && Math.hypot(player.position.x - cx, player.position.z - cz) < 30;
       if (!mat.visible) return;
       if ((S || choosing) && seatOf() < 0) return stop();
       // sticks in the air

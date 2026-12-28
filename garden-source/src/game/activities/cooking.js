@@ -10,7 +10,7 @@
 // ============================================================================
 import * as T from 'three';
 import { STATION_LAYOUT } from '../../../layout.js';
-import { createRng } from '../../art/materials.js';
+import { createRng, worldIsRuined } from '../../art/materials.js';
 import { propFacing } from '../../art/props/index.js';
 import { TAU, ball, createKit, rod, turned } from '../../art/props/kit.js';
 import { KITCHEN } from '../../art/props/activityPlaces.js';
@@ -391,7 +391,7 @@ export function createCooking({ scene, lib, fx, net, player, getWalkable, getPar
       askedAt = -99;
     },
     update(dt) {
-      holder.visible = !!dish && Math.hypot(player.position.x - at.x, player.position.z - at.z) < 30;
+      holder.visible = !!dish && !worldIsRuined() && Math.hypot(player.position.x - at.x, player.position.z - at.z) < 30;
       if ((S || choosing) && !near(player.position, 2.6)) {
         toast?.('🥣 You left the kitchen', 2000);
         stop();

@@ -383,7 +383,7 @@ export function buildTerrainAndFoliage(scene, lib) {
     // Subtle soft-stone pocket tint inside memory clearings
     for (let k = 0; k < KEEP_OUT_ZONES.length; k++) {
       const kz = KEEP_OUT_ZONES[k];
-      if (kz.kind === 'memory' || kz.id === 'discovery-04') {
+      if (kz.kind === 'memory' || kz.kind === 'spot' || kz.id === 'discovery-04') {
         const dist = Math.hypot(x - kz.x, z - kz.z);
         if (dist < 2.2) {
           tmp.lerp(cPocket, (1 - dist / 2.2) * 0.48);
