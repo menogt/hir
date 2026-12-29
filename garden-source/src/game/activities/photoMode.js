@@ -96,7 +96,7 @@ export function createPhotoMode({ camera, lib, fx, net, player, getPartner, getP
   layer.innerHTML = `
     <div class="photo-shape"></div>
     <div class="photo-count" aria-live="assertive"></div>
-    <div class="photo-help">Drag to turn · wheel or pinch for distance · arrow up and down for height</div>
+    <div class="photo-help">Drag to turn, wheel or pinch for distance, arrow keys up and down for height</div>
     <div class="photo-bar"></div>`;
   const style = document.createElement('style');
   style.textContent = `
@@ -185,7 +185,7 @@ export function createPhotoMode({ camera, lib, fx, net, player, getPartner, getP
       b.onclick = run;
       actions.appendChild(b);
     };
-    button('📷 Take the picture', 'E', shoot, true);
+    button('Take the picture', 'E', shoot, true);
     button('Album', 'Q', openAlbum);
     button('Turn to the camera', 'F', faceCamera);
     button('Leave', 'Esc', leave);
@@ -420,7 +420,7 @@ export function createPhotoMode({ camera, lib, fx, net, player, getPartner, getP
       return open || albumPanel.open;
     },
     posing: false,
-    status: () => (album.value.length ? `${album.value.length} in your album · poses, looks and frames` : 'Poses, looks and frames, at the photo stand or right here'),
+    status: () => (album.value.length ? `${album.value.length} in your album. Poses, looks and frames` : 'Poses, looks and frames, at the photo stand or right here'),
     debug: { compose, get orbit() { return orbit; } }
   };
 }

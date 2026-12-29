@@ -341,7 +341,7 @@ export function createMoonIsland({ scene, camera, lib, fx, net, player, getPartn
     if (Math.abs(myGoldenAt - partnerGoldenAt) > 12) return;
     myGoldenAt = -99;
     partnerGoldenAt = -99;
-    banner?.("✦ S'MORES FOR TWO ✦", 'Two perfect golden marshmallows by the fire');
+    banner?.("S'mores for two", 'Two perfect golden marshmallows by the fire');
     chime?.([523.25, 659.25, 783.99, 1046.5]);
     progress.addXp(30, "S'mores for Two");
     fx.ring(cf.x, baseY + 0.3, cf.z, 2.2, { colors: ['#ffd27a', '#ffb3d6', '#fff6c8'], count: 90 });
@@ -594,7 +594,7 @@ export function createMoonIsland({ scene, camera, lib, fx, net, player, getPartn
       warmthTimer += dt;
       if (warmthTimer > 12) {
         warmthDone = true;
-        banner?.('✦ FIRESIDE WARMTH ✦', 'Crackling fire, starry lake, good company');
+        banner?.('Warm by the fire', 'Crackling fire, starry lake, good company');
         chime?.([392, 493.88, 587.33, 783.99]);
         progress.addXp(25, 'Fireside Warmth');
         progress.track('fireside');

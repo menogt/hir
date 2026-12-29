@@ -490,7 +490,7 @@ export function createHangout(ctx) {
   chatDock.id = 'chatDock';
   chatDock.innerHTML = `
     <span class="chat-key">↵</span>
-    <input id="chatInput" type="text" maxlength="160" placeholder="Press Enter to chat…" autocomplete="off" />
+    <input id="chatInput" type="text" maxlength="160" placeholder="Press Enter to chat" autocomplete="off" />
     <button type="button" id="togglePickerBtn" title="Emojis &amp; Cute Stickers">😊</button>
     <button type="button" id="toggleEmotesBtn" title="3D Character Emotes &amp; Sit (1–6, N)">✨</button>
     <button type="button" id="expandChatBtn" title="Expand / Collapse chat history">⤢</button>
@@ -1010,7 +1010,7 @@ export function createHangout(ctx) {
     teaBanner.hidden = false;
     teaBanner.innerHTML = `
       <div class="tc-head">
-        <span>🍵 TEA &amp; TALK · ${deck.label}</span>
+        <span>${deck.label.replace(/^[^\p{L}]+/u, '')}</span>
         <button type="button" class="tc-btn ghost" id="tcCloseBtn" style="padding:2px 8px">×</button>
       </div>
       <p class="tc-q">${escapeHtml(card.q)}</p>
@@ -1110,7 +1110,7 @@ export function createHangout(ctx) {
       partnerScore: 0,
       orbs: spawnStarOrbs(seed)
     };
-    ctx.banner('🌠 STARFALL CATCH', 'Catch glowing stars! Gold stars above ground = 2 pts');
+    ctx.banner('Catch the stars', 'Gold stars up high count double');
     ctx.chime([523.25, 659.25, 783.99, 1046.5]);
     if (broadcast) net.sendEvent('starStart', { seed });
   }
@@ -1171,7 +1171,7 @@ export function createHangout(ctx) {
     player.position.set(g0.x, ctx.getWalkable(g0.x, g0.z + 2.2), g0.z + 2.2);
     player.rotation.y = Math.PI;
     placeRaceRings();
-    ctx.banner('🏁 SKY-RING RACE', 'Sprint, jump & glide through all 10 golden rings!');
+    ctx.banner('Sky ring race', 'Sprint, jump & glide through all 10 golden rings!');
     ctx.chime([440, 554.37, 659.25, 880]);
     if (broadcast) net.sendEvent('raceStart', {});
   }
@@ -1210,7 +1210,7 @@ export function createHangout(ctx) {
 
   function startGuardianTrial(broadcast = true) {
     trialState = { wave: 1, nextWaveDelay: 1.2, spawnedWave: 0 };
-    ctx.banner('⚔ GUARDIAN TRIAL · WAVE 1 / 3', 'Head to the North Plaza (near the Shrine)!');
+    ctx.banner('Guardian trial, wave 1 of 3', 'Head to the North Plaza (near the Shrine)!');
     ctx.chime([392, 493.88, 587.33, 783.99]);
     if (broadcast) net.sendEvent('trialStart', {});
   }
@@ -1280,16 +1280,16 @@ export function createHangout(ctx) {
         return true;
       case 'trialStart':
         trialState = { wave: 1, nextWaveDelay: 1.2, spawnedWave: 0 };
-        ctx.banner('⚔ GUARDIAN TRIAL · WAVE 1 / 3', 'Meet at the North Plaza!');
+        ctx.banner('Guardian trial, wave 1 of 3', 'Meet at the North Plaza!');
         return true;
       case 'trialWave':
         if (trialState) trialState.wave = p.wave;
-        ctx.banner(`⚔ GUARDIAN TRIAL · WAVE ${p.wave} / 3`, p.wave === 3 ? 'The Frost Sovereign awakens!' : 'More Frost Sprites incoming!');
+        ctx.banner(`Guardian trial, wave ${p.wave} of 3`, p.wave === 3 ? 'The Frost Sovereign awakens!' : 'More Frost Sprites incoming!');
         return true;
       case 'trialWin':
         trialState = null;
         progress.addXp(90, 'Guardian Trial');
-        ctx.banner('✦ GUARDIAN TRIAL CLEARED ✦', 'Victory over the Frost Sovereign! +90 XP');
+        ctx.banner('Guardian trial won', 'Victory over the Frost Sovereign! +90 XP');
         ctx.chime([523.25, 659.25, 783.99, 1046.5]);
         return true;
       default:
@@ -1387,11 +1387,11 @@ export function createHangout(ctx) {
       const secs = Math.max(0, Math.ceil(starGame.timeLeft));
       const pLabel = ctx.hasPartner() ? ` · ${escapeHtml(ctx.getPartnerName())}: ${starGame.partnerScore}` : '';
       mgHud.hidden = false;
-      mgHud.innerHTML = `<span class="mg-title">🌠 STARFALL CATCH · ${secs}s</span>You: <b>${starGame.myScore}</b>${pLabel}`;
+      mgHud.innerHTML = `<span class="mg-title">Catch the stars: ${secs} s left</span>You: <b>${starGame.myScore}</b>${pLabel}`;
 
       if (starGame.timeLeft <= 0 || idx === 0) {
         const total = starGame.myScore + starGame.partnerScore;
-        ctx.banner('🌠 STARFALL COMPLETE', `You caught ${starGame.myScore} pts${ctx.hasPartner() ? ` · Team total: ${total} pts` : ''}!`);
+        ctx.banner('All stars caught', `You caught ${starGame.myScore} points${ctx.hasPartner() ? `, together ${total}` : ''}!`);
         ctx.chime([523.25, 659.25, 783.99, 1046.5]);
         starGame = null;
         starMesh.count = 0;
@@ -1415,7 +1415,7 @@ export function createHangout(ctx) {
         if (raceGame.gateIdx >= PARKOUR_GATES.length) {
           const finalTime = raceGame.elapsed;
           progress.addXp(55, 'Sky-Ring Race');
-          ctx.banner('🏁 RACE FINISHED!', `Time: ${finalTime.toFixed(1)}s · +55 Bloom XP`);
+          ctx.banner('You reached the finish', `Time: ${finalTime.toFixed(1)}s, +55 XP`);
           net.sendEvent('raceFinish', { time: +finalTime.toFixed(2), name: ctx.getMyName() });
           raceGame = null;
           ringMesh.visible = false;
@@ -1426,7 +1426,7 @@ export function createHangout(ctx) {
         placeRaceRings();
       }
       mgHud.hidden = false;
-      mgHud.innerHTML = `<span class="mg-title">🏁 SKY-RING RACE</span>Gate <b>${raceGame.gateIdx + 1} / ${PARKOUR_GATES.length}</b> · ${raceGame.elapsed.toFixed(1)}s`;
+      mgHud.innerHTML = `<span class="mg-title">Sky ring race</span>Gate <b>${raceGame.gateIdx + 1} / ${PARKOUR_GATES.length}</b> · ${raceGame.elapsed.toFixed(1)}s`;
       return;
     }
 
@@ -1444,7 +1444,7 @@ export function createHangout(ctx) {
             trialState.wave += 1;
             trialState.nextWaveDelay = 1.6;
             ctx.banner(
-              `⚔ GUARDIAN TRIAL · WAVE ${trialState.wave} / 3`,
+              `Guardian trial, wave ${trialState.wave} of 3`,
               trialState.wave === 3 ? 'The Giant Frost Sovereign appears!' : 'Wave cleared! Next wave incoming…'
             );
             ctx.chime([440, 554.37, 659.25]);
@@ -1453,7 +1453,7 @@ export function createHangout(ctx) {
             trialState = null;
             progress.addXp(90, 'Guardian Trial');
             fx.ring(player.position.x, player.position.y + 0.3, player.position.z, 3.2, { colors: ['#ffd27a', '#ffb3d6', '#9fe8ff'], count: 110 });
-            ctx.banner('✦ GUARDIAN TRIAL CLEARED ✦', 'Victory over the Frost Sovereign! +90 XP');
+            ctx.banner('Guardian trial won', 'Victory over the Frost Sovereign! +90 XP');
             ctx.chime([523.25, 659.25, 783.99, 1046.5]);
             net.sendEvent('trialWin', {});
             mgHud.hidden = true;
@@ -1466,9 +1466,9 @@ export function createHangout(ctx) {
       mgHud.hidden = false;
       if (boss) {
         const pct = Math.max(0, Math.min(100, (boss.hp / boss.maxHp) * 100));
-        mgHud.innerHTML = `<span class="mg-title">👑 FROST SOVEREIGN · WAVE 3 / 3</span>HP ${boss.hp} / ${boss.maxHp}<div class="mg-bar"><i style="width:${pct}%"></i></div>`;
+        mgHud.innerHTML = `<span class="mg-title">The Frost Sovereign, last wave</span>HP ${boss.hp} / ${boss.maxHp}<div class="mg-bar"><i style="width:${pct}%"></i></div>`;
       } else {
-        mgHud.innerHTML = `<span class="mg-title">⚔ GUARDIAN TRIAL · WAVE ${trialState.wave} / 3</span>Defeat the Frost Sprites in the North Plaza!`;
+        mgHud.innerHTML = `<span class="mg-title">Guardian trial, wave ${trialState.wave} of 3</span>Defeat the Frost Sprites in the North Plaza!`;
       }
       return;
     }

@@ -620,7 +620,7 @@ export function createVoiceChat({
     if (keyHint) {
       const wrap = document.createElement('span');
       wrap.className = 'gh-voice-kbd';
-      wrap.appendChild(document.createTextNode(' · '));
+      wrap.appendChild(document.createTextNode(' '));
       const k = document.createElement('kbd');
       k.textContent = keyHint;
       wrap.appendChild(k);
@@ -676,7 +676,7 @@ export function createVoiceChat({
         setChipContent(`🎙 ${partnerLabel()} is in voice`, 'Z');
         chip.title = 'Join voice chat (Z)';
       } else {
-        setChipContent('🎙 Join voice', 'Z');
+        setChipContent('Join voice', 'Z');
         chip.title = core.error ? describeVoiceError(core.error) : 'Join voice chat (Z)';
       }
     } else if (st === 'asking') {

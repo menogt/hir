@@ -297,7 +297,7 @@ export function createConstellations({ scene, camera, net, fx, player, lib, find
     pen = -1;
     rebuildLines();
     renderLabels();
-    banner?.('✦ A NEW CONSTELLATION ✦', `"${saved[saved.length - 1].name}" now shines in the night sky`);
+    banner?.('A new constellation', `"${saved[saved.length - 1].name}" now shines in the night sky`);
     chime?.([523.25, 659.25, 783.99, 1046.5, 1318.5]);
     progress.addXp(30, 'Constellation');
     if (local) fx.burst(player.position.x, player.position.y + 1.4, player.position.z, { count: 40, colors: ['#fff6dc', '#ffe9a8', '#9fe3ff'], speed: 1.4, up: 2.4, life: 1.4, size: 0.14 });

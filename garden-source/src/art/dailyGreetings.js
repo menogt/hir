@@ -57,7 +57,7 @@ function getTimeSlot(hour) {
   if (hour >= 5 && hour < 12) {
     return {
       slot: 'morning',
-      eyebrow: '✦ GOOD MORNING ✦',
+      eyebrow: 'Good morning',
       headingHtml: 'Morning <em>Blossoms</em>',
       moodIndex: 1, // Golden Hour
       moodIcon: '☀',
@@ -67,7 +67,7 @@ function getTimeSlot(hour) {
   if (hour >= 12 && hour < 17) {
     return {
       slot: 'afternoon',
-      eyebrow: '✦ GOOD AFTERNOON ✦',
+      eyebrow: 'Good afternoon',
       headingHtml: 'A Little <em>Place</em>',
       moodIndex: 1, // Golden Hour
       moodIcon: '☀',
@@ -77,7 +77,7 @@ function getTimeSlot(hour) {
   if (hour >= 17 && hour < 21) {
     return {
       slot: 'evening',
-      eyebrow: '✦ GOOD EVENING ✦',
+      eyebrow: 'Good evening',
       headingHtml: 'Twilight <em>Sanctuary</em>',
       moodIndex: 0, // Amethyst Twilight
       moodIcon: '☾',
@@ -86,7 +86,7 @@ function getTimeSlot(hour) {
   }
   return {
     slot: 'night',
-    eyebrow: '✦ QUIET NIGHT ✦',
+    eyebrow: 'Quiet night',
     headingHtml: 'Starry <em>Garden</em>',
     moodIndex: 2, // Starry Night
     moodIcon: '★',
@@ -109,7 +109,6 @@ export function getEntryGreeting({
   const dateKey = `${yyyy}-${mm}-${dd}`;
   const mmdd = `${mm}-${dd}`;
 
-  const dateTag = now.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toUpperCase();
   const isFirstVisit = visitCount <= 0;
 
   let lead;
@@ -143,10 +142,10 @@ export function getEntryGreeting({
   return {
     slot: timeInfo.slot,
     dateKey,
-    eyebrow: `${timeInfo.eyebrow.replace(/ ✦$/, '')} · ${dateTag} ✦`,
+    eyebrow: timeInfo.eyebrow,
     headingHtml: isFirstVisit ? 'A Little <em>Place</em>' : timeInfo.headingHtml,
     lead,
-    buttonLabel: isFirstVisit ? 'step into the garden →' : 'return to the garden →',
+    buttonLabel: isFirstVisit ? 'step into the garden' : 'return to the garden',
     moodIndex: timeInfo.moodIndex,
     skyPill: `${timeInfo.moodIcon} ${timeInfo.moodName}`,
     trailPill: trailLabel,

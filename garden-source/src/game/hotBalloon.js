@@ -610,7 +610,7 @@ export function createHotBalloon({ scene, net, toast, chime, isFree = () => true
         : 'Flying Balloon · [Space] Rise · [C] Lower · [WASD] glide · [F] Fly back to the pad';
     }
     if (canLocalBoard(px, pz)) {
-      return state.partnerSeat !== -1 ? 'Press [E] to hop into the balloon with your friend' : 'Press [E] to board 2-Seater Hot Air Balloon';
+      return state.partnerSeat !== -1 ? 'Hop into the balloon with your friend' : 'Board the balloon';
     }
     if (nearEmptyPad(px, pz)) return 'Call the balloon back';
     return '';

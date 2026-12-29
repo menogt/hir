@@ -142,7 +142,7 @@ export function createTeaCeremony({ net, fx, player, getPartner, getPartnerName,
   function reveal() {
     const total = duo && partnerScore !== null ? (myScore + partnerScore) / 2 : myScore;
     const tea = total >= 0.8 ? TEAS[2] : total >= 0.52 ? TEAS[1] : TEAS[0];
-    banner?.(`🍵 ${'★'.repeat(tea.stars)}${'☆'.repeat(3 - tea.stars)}`, duo ? `You brewed ${tea.name} together` : `You brewed ${tea.name}`);
+    banner?.(`${'★'.repeat(tea.stars)}${'☆'.repeat(3 - tea.stars)}`, duo ? `You brewed ${tea.name} together` : `You brewed ${tea.name}`);
     chime?.([523.25, 659.25, 783.99, 1046.5].slice(0, tea.stars + 1));
     fx.burst(player.position.x, player.position.y + 1.1, player.position.z, { count: 30, colors: ['#e8fbe0', '#ffffff', '#ffe9b8'], speed: 0.9, up: 1.8, life: 1.6, size: 0.14 });
     progress.addXp(tea.xp, 'Tea ceremony');

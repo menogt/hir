@@ -1,0 +1,526 @@
+/* ============================================================================
+   CLOTH: the look of the whole interface, sewn like a jogakbo (Korean patchwork cloth).
+
+   The game's files bring styles of their own, partly later than this one and partly with !important.
+   So vite.config.js marks every declaration here !important, and important rules inside a layer win over
+   all of those. Never set anything here that a script moves or fills: left/top of tags, widths of bars.
+   Between two important layers the EARLIER one wins: `gone` keeps hidden things hidden.
+   ============================================================================ */
+@font-face { font-family: 'Jua'; src: url('./fonts/Jua.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Gowun Dodum'; src: url('./fonts/GowunDodum.woff2') format('woff2'); font-display: swap; }
+
+@layer gone, cloth;
+
+@layer gone {
+  [hidden], .gh-pill:not(.in-room), .rpg-banner .banner-ornament, .compass-n, .minimap-tag, .status-dot:empty { display: none; }
+  @media (max-width: 720px) { .rpg-crest { display: none; } }
+  @media (pointer: coarse) {
+    #hotbar kbd, #pouch kbd, .gh-skill .key, .act-btn kbd, .gh-voice-chip kbd, #emoteBar small, #mouseLockBtn, #interact::before, #chatDock .chat-key { display: none; }
+  }
+  @media (max-height: 480px) { .rpg-crest, #hotbar .slot-label { display: none; } }
+  body.photo-mode #pouch, body.capturing-postcard #pouch, body:not(.playing) #pouch,
+  body.photo-mode .option-menu { display: none; }
+}
+
+@layer cloth {
+  :root {
+    /* dyes */
+    --ramie: #e9f1e6;
+    --ink: #3b1e38;
+    --indigo: #2f4374;
+    --jade: #5fa08b;
+    --persimmon: #e2713f;
+    --gardenia: #efbe4b;
+    --azalea: #d8588e;
+    /* the same dyes, deep enough to carry small white letters */
+    --jade-deep: #37745f;
+    --persimmon-deep: #b44a1b;
+    --azalea-deep: #b93a6e;
+    --thread: #fffdf4;
+    --shade: rgba(59, 30, 56, .3);
+    /* measures follow the screen: 1 at 1920 x 1080 */
+    --u: clamp(.68px, min(.0521vw, .0926vh), 1.15px);
+    --edge: calc(32 * var(--u));
+    --ring: calc(150 * var(--u));
+    --patch: calc(92 * var(--u));
+    --below-bar: calc(var(--edge) + var(--patch) + 34px);
+    --display: 'Jua', 'Gowun Dodum', system-ui, sans-serif;
+    --body: 'Gowun Dodum', system-ui, sans-serif;
+    /* one stitch per tile, with rounded thread ends; the corners are sewn round */
+    --sew-light: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' fill='none' stroke='%23fffdf4' stroke-opacity='.82' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M14.5 5h7M31 14.5v7M14.5 31h7M5 14.5v7M5.2 10.2a7 7 0 0 1 5-5M25.8 5.2a7 7 0 0 1 5 5M30.8 25.8a7 7 0 0 1-5 5M10.2 30.8a7 7 0 0 1-5-5'/%3E%3C/svg%3E");
+    --sew-dark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' fill='none' stroke='%233b1e38' stroke-opacity='.5' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M14.5 5h7M31 14.5v7M14.5 31h7M5 14.5v7M5.2 10.2a7 7 0 0 1 5-5M25.8 5.2a7 7 0 0 1 5 5M30.8 25.8a7 7 0 0 1-5 5M10.2 30.8a7 7 0 0 1-5-5'/%3E%3C/svg%3E");
+    --sew-jade: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' fill='none' stroke='%235fa08b' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M14.5 5h7M31 14.5v7M14.5 31h7M5 14.5v7M5.2 10.2a7 7 0 0 1 5-5M25.8 5.2a7 7 0 0 1 5 5M30.8 25.8a7 7 0 0 1-5 5M10.2 30.8a7 7 0 0 1-5-5'/%3E%3C/svg%3E");
+    --sew-azalea: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' fill='none' stroke='%23d8588e' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M14.5 5h7M31 14.5v7M14.5 31h7M5 14.5v7M5.2 10.2a7 7 0 0 1 5-5M25.8 5.2a7 7 0 0 1 5 5M30.8 25.8a7 7 0 0 1-5 5M10.2 30.8a7 7 0 0 1-5-5'/%3E%3C/svg%3E");
+    /* two directions of thread */
+    --weave: repeating-linear-gradient(0deg, rgba(255, 255, 255, .1) 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, rgba(59, 30, 56, .055) 0 1px, transparent 1px 3px);
+  }
+
+  /* ---- Letters: two faces, no shouting capitals, no glow ---- */
+  body { font-family: var(--body); background: #cfe0cf; }
+  :where(body *:not(svg *)) { font-family: inherit; letter-spacing: normal; text-transform: none; text-shadow: none; backdrop-filter: none; font-synthesis: none; }
+  h1, h2, h3, b, strong, button, .act-btn { font-family: var(--display); font-weight: 400; font-style: normal; }
+  h1 em, h2 em { font-style: normal; color: inherit; }
+  input, textarea, select { font-family: var(--body); font-weight: 400; }
+  .vignette { background: none; }
+
+  /* ---- What is cloth ---- */
+  .rpg-banner, .entry-card, #map, #todayDrawer, #adventure, #message, #journal, .option-menu, #gardenTips, .gh-quest, .gh-pill, .gh-voice-chip, .gh-voice-panel,
+  .act-panel, .photo-bar, .hs-pill, .hs-bar, .hs-card, .xmas-card, #safetyDialog form, #balloonCtrlBar, #minigameHud, #teaCardBanner, #rpgChatWrap, #chatPicker, #chatDock, #emoteBar, #interact, dialog, #pouch {
+    background-color: var(--ramie);
+    background-image: var(--weave);
+    color: var(--ink);
+    border: 12px solid transparent;
+    border-image: var(--sew-jade) 12 / 12px round;
+    border-radius: 18px 15px 20px 14px;
+    box-shadow: 0 5px 0 var(--shade);
+    opacity: 1;
+  }
+  .entry-card::before, .entry-card::after, #message::before, #message::after { content: none; }
+  /* Everything on the cloth takes its ink; what differs says so below */
+  :where(.entry-card, #map, #todayDrawer, #adventure, #journal, .option-menu, #gardenTips, .gh-quest, .gh-pill, .gh-voice-chip, .gh-voice-panel, .act-panel, .photo-bar, .hs-pill, .hs-bar, .hs-card,
+    .xmas-card, #safetyDialog, #balloonCtrlBar, #minigameHud, #teaCardBanner, #rpgChatWrap, #chatPicker, #chatDock, #emoteBar, .rpg-banner, #pouch, dialog) :where(*:not(svg *)) { color: inherit; }
+  #message > *, #message .message-head *, #message .focus-label, #message .organ-song-status { color: var(--ink); }
+  small { opacity: 1; }
+  a { color: var(--azalea-deep); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+
+  /* ---- Buttons: patches to press ---- */
+  button, .act-btn, .adv-btn, .upload-label {
+    background-color: var(--thread);
+    background-image: var(--weave);
+    color: var(--ink);
+    border: 0;
+    border-radius: 13px 11px 14px 10px;
+    box-shadow: 0 3px 0 var(--shade);
+    font-size: 14.5px;
+    line-height: 1.15;
+  }
+  button:hover, .act-btn:hover { background-color: #fff3cf; }
+  button:active { translate: 0 2px; box-shadow: 0 1px 0 var(--shade); }
+  button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px solid var(--azalea); outline-offset: 2px; }
+  button:disabled { opacity: .45; }
+  /* the one thing to do */
+  .primary, .adv-btn:not(.ghost), .act-btn.main, .hs-card .go, #teaCardBanner .tc-btn:not(.ghost), #sendChatBtn, .tips-next, #closeMessage, #gardenTips .tips-next {
+    background-color: var(--gardenia);
+    color: var(--ink);
+    box-shadow: 0 3px 0 #b98624;
+  }
+  .primary:hover, .adv-btn:not(.ghost):hover, .act-btn.main:hover, .hs-card .go:hover, #closeMessage:hover { background-color: #f6cc66; }
+  /* the chosen one */
+  .adv-tab.active, .today-tab.active, .cp-tab.active, .act-btn[aria-pressed='true'], .adv-btn[aria-pressed='true'], .hs-bar button.on, .option-menu button[aria-checked='true'], .mood-btn.selected, .wardrobe-btn.selected,
+  .adv-role.sel, #emoteBar button.active, #chatDock button.open, .organ-song-btn.active, .focus-actions .small-btn.active, .gh-voice-icon-btn[aria-expanded='true'] {
+    background-color: var(--azalea-deep);
+    color: var(--thread);
+    box-shadow: 0 3px 0 #7d2449;
+  }
+  .text-link-btn, .tips-skip, #gardenTips .tips-skip { background: none; box-shadow: none; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; opacity: .85; }
+  .icon-btn, #adventure .adv-close {
+    width: 40px; height: 40px; min-height: 40px; padding: 5px 0 0; border-radius: 50%; font-size: 25px; line-height: 1; display: grid; place-items: center;
+    background-color: var(--azalea-deep); color: var(--thread); box-shadow: 0 3px 0 #7d2449;
+  }
+  .icon-btn:hover, #adventure .adv-close:hover { background-color: var(--azalea); }
+  input:not([type='range']):not([type='checkbox']), textarea, select {
+    background: var(--thread); color: var(--ink); border: 2px solid rgba(59, 30, 56, .38); border-radius: 11px 9px 12px 9px; font-size: 15px;
+  }
+  input::placeholder, textarea::placeholder { color: #755d72; opacity: 1; }
+  input[type='range'], input[type='checkbox'] { accent-color: var(--azalea-deep); }
+  .ic { width: 1em; height: 1em; display: block; fill: none; stroke: currentColor; stroke-width: 3.6; stroke-linecap: round; stroke-linejoin: round; }
+  kbd, .gh-skill .key, #emoteBar button small, #chatDock .chat-key {
+    font-family: var(--display); font-weight: 400; background: var(--ink); color: var(--thread); border: 0; border-radius: 7px; line-height: 1; text-align: center;
+  }
+
+  /* ---- Top left: the map in a ring of patches, the place, a lantern for each place to find ---- */
+  header.rpg-hud { padding: var(--edge); gap: calc(22 * var(--u)); align-items: center; }
+  .minimap-wrap {
+    width: var(--ring); height: var(--ring); padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center;
+    background: var(--weave), conic-gradient(var(--azalea) 0 16%, var(--gardenia) 0 31%, var(--jade) 0 52%, var(--ramie) 0 66%, var(--indigo) 0 84%, var(--persimmon) 0);
+    box-shadow: 0 5px 0 var(--shade);
+  }
+  .minimap-wrap:hover { transform: rotate(-3deg); }
+  #minimapCanvas { width: 78%; height: 78%; border: 2.5px solid var(--ramie); outline: 2px dashed rgba(255, 253, 244, .92); outline-offset: calc(5 * var(--u)); }
+  .rpg-crest { padding: 0; background: none; border: 0; box-shadow: none; }
+  .crest-info { gap: calc(11 * var(--u)); }
+  .rpg-crest .brand, .trail-bar { display: none; }
+  .rpg-crest #place { font: calc(12px + 26 * var(--u)) / 1.05 var(--display); color: var(--thread); text-shadow: 0 2px 0 rgba(59, 30, 56, .72), 0 0 14px rgba(59, 30, 56, .6), 0 0 3px rgba(59, 30, 56, .5); }
+  .rpg-crest, .rpg-crest #place { max-width: max(240px, calc(100vw - 170px - 440 * var(--u))); text-wrap: balance; }
+  .trail-bar-row { margin: 0; }
+  .rpg-crest #count { display: flex; gap: calc(9 * var(--u)); pointer-events: auto; }
+  .lan svg { display: block; width: calc(36 * var(--u)); height: calc(47 * var(--u)); overflow: visible; }
+  .lan-cord, .lan-paper { stroke: var(--thread); stroke-width: 3; stroke-linecap: round; }
+  .lan-paper { fill: rgba(59, 30, 56, .5); }
+  .lan-rib { fill: none; stroke: none; }
+  .lit .lan-paper { fill: var(--gardenia); }
+  .lit .lan-rib { stroke: var(--persimmon); stroke-width: 2; }
+
+  /* ---- What to do next ---- */
+  .gh-quest, #gardenTips { top: calc(var(--edge) + var(--ring) + 18px); left: var(--edge); }
+  .gh-quest { width: max-content; max-width: 268px; padding: 3px 9px 4px 7px; font-size: 14px; line-height: 1.35; }
+  .gh-quest b { display: block; font-size: 17px; line-height: 1.15; }
+  .gh-quest em { display: inline-block; font-family: var(--display); color: var(--azalea-deep); margin: 0 6px 0 0; }
+  .gh-quest .gh-hint { display: inline; opacity: 1; font-size: 14px; }
+  #gardenTips { width: 290px; padding: 0 6px 5px; }
+  .tips-count, #gardenTips.done .tips-count { font: 15px/1 var(--display); color: var(--azalea-deep); }
+  #gardenTips.done .tips-count { color: var(--jade-deep); }
+  #gardenTips p { font-size: 15.5px; line-height: 1.4; color: var(--ink); }
+  #gardenTips .tips-near { font-size: 14px; }
+
+  /* ---- Top right: four patches and the lucky pouch ---- */
+  #hotbar.rpg-hotbar { top: 0; right: calc(var(--edge) * .9); gap: calc(14 * var(--u)); align-items: flex-start; max-width: none; overflow: visible; padding: 0; }
+  #hotbar .hot-slot {
+    width: var(--patch); height: var(--patch); min-height: 0; margin-top: var(--edge); overflow: visible;
+    background-color: var(--azalea); background-image: var(--weave); color: var(--thread);
+    border: 12px solid transparent; border-image: var(--sew-light) 12 / 12px round; border-radius: 20px 16px 22px 15px; box-shadow: 0 5px 0 var(--shade);
+  }
+  #hotbar .hot-slot:nth-child(2) { background-color: var(--jade); border-radius: 15px 21px 16px 20px; }
+  #hotbar .hot-slot:nth-child(3) { background-color: var(--gardenia); color: var(--ink); border-radius: 19px 15px 17px 21px; }
+  #hotbar .hot-slot:nth-child(4) { background-color: var(--persimmon); border-radius: 16px 20px 21px 15px; }
+  #hotbar .hot-slot:hover, #hotbar .hot-slot[aria-expanded='true'] { transform: rotate(-2.5deg) translateY(-2px); filter: brightness(1.07); }
+  #hotbar .hot-slot:nth-child(even):hover { transform: rotate(2.5deg) translateY(-2px); }
+  #hotbar .slot-icon { font-size: calc(var(--patch) * .56); color: inherit; margin: -6px; }
+  #hotbar .slot-label {
+    display: block; position: absolute; top: calc(100% + 20px); left: 50%; transform: translateX(-50%); white-space: nowrap;
+    font: calc(5px + 14 * var(--u)) / 1 var(--display); color: var(--thread); text-shadow: 0 1.5px 0 rgba(59, 30, 56, .8), 0 0 8px rgba(59, 30, 56, .7), 0 0 2px rgba(59, 30, 56, .6);
+  }
+  #hotbar kbd { right: -15px; bottom: -14px; min-width: 19px; height: auto; padding: 4px 5px 3px; font-size: 12px; line-height: 1; background: var(--ink); color: var(--thread); border: 0; border-radius: 7px; }
+  #hotbar .slot-badge { top: -17px; right: -16px; font: 12px/1 var(--display); padding: 4px 6px 3px; background: var(--indigo); color: var(--thread); border: 0; }
+  #hotbar .new-dot { top: -13px; right: -13px; width: 13px; height: 13px; background: var(--azalea); border: 2.5px solid var(--thread); box-shadow: none; }
+  #hotbar #pouchButton { width: calc(var(--patch) * 1.36); height: calc(var(--patch) * 2.06); margin: 0 0 0 calc(4 * var(--u)); padding: 0; border: 0; background: none; box-shadow: none; transform-origin: 50% 0; }
+  #hotbar #pouchButton:hover, #hotbar #pouchButton[aria-expanded='true'] { transform: rotate(3deg); }
+  #pouchButton .slot-icon { margin: 0; width: 100%; height: 100%; }
+  #lanternButton, #tourButton, #snapshotBtn, #home { order: 0; }
+  .pouch-art { width: 100%; height: 100%; display: block; overflow: visible; }
+  #hotbar #pouchButton .slot-label { top: calc(var(--edge) + var(--patch) + 8px); display: none; }
+
+  /* What the pouch holds */
+  #pouch {
+    position: fixed; z-index: 45; right: var(--edge); top: calc(var(--patch) * 2.06 + 8px); width: min(372px, calc(100vw - 20px)); max-height: calc(100dvh - var(--patch) * 2.06 - 24px); overflow-y: auto;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 9px; padding: 4px; background-color: var(--indigo); border-image-source: var(--sew-light); margin: var(--safe-top, 0) var(--safe-right, 0) 0 0;
+  }
+  #pouch button { position: relative; display: grid; grid-template-columns: 30px 1fr auto; align-items: center; gap: 0 9px; min-height: 56px; padding: 7px 10px; text-align: left; background-color: var(--ramie); color: var(--ink); }
+  #pouch button:nth-child(2n) { border-radius: 10px 14px 11px 13px; }
+  #pouch button:hover { background-color: #fff3cf; }
+  #pouch button[aria-pressed='true']:not(#sound) { background-color: var(--gardenia); }
+  #pouch .slot-icon { font-size: 30px; grid-row: 1 / 3; }
+  #pouch .slot-name { font-size: 15.5px; align-self: end; grid-column: 2; }
+  #pouch .slot-name:last-child, #mouseLockBtn .slot-name, #lanternButton .slot-name { align-self: center; grid-row: 1 / 3; }
+  #pouch .slot-label { display: block; font: 13.5px/1.2 var(--body); align-self: start; grid-column: 2; }
+  #pouch button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  #pouch kbd { grid-column: 3; grid-row: 1 / 3; min-width: 18px; padding: 4px 5px 3px; font-size: 11.5px; }
+
+  .option-menu { padding: 0 4px 4px; width: min(310px, calc(100vw - 20px)); gap: 8px; }
+  .option-menu strong { font: 21px/1.1 var(--display); color: var(--ink); padding: 0 4px; }
+  .option-menu .om-list { gap: 8px; }
+  .option-menu .om-icon { width: 28px; font-size: 28px; }
+  .option-menu .om-text b { font-size: 16px; font-weight: 400; }
+  .option-menu .om-text { font-family: var(--body); }
+  .option-menu .om-text small { font-size: 13.5px; color: inherit; margin: 0; }
+  .option-menu kbd, .option-menu button[aria-checked='true'] kbd { font: 12px/1 var(--display); padding: 4px 6px 3px; background: var(--ink); color: var(--thread); border: 0; }
+  .option-menu button[aria-checked='true'] kbd { font-size: 0; background: var(--gardenia); color: var(--ink); }
+  .option-menu .om-more { border-top: 2px dashed rgba(59, 30, 56, .4); }
+  .option-menu .om-more a { font-size: 14px; color: var(--ink); }
+
+  /* ---- Room and voice, under the patches ---- */
+  .gh-party-dock { top: calc(var(--patch) * 2.06 + 12px); right: var(--edge); gap: 8px; }
+  .gh-pill, .gh-voice-chip { padding: 1px 8px 2px; font: 15px/1.2 var(--display); min-height: 0; border-radius: 14px 12px 15px 11px; }
+  .gh-pill b { color: var(--azalea-deep); letter-spacing: .06em; }
+  .gh-pill.on { border-image-source: var(--sew-azalea); }
+  .gh-voice-chip.is-live { background-color: #cfe9d8; }
+  .gh-voice-chip.is-muted, .gh-voice-chip.is-failed { background-color: #f8d3df; border-image-source: var(--sew-azalea); }
+  .gh-voice-chip.is-invite { background-color: var(--gardenia); border-image-source: var(--sew-dark); }
+  .gh-voice-chip kbd { padding: 3px 5px 2px; font-size: 11.5px; }
+  .gh-voice-icon-btn { width: 40px; height: 40px; min-height: 40px; background-color: var(--thread); color: var(--ink); border-radius: 13px 11px 14px 10px; font-size: 16px; padding: 0; }
+  .gh-voice-panel { font-size: 14.5px; color-scheme: light; padding: 0 4px 4px; }
+  .gh-voice-panel-title { font: 19px/1.1 var(--display); }
+  .gh-voice-toggle { background: var(--thread); border: 0; border-radius: 12px; }
+  .gh-voice-toggle b { font-size: 15px; }
+  .gh-voice-toggle small { font-size: 13.5px; }
+
+  /* ---- Bottom: chat, the prompt, level and skills ---- */
+  #rpgChatBox { left: var(--edge); bottom: var(--edge); font-family: var(--body); }
+  #chatDock { padding: 0 2px 0 4px; border-image-source: var(--sew-jade); border-radius: 16px 13px 18px 12px; }
+  #chatDock input:not([type='range']) { background: none; border: 0; font-size: 15.5px; color: var(--ink); padding: 3px; }
+  #chatDock input:focus-visible { outline: 0; }
+  #chatDock .chat-key { padding: 5px 7px 4px; font-size: 12px; }
+  #chatDock button { min-height: 32px; height: 32px; font: 14px/1 var(--display); }
+  #chatDock #toggleEmotesBtn, #chatDock #togglePickerBtn, #chatDock #closeChatBtn, #chatDock #expandChatBtn { width: 32px; font-size: 16px; }
+  #chatDock button:not(.open):not(#sendChatBtn) { background-color: transparent; background-image: none; box-shadow: none; color: var(--ink); }
+  #chatDock button:not(.open):not(#sendChatBtn):hover { background-color: rgba(59, 30, 56, .12); }
+  #rpgChatWrap.dimmed { opacity: .82; }
+  #rpgChatHead { border-bottom: 2px dashed rgba(59, 30, 56, .3); font: 15px/1.2 var(--display); color: var(--ink); padding: 0 4px 5px; }
+  #rpgChatHead .chat-count { font-size: 13px; background: var(--ink); color: var(--thread); font-weight: 400; padding: 3px 8px 2px; }
+  #rpgChatHead button { font: 13px/1 var(--display); min-height: 28px; padding: 3px 10px; }
+  #rpgChatFeed { padding: 7px 4px 2px; scrollbar-color: rgba(59, 30, 56, .45) transparent; }
+  #rpgChatFeed .chat-line { font-size: 15px; color: var(--ink); }
+  #rpgChatFeed .chat-line .chat-ts { font-size: 12px; color: #6d5069; }
+  #rpgChatFeed .chat-line b { color: var(--azalea-deep); }
+  #rpgChatFeed .chat-line.partner b { color: var(--jade-deep); }
+  .chat-sticker-cap { background: var(--ink); color: var(--thread); border: 0; font: 11.5px/1 var(--display); padding: 4px 8px 3px; }
+  #chatPicker { padding: 0 2px 2px; }
+  #chatPicker .cp-emoji-btn, #chatPicker .cp-sticker-btn { background: transparent; box-shadow: none; padding: 0; min-width: 0; font-size: 21px; }
+  #chatPicker .cp-grid { overflow-x: hidden; }
+  #chatPicker .cp-emoji-btn:hover, #chatPicker .cp-sticker-btn:hover { background: var(--thread); }
+  #emoteBar { padding: 0; }
+  #emoteBar button { width: 36px; height: 36px; min-height: 36px; border-radius: 12px; font-size: 18px; }
+  #emoteBar button small { font-size: 11px; padding: 3px 4px 2px; }
+  #chatOpenBtn { width: 54px; height: 54px; min-height: 54px; border-radius: 50%; background-color: var(--jade); background-image: var(--weave); color: var(--thread); box-shadow: 0 5px 0 var(--shade); font-size: 28px; }
+  #chatOpenBtn .chat-unread { background: var(--azalea-deep); border-color: var(--thread); font: 13px/1 var(--display); }
+  .rpg-chat-bubble { background: var(--thread); color: var(--ink); border: 0; border-radius: 17px 14px 18px 13px; box-shadow: 0 4px 0 var(--shade); font: 15.5px/1.35 var(--body); padding: 9px 15px; }
+  .rpg-chat-bubble::after { background: var(--thread); border: 0; }
+  .partner-tag { background: var(--ramie); color: var(--ink); border: 0; border-radius: 11px 9px 12px 9px; box-shadow: 0 3px 0 var(--shade); font: 14.5px/1.1 var(--display); padding: 6px 12px 5px; }
+  .partner-tag span { color: var(--azalea-deep); }
+  .partner-tag.voice-speaking { box-shadow: 0 0 0 3px var(--gardenia); }
+
+  #interact { bottom: calc(76 * var(--u)); padding: 3px 13px 3px 5px; display: flex; align-items: center; gap: 11px; font: 19px/1.1 var(--display); color: var(--ink); min-height: 0; border-image-source: var(--sew-azalea); text-align: left; }
+  #interact:hover { background-color: #fff3cf; }
+  #interact::before { content: 'E'; flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--azalea-deep); color: var(--thread); font-size: 18px; box-shadow: inset 0 -3px 0 rgba(59, 30, 56, .28); }
+  #status { bottom: calc(76 * var(--u) + 74px); font: 19px/1.3 var(--display); color: var(--thread); text-shadow: 0 2px 0 rgba(59, 30, 56, .75), 0 0 12px rgba(59, 30, 56, .75), 0 0 3px rgba(59, 30, 56, .7); padding: 0 12px; }
+
+  .gh-level { bottom: calc(18 * var(--u)); gap: 5px; }
+  .gh-lv { font: 15px/1 var(--display); color: var(--thread); text-shadow: 0 1.5px 0 rgba(59, 30, 56, .8), 0 0 8px rgba(59, 30, 56, .75); }
+  .gh-xp { height: 9px; background: rgba(59, 30, 56, .55); border: 2px solid var(--thread); box-shadow: none; }
+  .gh-xp i { background: var(--gardenia); }
+  .gh-stamina .fg { stroke: var(--gardenia); }
+  .gh-stamina.low .fg { stroke: var(--azalea); }
+  .gh-skills { right: var(--edge); bottom: var(--edge); gap: calc(8px + 7 * var(--u)); }
+  .gh-skill { width: calc(18px + 64 * var(--u)); height: calc(18px + 64 * var(--u)); border: 0; border-radius: 50%; background-color: var(--jade); color: var(--thread); box-shadow: 0 5px 0 var(--shade), inset 0 0 0 5px var(--jade), inset 0 0 0 6.5px rgba(255, 253, 244, .55); font-size: calc(9px + 32 * var(--u)); padding: 0; min-height: 0; }
+  .gh-skill:hover { background-color: var(--jade); filter: brightness(1.07); }
+  .gh-skill.small { width: calc(16px + 52 * var(--u)); height: calc(16px + 52 * var(--u)); font-size: calc(8px + 27 * var(--u)); background-color: var(--ramie); color: var(--ink); box-shadow: 0 5px 0 var(--shade), inset 0 0 0 5px var(--ramie), inset 0 0 0 6.5px rgba(59, 30, 56, .3); }
+  .gh-skill.big { width: calc(20px + 82 * var(--u)); height: calc(20px + 82 * var(--u)); font-size: calc(10px + 44 * var(--u)); background-color: var(--azalea); box-shadow: 0 5px 0 var(--shade), inset 0 0 0 5px var(--azalea), inset 0 0 0 6.5px rgba(255, 253, 244, .55); }
+  .gh-skill .key { font: 13px/1 var(--display); padding: 5px 7px 4px; right: -5px; bottom: -5px; z-index: 1; }
+  .gh-skill .cd { background: conic-gradient(rgba(59, 30, 56, .66) var(--p, 0%), transparent 0); }
+  .gh-skill .cdn { font: 21px/1 var(--display); color: var(--thread); text-shadow: 0 1px 4px var(--ink); }
+  #joystick { background-color: rgba(233, 241, 230, .5); border: 2.5px dashed rgba(255, 253, 244, .95); }
+  #joystick i { background: var(--azalea); box-shadow: 0 3px 0 var(--shade); }
+  #lockReticle { background: var(--thread); box-shadow: 0 0 0 2px rgba(59, 30, 56, .6); }
+
+  /* ---- News ---- */
+  .rpg-banner { top: var(--below-bar); padding: 5px 20px 6px; background-color: var(--azalea-deep); color: var(--thread); border-image-source: var(--sew-light); max-width: min(560px, calc(100vw - 28px)); }
+  .banner-sub { font: 16px/1.2 var(--body); }
+  #rpgBannerTitle { font: 25px/1.15 var(--display); }
+
+  /* ---- Panels ---- */
+  #map, #todayDrawer, #adventure, #journal {
+    top: calc(var(--patch) * 2.06 + 8px); right: var(--edge); width: min(470px, calc(100vw - 28px)); max-height: calc(100dvh - var(--patch) * 2.06 - 26px);
+    background-color: var(--ramie); background-image: var(--weave); border: 12px solid transparent; border-image: var(--sew-jade) 12 / 12px round; border-radius: 24px 20px 26px 19px; box-shadow: 0 8px 0 var(--shade);
+  }
+  #todayDrawer { border-image-source: var(--sew-azalea); }
+  #todayDrawer .panel-head, #map .panel-head, #journal .panel-head, #adventure .adv-head { background: none; border: 0; padding: 4px 8px 12px; align-items: center; }
+  .panel-head h2, #adventure h2, #message h2 { font: 29px/1.08 var(--display); margin: 0; }
+  .eyebrow { font: 15px/1.2 var(--body); color: inherit; margin: 0 0 3px; }
+  #adventure .adv-close { top: 2px; right: 6px; }
+  #adventure .adv-tabs, #todayDrawer .today-tabs { background: none; padding: 0 8px 10px; gap: 7px; }
+  #adventure .adv-tab, .today-tab { font: 15px/1 var(--display); min-height: 40px; padding: 6px 4px 5px; border: 0; border-radius: 13px 11px 14px 10px; }
+  #adventure #advBody, .drawer-scroll { padding: 4px 8px 10px; scrollbar-color: rgba(59, 30, 56, .45) transparent; }
+  .drawer-scroll::-webkit-scrollbar-thumb { background: rgba(59, 30, 56, .4); }
+  .panel-sub, #adventure .adv-sub { font-size: 15px; line-height: 1.45; opacity: 1; margin: 0 0 11px; }
+  #adventure .adv-sec, .map-section h3, .stamp-head h3, .style-subhead { font: 19px/1.15 var(--display); color: var(--ink); margin: 17px 0 8px; }
+  .map-section h3 { margin-top: 4px; }
+  #adventure .adv-row { background: var(--weave), var(--thread); border: 0; border-radius: 13px 11px 14px 10px; font-size: 15px; padding: 11px 13px; margin-bottom: 8px; }
+  #adventure .adv-row b { font-size: 16px; }
+  #adventure .adv-row small { font-size: 14px; line-height: 1.35; opacity: 1; margin-top: 3px; }
+  #adventure .adv-row.done { opacity: 1; background: var(--weave), #cfe3d4; }
+  #adventure .adv-row.done b { text-decoration: none; }
+  #adventure .adv-row.cur { background: var(--weave), #fbe3a6; }
+  #adventure .adv-btn { font: 15px/1.1 var(--display); min-height: 38px; padding: 8px 14px 7px; border: 0; }
+  #adventure .adv-role { font: 14px/1.35 var(--body); padding: 11px 13px; border: 0; }
+  #adventure .adv-role b { font-size: 16.5px; color: inherit; }
+  #adventure input.name-in, #adventure input.code-in { padding: 9px 12px; }
+  #adventure input.code-in { font: 21px/1.1 var(--display); letter-spacing: .2em; text-transform: uppercase; }
+  #adventure .adv-code { font: 44px/1 var(--display); letter-spacing: .1em; color: inherit; margin: 4px 0 12px; }
+  #adventure .adv-note { font-size: 15px; background: var(--weave), #fbe3a6; border: 0; border-radius: 13px 11px 14px 10px; }
+  #adventure .adv-note b { font-size: 16.5px; color: inherit; margin-bottom: 2px; }
+  #adventure .adv-err { font-size: 15px; color: var(--azalea-deep); min-height: 0; }
+  #adventure .adv-chatlog { background: var(--thread); font-size: 14.5px; }
+  #adventure .adv-chatlog b { color: var(--azalea-deep); }
+  #adventure .adv-foot { font-size: 14px; opacity: 1; }
+  #adventure .adv-sw { border-color: var(--thread); box-shadow: 0 0 0 1.5px var(--ink); }
+
+  /* Your room: the big patch */
+  .room-patch { background: var(--weave), var(--indigo); color: var(--thread); border: 12px solid transparent; border-image: var(--sew-light) 12 / 12px round; border-radius: 18px 15px 20px 14px; background-clip: border-box; padding: 4px 8px; margin-bottom: 10px; }
+  .room-patch p.adv-sub:last-child { margin: 9px 0 0; }
+
+  /* The games, a quilt of uneven patches */
+  .quilt { display: grid; grid-template-columns: repeat(12, 1fr); border-radius: 22px 18px 24px 17px; overflow: hidden; box-shadow: 0 5px 0 var(--shade); margin-bottom: 14px; }
+  #adventure .quilt .adv-row {
+    grid-column: span 6; flex-direction: column; align-items: stretch; gap: 12px; margin: 0; padding: 5px 7px 8px; border-radius: 0; background: var(--weave), var(--c, var(--ramie)); background-clip: border-box;
+    border: 12px solid transparent; border-image: var(--sew, var(--sew-dark)) 12 / 12px round; box-shadow: none; outline: 1px solid var(--shade); outline-offset: -.5px;
+  }
+  #adventure .quilt .adv-row b { font-size: 19.5px; line-height: 1.1; display: block; }
+  #adventure .quilt .adv-row.wide { grid-column: span 12; }
+  #adventure .quilt .adv-row.big { grid-column: span 7; }
+  #adventure .quilt .adv-row.little { grid-column: span 5; }
+  .quilt .dye-indigo { --c: var(--indigo); --sew: var(--sew-light); color: var(--thread); }
+  .quilt .dye-azalea { --c: var(--azalea-deep); --sew: var(--sew-light); color: var(--thread); }
+  .quilt .dye-jade { --c: var(--jade-deep); --sew: var(--sew-light); color: var(--thread); }
+  .quilt .dye-persimmon { --c: var(--persimmon-deep); --sew: var(--sew-light); color: var(--thread); }
+  .quilt .dye-gardenia { --c: var(--gardenia); }
+  .quilt .adv-acts { gap: 8px; margin: 0; }
+  .quilt .dye-gardenia .adv-btn:not(.ghost) { background-color: var(--ink); color: var(--thread); box-shadow: 0 3px 0 rgba(59, 30, 56, .35); }
+
+  /* Map, letter, stamps, moods, clothes */
+  .map-list { gap: 8px; }
+  .map-item, .journal-item { background-color: var(--thread); border: 0; font: 15.5px/1.2 var(--display); min-height: 44px; padding: 9px 14px; border-radius: 13px 11px 14px 10px; }
+  .map-item:nth-child(even), .journal-item:nth-child(even) { border-radius: 10px 14px 11px 13px; }
+  .map-item.visited, .journal-item.visited { background-color: #d5e8d9; border: 0; }
+  .map-item:hover, .journal-item:hover { background-color: #fff3cf; }
+  .status-dot { font-size: 15px; color: var(--azalea-deep); }
+  .secondary-btn { background-color: var(--gardenia); box-shadow: 0 3px 0 #b98624; min-height: 44px; font-size: 16px; }
+  .credits { margin-top: 14px; font-size: 13px; }
+  .daily-card { background: var(--weave), var(--thread); border: 0; border-radius: 16px 13px 18px 12px; padding: 14px 16px 16px; }
+  .daily-card.visitor-card { background: var(--weave), #d5e8d9; }
+  .daily-card-kicker { font: 15px/1.2 var(--body); color: var(--azalea-deep); }
+  .visitor-card .daily-card-kicker { color: var(--jade-deep); }
+  .daily-card h3 { font-size: 20px; line-height: 1.15; }
+  .daily-card-body, .mood-response, .mood-history-item { font-size: 15px; line-height: 1.5; }
+  .small-btn, .daily-card-actions .small-btn { min-height: 40px; padding: 8px 15px 7px; font-size: 15px; }
+  .daily-card-actions .small-btn { background-color: var(--gardenia); box-shadow: 0 3px 0 #b98624; }
+  .stamp-count { font: 15px/1 var(--display); color: inherit; }
+  .stamp-chip { background: var(--thread); border: 2px dashed rgba(59, 30, 56, .4); font-size: 13.5px; border-radius: 12px 10px 13px 9px; }
+  .stamp-chip strong { font-size: 24px; font-family: inherit; }
+  .mood-btn, .wardrobe-btn { font: 15px/1.2 var(--display); border: 0; min-height: 46px; padding: 9px 12px; border-radius: 13px 11px 14px 10px; }
+  .mood-btn:hover, .wardrobe-btn:hover { transform: none; }
+  .wardrobe-swatch { width: 24px; height: 24px; border: 2px solid var(--thread); box-shadow: 0 0 0 1.5px rgba(59, 30, 56, .6); }
+  .mood-response { background: #fbe3a6; border: 0; }
+  .mood-history-item { background: var(--thread); }
+
+  /* The card of a place */
+  #message { bottom: calc(var(--edge) + 34px); padding: 12px 18px 14px; border-image-source: var(--sew-azalea); border-radius: 24px 20px 26px 19px; box-shadow: 0 8px 0 var(--shade); }
+  #message h2 { font-size: 31px; margin: 4px 0 8px; }
+  #message { z-index: 35; }
+  #message, #journal, #journalList, dialog { scrollbar-width: thin; scrollbar-color: rgba(59, 30, 56, .45) transparent; }
+  /* The card already says what was found */
+  body:has(#message:not([hidden])) .rpg-banner { visibility: hidden; }
+  #message #copy { font-size: 17px; line-height: 1.6; }
+  .scene-focus-bar, .organ-keyboard-wrap { background: var(--weave), #d5e8d9; border: 0; border-radius: 14px 12px 16px 11px; }
+  .focus-label { font-size: 15px; }
+  #closeMessage { min-height: 44px; padding: 10px 22px 9px; font-size: 16.5px; }
+  .organ-keyboard { background: var(--ink); border: 0; }
+  .organ-key.white { background: var(--thread); color: var(--ink); box-shadow: none; border-radius: 0 0 8px 8px; font-size: 13px; }
+  .organ-key.white.pressed, .organ-key.target-hint { background: var(--gardenia); }
+  .organ-key.black { background: var(--indigo); color: var(--thread); box-shadow: none; border-radius: 0 0 7px 7px; font-size: 11px; }
+  .organ-key.black.pressed { background: var(--azalea-deep); }
+
+  /* Games for two, at the table and in the open */
+  .act-panel h3 { font: 20px/1.15 var(--display); }
+  .act-panel .act-text { font-size: 16px; }
+  .act-btn { font: 15.5px/1.1 var(--display); min-height: 42px; }
+  .act-btn kbd { font-size: 12px; padding: 4px 6px 3px; background: var(--ink); color: var(--thread); border: 0; }
+  .act-btn.big { font-size: 24px; }
+  .act-btn.big kbd { font-size: 11px; padding: 3px 4px 2px; }
+  .act-meter { background: rgba(59, 30, 56, .2); height: 18px; }
+  .act-meter i { background: var(--jade); }
+  .act-meter label { font: 13px/18px var(--body); top: 0; color: var(--ink); }
+  .act-card { background: var(--thread); border: 0; font-size: 13.5px; }
+  .act-card b { font-size: 14.5px; color: inherit; }
+  .act-card small { opacity: 1; font-size: 13px; }
+  .photo-count { font: 120px/1 var(--display); }
+  .photo-help { font-size: 15px; opacity: 1; text-shadow: 0 1px 4px var(--ink), 0 0 10px var(--ink); }
+  .photo-row .act-btn { font-size: 14.5px; min-height: 36px; }
+  .photo-thumb { background: none; box-shadow: none; }
+  .hs-blind { background: var(--weave), var(--indigo); color: var(--thread); }
+  .hs-blind small { font: 20px/1.3 var(--body); }
+  .hs-blind b { font-size: 120px; line-height: 1; }
+  .hs-pill { font: 17px/1.2 var(--display); padding: 1px 10px; }
+  .hs-bar { padding: 0; }
+  .hs-bar button, .hs-card button { font: 15px/1.1 var(--display); }
+  .hs-card { font-size: 16px; }
+  .hs-card b { font-size: 25px; }
+  .xmas-modal { background: rgba(59, 30, 56, .4); }
+  .xmas-card { padding: 8px 12px; }
+  .xmas-card h3 { font-size: 24px; line-height: 1.15; }
+  .xmas-card p, .xmas-wraps { font-size: 15px; opacity: 1; }
+  .xmas-card textarea { font-size: 16px; }
+  .xmas-msg { background: var(--thread); border: 0; font-size: 17px; }
+  #balloonCtrlBar { padding: 0 2px; }
+  #balloonCtrlBar button { font: 15px/1 var(--display); min-height: 40px; }
+  #balloonCtrlBar .bc-alt { font: 15px/1 var(--display); color: inherit; }
+  #minigameHud { top: var(--below-bar); padding: 1px 12px 3px; font: 17px/1.3 var(--body); border-image-source: var(--sew-azalea); }
+  #minigameHud .mg-title { font: 18px/1.2 var(--display); color: var(--azalea-deep); }
+  #minigameHud b { color: inherit; }
+  #minigameHud .mg-bar { background: rgba(59, 30, 56, .2); height: 11px; }
+  #minigameHud .mg-bar i { background: var(--azalea); }
+  #teaCardBanner { top: var(--below-bar); padding: 4px 8px 6px; }
+  #teaCardBanner .tc-head { font: 16px/1.2 var(--display); color: var(--jade-deep); }
+  #teaCardBanner .tc-q { font: 20px/1.3 var(--display); color: var(--ink); }
+  #teaCardBanner .tc-opt { font: 15.5px/1.3 var(--body); border: 0; min-height: 44px; }
+  #teaCardBanner .tc-picks { font-size: 15px; color: inherit; }
+  #teaCardBanner .tc-btn { font: 15px/1 var(--display); min-height: 38px; border: 0; padding: 8px 14px 7px; }
+  #safetyDialog { background: rgba(59, 30, 56, .5); }
+  #safetyDialog form { font-size: 16px; padding: 6px 10px 8px; border-image-source: var(--sew-azalea); }
+  #safetyDialog h3 { font: 25px/1.15 var(--display); }
+  #safetyDialog button { font: 15.5px/1.1 var(--display); border: 0; min-height: 42px; }
+  #safetyDialog button.main { background-color: var(--azalea-deep); color: var(--thread); box-shadow: 0 3px 0 #7d2449; }
+  dialog { padding: 24px 26px; }
+  dialog::backdrop { background: rgba(59, 30, 56, .5); }
+
+  /* ---- The first picture: a cloth with one seam being sewn ---- */
+  #entry { background: var(--weave), radial-gradient(circle at 50% 40%, #f3f7ee, #cfe0cf); }
+  .entry-card { background-color: var(--thread); border-image-source: var(--sew-azalea); border-radius: 26px 21px 28px 20px; box-shadow: 0 8px 0 var(--shade); }
+  .entry-card .eyebrow { font: 31px/1.1 var(--display); }
+  .entry-loader { max-height: 90px; max-width: 320px; }
+  .entry-loader.ready { max-height: 0; }
+  .entry-loader span { font-size: 16px; color: inherit; margin: 0 0 13px; }
+  .loader-track { height: 6px; border-radius: 3px; background: repeating-linear-gradient(90deg, rgba(59, 30, 56, .2) 0 12px, transparent 12px 20px); }
+  .loader-track i { background: repeating-linear-gradient(90deg, var(--azalea) 0 12px, var(--ramie) 12px 20px); border-radius: 0; }
+  .primary { min-height: 48px; font-size: 18px; border: 0; }
+
+  @media (pointer: coarse) {
+    /* free look is not for fingers, so one place fewer in the pouch */
+    #pouch button:last-child:nth-child(odd) { grid-column: auto; }
+    #pouch button:last-child:nth-child(even) { grid-column: 1 / -1; }
+  }
+
+  /* ---- Phones ---- */
+  @media (max-width: 720px), (max-height: 480px) and (pointer: coarse) {
+    :root { --edge: 10px; --ring: 74px; --patch: 46px; }
+    header.rpg-hud { padding: 10px; }
+    #minimapCanvas { outline-offset: 3px; }
+    #hotbar.rpg-hotbar { top: 0; right: 8px; gap: 7px; overflow: visible; max-width: none; }
+    #hotbar .hot-slot { width: 46px; height: 46px; min-height: 46px; border-width: 9px; border-image-width: 9px; }
+    #hotbar .slot-icon { font-size: 28px; margin: -4px; }
+    #hotbar .slot-label { font-size: 13px; top: calc(100% + 14px); }
+    #hotbar .new-dot, #hotbar .slot-badge { top: -13px; right: -11px; }
+    #hotbar #pouchButton { width: 58px; height: 88px; min-height: 88px; border: 0; margin-left: 0; }
+    #hotbar #pouchButton .slot-icon { margin: 0; font-size: inherit; }
+    #map, #todayDrawer, #adventure, #journal, #pouch { top: 94px; right: 10px; max-height: calc(100dvh - 108px - var(--safe-top) - var(--safe-bottom)); }
+    #map, #todayDrawer, #adventure, #journal { width: calc(100vw - 20px); }
+    .gh-party-dock { top: 94px; right: 10px; }
+    .gh-quest, #gardenTips { top: 96px; left: 10px; }
+    .gh-quest { max-width: 190px; font-size: 13.5px; }
+    .gh-quest b { font-size: 15.5px; }
+    .gh-quest .gh-hint { display: none; }
+    .rpg-banner { top: 100px; }
+    #minigameHud, #teaCardBanner { top: 96px; }
+    #rpgChatBox { left: 10px; bottom: 10px; }
+    .gh-skills { right: 10px; bottom: 14px; gap: 9px; }
+    .gh-skill { width: 54px; height: 54px; font-size: 28px; }
+    .gh-skill.small { width: 48px; height: 48px; font-size: 25px; }
+    .gh-skill.big { width: 62px; height: 62px; font-size: 34px; }
+    #interact { font-size: 17px; padding: 4px 9px; }
+    #status { font-size: 17px; }
+    #message { padding: 6px 10px 8px; }
+    #message h2 { font-size: 26px; }
+    #message #copy { font-size: 16px; }
+  }
+  @media (max-width: 720px) {
+    body.voice-room .gh-quest, body.voice-room #gardenTips, body.voice-room #minigameHud, body.voice-room #teaCardBanner { top: 146px; }
+    #interact { bottom: 160px; max-width: 70vw; }
+    #status { bottom: 226px; }
+    #message { bottom: 14px; width: calc(100vw - 20px); max-height: calc(100dvh - 130px); }
+    #joystick { left: 14px; bottom: 80px; width: 96px; height: 96px; }
+  }
+  /* held sideways */
+  @media (max-height: 480px) and (pointer: coarse) {
+    #map, #todayDrawer, #adventure, #journal, #pouch { top: 8px; right: calc(76px + var(--safe-right)); max-height: calc(100dvh - 18px); }
+    #map, #todayDrawer, #adventure, #journal { width: min(460px, calc(100vw - 190px)); }
+    #pouch { width: 380px; }
+    .gh-party-dock { top: 66px; right: 76px; }
+    .gh-quest, body.voice-room .gh-quest { top: 94px; }
+    #gardenTips, body.voice-room #gardenTips { top: 10px; left: 96px; width: min(330px, calc(100vw - 450px)); }
+    #gardenTips .tips-next { position: static; margin: 6px 0 0 auto; }
+    #minigameHud, #teaCardBanner, body.voice-room #minigameHud, body.voice-room #teaCardBanner { top: 10px; }
+    #interact { bottom: 48px; max-width: 42vw; }
+    #status { bottom: 112px; }
+    #message { bottom: 12px; max-height: calc(100dvh - 24px); }
+    #joystick { bottom: 74px; }
+  }
+}

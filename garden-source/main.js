@@ -99,7 +99,9 @@ import { buildCelestialMaidenAvatar, CELESTIAL_MAIDEN_OUTFITS } from './src/art/
 import { buildHwarangAvatar, HWARANG_OUTFITS } from './src/art/royals/hwarang.js';
 import { buildCrownPrinceAvatar, CROWN_PRINCE_OUTFITS } from './src/art/royals/crownPrince.js';
 import { buildAvatarShaderProbe } from './src/art/hanbokGirlAvatar.js';
-import { createOptionMenu } from './src/ui/optionMenu.js';
+import { setIcon, showLanterns } from './src/ui/cloth.js';
+import './src/ui/cloth-cards.css';
+import { createOptionMenu, createPouch } from './src/ui/optionMenu.js';
 import { CinematicPass } from './src/art/cinematicPass.js';
 import { surface, cineUniforms, createRelief } from './src/art/cineSurface.js';
 import { createGame } from './src/game/game.js';
@@ -377,13 +379,13 @@ function triggerWorldCataclysm(corrupt, { instant = false } = {}) {
     cataclysm.trigger(player.position, { instant });
     catCompleteAnnounced = instant;
     if (!instant) {
-      showRpgBanner('THE WORLD SHATTERS', 'Everything burns to ash · Darkness consumes the palace');
+      showRpgBanner('The world shatters', 'Everything burns to ash · Darkness consumes the palace');
     }
   } else {
     cataclysm.restore({ instant });
     catCompleteAnnounced = false;
     if (!instant) {
-      showRpgBanner('THE WORLD REBUILDS', 'Restoring the peaceful Palace & Secret Garden');
+      showRpgBanner('The world rebuilds', 'Restoring the peaceful Palace & Secret Garden');
       showStatusToast('✿ Rewinding time back to the uncorrupted world…', 4200);
     }
   }
@@ -393,9 +395,11 @@ const layoutAudit = validateLayout();
 const animatedProps = {};
 // Outside the memory room only the organ can be used (to play it), without its story
 const canOpenNode = (node) => MEMORIES_READABLE || node.type !== 'memory' || node.id === 'memory-07';
+/** The names are written in capitals; on the screen only the first letters are */
+const plainName = (name) => name.toLowerCase().replace(/(^| )(?!(?:the|of|and|a|in) )\S|^\S/g, (c) => c.toUpperCase());
 const nodeLabel = (node) => {
-  if (node.type !== 'memory') return node.name;
-  return MEMORIES_READABLE ? `${node.code} · ${node.title}` : node.id === 'memory-07' ? 'The Choir Organ' : 'Along the garden path';
+  if (node.type !== 'memory') return plainName(node.name);
+  return MEMORIES_READABLE ? node.title : node.id === 'memory-07' ? 'The Choir Organ' : 'Along the garden path';
 };
 const landmarkHitTargets = [];
 const landmarkGroups = [];
@@ -1144,11 +1148,12 @@ const beforeOptionMenu = () => {
 };
 qualityMenu = createOptionMenu({
   button: $('qualityButton'),
+  anchor: $('pouchButton'),
   title: 'Graphics',
   options: [
-    { id: 'low', icon: '🌱', label: 'Low', hint: 'Smoothest · no shadows' },
-    { id: 'medium', icon: '🌿', label: 'Medium', hint: 'Balanced · shadows on' },
-    { id: 'high', icon: '🌸', label: 'High', hint: 'Sharp with soft glow' }
+    { id: 'low', icon: 'low', label: 'Low', hint: 'Smoothest · no shadows' },
+    { id: 'medium', icon: 'medium', label: 'Medium', hint: 'Balanced · shadows on' },
+    { id: 'high', icon: 'high', label: 'High', hint: 'Sharp with soft glow' }
   ],
   getValue: () => QUALITY_LEVELS[qualityIndex],
   onPick: (level) => {
@@ -1270,17 +1275,18 @@ function setMoodByKey(key, silent = false) {
 }
 const moodMenu = createOptionMenu({
   button: $('moodButton'),
-  title: 'Weather & Sky',
-  options: MOOD_PRESETS.map((m) => ({ id: m.key, icon: m.icon, label: m.label, hint: m.hint })),
+  anchor: $('pouchButton'),
+  title: 'Weather and sky',
+  options: MOOD_PRESETS.map((m) => ({ id: m.key, icon: m.key, label: m.label, hint: m.hint })),
   getValue: () => MOOD_PRESETS[moodIndex].key,
   onPick: (key) => setMoodByKey(key),
   onOpen: beforeOptionMenu
 });
 function showMoodOnButton() {
-  const { icon, label } = MOOD_PRESETS[moodIndex];
-  $('moodButton').querySelector('.slot-icon').textContent = icon;
+  const { key, label } = MOOD_PRESETS[moodIndex];
+  setIcon($('moodButton').querySelector('.slot-icon'), key);
   $('moodButton').querySelector('.slot-label').textContent = label;
-  $('moodButton').title = `Weather & Sky: ${label} (V)`;
+  $('moodButton').title = `Weather and sky: ${label} (V)`;
   moodMenu.refresh();
 }
 
@@ -1304,10 +1310,12 @@ let stepTimer = 0;
 let firstFrameRendered = false;
 
 let statusToastTimer = null;
+/** Messages come with little pictures at the ends, which do not go with the embroidered look */
+const plainWords = (text) => text.replace(/^[^\p{L}\p{N}"“★☆+]+|\s*[✦✿❀]+\s*$/gu, '');
 function showStatusToast(text, durationMs = 3600) {
   const el = $('status');
   if (!el) return;
-  el.textContent = text;
+  el.textContent = plainWords(text);
   if (statusToastTimer) clearTimeout(statusToastTimer);
   statusToastTimer = setTimeout(() => {
     el.textContent = '';
@@ -1318,8 +1326,8 @@ let rpgBannerTimer = null;
 function showRpgBanner(sub, title) {
   const banner = $('rpgBanner');
   if (!banner) return;
-  $('rpgBannerSub').textContent = sub;
-  $('rpgBannerTitle').textContent = title;
+  $('rpgBannerSub').textContent = plainWords(sub);
+  $('rpgBannerTitle').textContent = plainWords(title);
   banner.hidden = false;
   requestAnimationFrame(() => banner.classList.add('show'));
   if (rpgBannerTimer) clearTimeout(rpgBannerTimer);
@@ -1848,18 +1856,16 @@ function playCandlePuff(relight = false) {
 // ============================================================================
 function updateProgressUI() {
   if (!MEMORIES_READABLE) {
-    $('count').textContent = `${foundDiscoveries.size} / ${ORIGINAL_DISCOVERIES.length} discoveries`;
-    if ($('trailFill')) $('trailFill').style.width = `${Math.round((foundDiscoveries.size / ORIGINAL_DISCOVERIES.length) * 100)}%`;
+    showLanterns($('count'), foundDiscoveries.size, ORIGINAL_DISCOVERIES.length, `${foundDiscoveries.size} of ${ORIGINAL_DISCOVERIES.length} places found`);
     $('journalButton').style.setProperty('display', 'none', 'important'); // the bar's own style beats `hidden`
     $('mapMemories').closest('.map-section').hidden = true;
     renderMapAndJournal();
     return;
   }
-  $('count').textContent = `${foundDiscoveries.size} / ${ORIGINAL_DISCOVERIES.length} discoveries · ${foundMemories.size} / ${publicMemories.length} memories`;
+  const memories = `${foundMemories.size} of ${publicMemories.length} memories`;
+  showLanterns($('count'), foundDiscoveries.size, ORIGINAL_DISCOVERIES.length, `${foundDiscoveries.size} of ${ORIGINAL_DISCOVERIES.length} places and ${memories} found`);
+  $('count').insertAdjacentHTML('beforeend', `<span class="more">${memories}</span>`);
   $('journalCount').textContent = `${foundMemories.size}/${publicMemories.length}`;
-  const pct = Math.round(((foundDiscoveries.size + foundMemories.size) / allInteractiveNodes.length) * 100);
-  const fill = $('trailFill');
-  if (fill) fill.style.width = `${pct}%`;
   renderMapAndJournal();
 }
 
@@ -1870,7 +1876,7 @@ function renderMapAndJournal() {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'map-item' + (foundDiscoveries.has(d.id) ? ' visited' : '');
-    btn.innerHTML = `<span>${d.chapterNumber} · ${d.name}</span><span class="status-dot">${foundDiscoveries.has(d.id) ? '✿' : '○'}</span>`;
+    btn.innerHTML = `<span>${plainName(d.name)}</span><span class="status-dot">${foundDiscoveries.has(d.id) ? 'Found' : ''}</span>`;
     btn.onclick = () => teleportToNode(idx);
     discContainer.appendChild(btn);
   });
@@ -1884,7 +1890,7 @@ function renderMapAndJournal() {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'map-item' + (foundMemories.has(m.id) ? ' visited' : '');
-    btn.innerHTML = `<span>${String(idx + 1).padStart(2, '0')} · ${m.title}${isNew ? '<em class="new-badge">✦ NEW</em>' : ''}</span><span class="status-dot">${foundMemories.has(m.id) ? '✿' : '○'}</span>`;
+    btn.innerHTML = `<span>${String(idx + 1).padStart(2, '0')} ${m.title}${isNew ? '<em class="new-badge">New</em>' : ''}</span><span class="status-dot">${foundMemories.has(m.id) ? 'Found' : ''}</span>`;
     btn.onclick = () => teleportToNode(nodeIdx);
     memContainer.appendChild(btn);
   });
@@ -1897,7 +1903,7 @@ function renderMapAndJournal() {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'journal-item' + (visited ? ' visited' : '');
-    btn.innerHTML = `<span><strong>${m.code}</strong> · ${m.title}${isNew ? '<em class="new-badge">✦ NEW</em>' : ''}<br><small style="margin:2px 0 0;opacity:.7">${m.date}</small></span><span class="status-dot">${visited ? 'View →' : 'Walk to'}</span>`;
+    btn.innerHTML = `<span><strong>${m.code}</strong> ${m.title}${isNew ? '<em class="new-badge">New</em>' : ''}<br><small style="margin:2px 0 0;opacity:.7">${m.date}</small></span><span class="status-dot">${visited ? 'View' : 'Walk there'}</span>`;
     btn.onclick = () => {
       $('journal').hidden = true;
       $('journalButton').setAttribute('aria-expanded', 'false');
@@ -2310,7 +2316,7 @@ function stopTour() {
   tourActive = false;
   $('tourButton')?.setAttribute('aria-pressed', 'false');
   const lbl = $('tourButton')?.querySelector('.slot-label');
-  if (lbl) lbl.textContent = 'Tour';
+  if (lbl) lbl.textContent = 'Start';
 }
 
 function toggleTour() {
@@ -2331,7 +2337,7 @@ function toggleTour() {
   $('tourButton')?.setAttribute('aria-pressed', 'true');
   const lbl = $('tourButton')?.querySelector('.slot-label');
   if (lbl) lbl.textContent = 'Stop';
-  showStatusToast('✦ Guided walk started — sit back & enjoy', 3400);
+  showStatusToast('Guided walk started. Sit back and enjoy', 3400);
 }
 $('tourButton')?.addEventListener('click', toggleTour);
 
@@ -2404,7 +2410,7 @@ function updateMemoryActionBar(node) {
   if (node?.id === 'memory-05' && animatedProps.cupcake) {
     bar.hidden = false;
     label.textContent = 'Birthday cupcake candle:';
-    btn.textContent = animatedProps.cupcake.lit ? 'blow out candle ✦' : 'relight candle ✦';
+    btn.textContent = animatedProps.cupcake.lit ? 'Blow out the candle' : 'Light the candle again';
   } else if (node?.id === 'memory-07') {
     bar.hidden = false;
     label.textContent = 'Choir organ:';
@@ -2420,7 +2426,7 @@ function updateMemoryActionBar(node) {
   } else if (node?.id === 'discovery-04') {
     bar.hidden = false;
     label.textContent = 'Blossom sanctuary:';
-    btn.textContent = 'release wish lantern ✦';
+    btn.textContent = 'Let the wish lantern rise';
   } else {
     bar.hidden = true;
   }
@@ -2481,7 +2487,7 @@ function checkTrailComplete() {
       HERO_SITES.blossomGrove.z
     );
     chime([392, 493.88, 587.33, 659.25, 783.99, 987.77]);
-    showRpgBanner('TRAIL COMPLETE', 'Every Memory Unlocked ✿');
+    showRpgBanner('Trail complete', 'Every Memory Unlocked ✿');
     showStatusToast('✿ You walked through every memory in the garden.', 6200);
   }
 }
@@ -2627,13 +2633,13 @@ function toggleMouseLock() {
     mouseLockEnabled = false;
     exitCanvasPointerLock(false);
     syncMouseLockUi();
-    showStatusToast('🎯 Mouse Lock OFF — drag to orbit', 2400);
+    showStatusToast('Free look is off. Hold and drag to look around', 2400);
   } else {
     mouseLockEnabled = true;
     unlockedForUi = false;
     syncMouseLockUi();
     requestCanvasPointerLock();
-    showStatusToast('🎯 Mouse Lock ON — move mouse freely (X & Y) · Press P or Esc to unlock', 3400);
+    showStatusToast('Free look is on. Press P or Esc to stop', 3400);
   }
 }
 
@@ -2666,18 +2672,18 @@ function openNodePanel(node, nodeIdx) {
 
   if (node.type === 'discovery') {
     foundDiscoveries.add(node.id);
-    $('chapter').textContent = `${node.chapterNumber} / ${node.name}`;
+    $('chapter').textContent = plainName(node.name);
     $('memoryDate').textContent = '';
     $('themeLine').hidden = true;
     $('title').innerHTML = node.title;
     $('copy').textContent = node.description;
     $('photoContainer').hidden = true;
     $('photoPlaceholder').hidden = true;
-    $('closeMessage').textContent = node.id === 'discovery-04' ? 'one tiny surprise ✿' : 'keep exploring →';
+    $('closeMessage').textContent = node.id === 'discovery-04' ? 'One tiny surprise' : 'Keep exploring';
     if (node.id === 'discovery-01' && lanterns.gate.light) lanterns.gate.light.intensity = 12;
     if (node.id === 'discovery-03') ghostShyTimer = 2.0;
     if (node.id === 'discovery-04') opening = 1;
-    if (isFirstTime) showRpgBanner('GARDEN DISCOVERY', node.name);
+    if (isFirstTime) showRpgBanner('Garden discovery', plainName(node.name));
   } else if (!MEMORIES_READABLE) {
     $('chapter').textContent = 'CHOIR ORGAN';
     $('memoryDate').textContent = '';
@@ -2686,10 +2692,10 @@ function openNodePanel(node, nodeIdx) {
     $('copy').textContent = 'Play a few notes on the keys below. A friend in your room hears them too.';
     $('photoContainer').hidden = true;
     $('photoPlaceholder').hidden = true;
-    $('closeMessage').textContent = 'keep walking →';
+    $('closeMessage').textContent = 'Keep walking';
   } else {
     foundMemories.add(node.id);
-    $('chapter').textContent = `${node.code} · MEMORY TRAIL`;
+    $('chapter').textContent = node.code;
     $('memoryDate').textContent = node.date || '';
     if (node.theme) {
       $('themeLine').textContent = node.theme;
@@ -2699,8 +2705,8 @@ function openNodePanel(node, nodeIdx) {
     }
     $('title').textContent = node.title;
     $('copy').textContent = node.description;
-    $('closeMessage').textContent = 'keep walking →';
-    if (isFirstTime) showRpgBanner('MEMORY UNLOCKED', node.title);
+    $('closeMessage').textContent = 'Keep walking';
+    if (isFirstTime) showRpgBanner('Memory unlocked', node.title);
 
     const photoSrc = customPhotos.get(node.id) || node.photo;
     if (photoSrc) {
@@ -2727,7 +2733,8 @@ function openNodePanel(node, nodeIdx) {
   saveProgress();
   updateProgressUI();
   $('message').hidden = false;
-  $('closeMessage').focus();
+  $('closeMessage').focus({ preventScroll: true });
+  $('message').scrollTop = 0;
   if (node.id === 'memory-07') {
     playOrganChord([261.63, 329.63, 392.0, 523.25]);
   } else if (node.id === 'memory-14') {
@@ -2796,15 +2803,15 @@ document.querySelectorAll('.today-tab').forEach((btn) => {
 });
 
 function renderTodayDrawer() {
-  if ($('todayDateEyebrow')) $('todayDateEyebrow').textContent = `✦ ${dailyData.dateNice.toUpperCase()}`;
+  if ($('todayDateEyebrow')) $('todayDateEyebrow').textContent = dailyData.dateNice;
   const collected = isTodayEnvelopeCollected(dailyData.dateKey);
   dailyEnvelope.collected = collected;
   if ($('todayDot')) $('todayDot').hidden = collected;
 
   if ($('dailyLetterStatus')) {
     $('dailyLetterStatus').textContent = collected
-      ? `✦ TODAY’S LETTER COLLECTED · ${dailyData.stamp.icon} ${dailyData.stamp.name}`
-      : '✦ TODAY’S HIDDEN ENVELOPE';
+      ? `Found. Stamp: ${dailyData.stamp.icon} ${dailyData.stamp.name}`
+      : 'Hidden somewhere in the garden';
   }
   if ($('dailyLetterTitle')) {
     $('dailyLetterTitle').textContent = collected
@@ -2817,7 +2824,7 @@ function renderTodayDrawer() {
       : `Clue: look ${dailyData.spot.label} to collect today’s note and botanical stamp.`;
   }
   if ($('walkToLetterBtn')) {
-    $('walkToLetterBtn').textContent = collected ? 'Revisit today’s spot →' : 'Walk to today’s letter →';
+    $('walkToLetterBtn').textContent = collected ? 'Revisit today’s spot' : 'Walk to today’s letter';
   }
 
   if ($('dailyVisitorName')) $('dailyVisitorName').textContent = dailyData.visitor.name;
@@ -2941,7 +2948,7 @@ function collectDailyEnvelopeNow() {
   triggerDiscoveryBurst(dailyEnvelope.x, dailyEnvelope.baseY, dailyEnvelope.z);
   chime([523.25, 659.25, 783.99, 1046.5]);
   if (isNew) {
-    showRpgBanner(`DAILY STAMP · ${dailyData.stamp.icon} ${dailyData.stamp.name.toUpperCase()}`, dailyData.letter.title);
+    showRpgBanner(`New stamp: ${dailyData.stamp.name}`, dailyData.letter.title);
   }
   openTodayDrawer('daily');
 }
@@ -3082,7 +3089,7 @@ function interact() {
     showStatusToast(
       nearSeat.id.startsWith('campfire')
         ? '🔥 Cozy by the fire — press E to roast a marshmallow (WASD to stand)'
-        : '🍵 Seated — walk with WASD to stand, or press B → Hangout for Tea & Talk cards',
+        : '🍵 Seated — walk with WASD to stand, or press B for cards to talk over',
       3800
     );
     return;
@@ -3186,6 +3193,8 @@ function enterGardenNow() {
   setTimeout(() => game?.openTogetherIfInvited(), 650);
 }
 
+createPouch({ button: $('pouchButton'), root: $('pouch'), onOpen: beforeOptionMenu });
+
 $('begin').onclick = () => {
   enterGardenNow();
   if (sound) ensureAudio();
@@ -3217,13 +3226,6 @@ $('partyBarBtn')?.addEventListener('click', () => {
 });
 
 $('minimapWrap')?.addEventListener('click', () => $('mapButton').click());
-
-$('questToggle')?.addEventListener('click', () => {
-  const qt = $('questTracker');
-  if (!qt) return;
-  const collapsed = qt.classList.toggle('collapsed');
-  $('questToggle').textContent = collapsed ? '+' : '−';
-});
 
 $('mapButton').onclick = () => {
   const open = $('map').hidden;
@@ -3268,7 +3270,7 @@ $('home').onclick = $('reset').onclick = () => {
   closeMessage();
   $('map').hidden = true;
   $('journal').hidden = true;
-  $('place').textContent = 'THE LANTERN GATE';
+  $('place').textContent = 'The Lantern Gate';
   keys.clear();
 };
 
@@ -3878,21 +3880,6 @@ function drawMinimap(t, nextRingIdx) {
 }
 
 const COMPASS_ARROWS = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'];
-function updateQuestTracker(targetNode, targetLabel) {
-  const titleEl = $('questTitle');
-  const metaEl = $('questMeta');
-  if (!titleEl || !metaEl || !targetNode) return;
-  titleEl.textContent = targetLabel;
-  const dx = targetNode.location.x - player.position.x;
-  const dz = targetNode.location.z - player.position.z;
-  const dist = Math.round(Math.hypot(dx, dz));
-  // Angle relative to camera forward (-sin(yaw), -cos(yaw))
-  const worldAngle = Math.atan2(dx, -dz);
-  const relAngle = worldAngle + yaw;
-  const oct = ((Math.round(relAngle / (Math.PI / 4)) % 8) + 8) % 8;
-  metaEl.textContent = `${dist}m ${COMPASS_ARROWS[oct]}`;
-}
-
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.max(0.001, Math.min((now - last) / 1000, 0.05));
@@ -3936,7 +3923,7 @@ function frame(now) {
         if (tourPauseTimer <= 0) {
           tourPauseTimer = 4.2;
           showStatusToast(
-            `✦ Guided Tour · ${nodeLabel(stopNode)}`,
+            `Guided walk: ${nodeLabel(stopNode)}`,
             3800
           );
           if (stopNode.id === 'discovery-04') opening = 1;
@@ -4293,51 +4280,51 @@ function frame(now) {
   const gamePrompt = inAir ? null : boatOverridePrompt || (nearest < 0 && nearLivingAction === null && game ? game.interactPrompt() : null);
   const hasPrompt = !inAir && (boatOverridePrompt || nearest >= 0 || nearLivingAction !== null || !!gamePrompt);
   $('interact').hidden = !started || !hasPrompt || !$('message').hidden || $('note').open;
-  if (game?.isInSwanBoat?.()) $('place').textContent = 'MOONLIGHT SWAN LAKE';
-  else if (game?.isInHotBalloon?.()) $('place').textContent = 'HOT AIR BALLOON';
-  else if (HERO_SITES.balloonPad && Math.hypot(player.position.x - HERO_SITES.balloonPad.x, player.position.z - HERO_SITES.balloonPad.z) <= 3.6) $('place').textContent = 'BALLOON MEADOW';
-  else if (isOnSwanPier(player.position.x, player.position.z)) $('place').textContent = 'MOONLIGHT PIER';
-  else if (Math.hypot(player.position.x - SWAN_LAKE.islandX, player.position.z - SWAN_LAKE.islandZ) < SWAN_LAKE.islandR) $('place').textContent = 'MOON ISLAND';
-  else if (isInsideThroneHall(player.position.x, player.position.z)) $('place').textContent = 'GEUNJEONGJEON THRONE HALL';
-  else if (isInsideDonggungHall(player.position.x, player.position.z)) $('place').textContent = 'DONGGUNG ROYAL STUDY';
-  else if (isOnGyeonghoeruUpperDeck(player.position.x, player.position.z) || (Math.abs(player.position.x - PALACE_LAYOUT.gyeonghoeru.pondCx) < PALACE_LAYOUT.gyeonghoeru.pondHalfX + 3.0 && Math.abs(player.position.z - PALACE_LAYOUT.gyeonghoeru.pondCz) < PALACE_LAYOUT.gyeonghoeru.pondHalfZ + 3.0)) $('place').textContent = 'GYEONGHOERU WATER PAVILION';
-  else if (player.position.x >= PALACE_LAYOUT.donggung.minX && player.position.x <= PALACE_LAYOUT.donggung.maxX && player.position.z >= PALACE_LAYOUT.donggung.minZ && player.position.z <= PALACE_LAYOUT.donggung.maxZ) $('place').textContent = 'DONGGUNG & AMISAN TERRACES';
-  else if (isOnYeongjegyo(player.position.x, player.position.z, 1.5, 2.5)) $('place').textContent = 'YEONGJEGYO ROYAL BRIDGE';
-  else if (player.position.z >= PALACE_LAYOUT.fortress.wallZ - 6.0) $('place').textContent = 'GWANGHWAMUN FORTRESS GATE';
-  else if (player.position.z > PALACE_LAYOUT.geunjeongmun.z + 2.0 && player.position.z < PALACE_LAYOUT.fortress.wallZ - 6.0) $('place').textContent = 'HEUNGNYEMUN FORECOURT';
-  else if (isInHaenggakCorridor(player.position.x, player.position.z)) $('place').textContent = 'HAENGGAK ROYAL CORRIDOR';
-  else if (isInPalaceCourtyard(player.position.x, player.position.z)) $('place').textContent = 'JOJEONG ROYAL COURTYARD';
-  else if (isInsideTeaHouse(player.position.x, player.position.z)) $('place').textContent = 'TEA HOUSE INTERIOR';
-  else if (Math.hypot(player.position.x - HERO_SITES.jeongja.x, player.position.z - HERO_SITES.jeongja.z) < 2.2) $('place').textContent = 'JEONGJA PAVILION';
+  if (game?.isInSwanBoat?.()) $('place').textContent = 'Moonlight Swan Lake';
+  else if (game?.isInHotBalloon?.()) $('place').textContent = 'Hot Air Balloon';
+  else if (HERO_SITES.balloonPad && Math.hypot(player.position.x - HERO_SITES.balloonPad.x, player.position.z - HERO_SITES.balloonPad.z) <= 3.6) $('place').textContent = 'Balloon Meadow';
+  else if (isOnSwanPier(player.position.x, player.position.z)) $('place').textContent = 'Moonlight Pier';
+  else if (Math.hypot(player.position.x - SWAN_LAKE.islandX, player.position.z - SWAN_LAKE.islandZ) < SWAN_LAKE.islandR) $('place').textContent = 'Moon Island';
+  else if (isInsideThroneHall(player.position.x, player.position.z)) $('place').textContent = 'Geunjeongjeon Throne Hall';
+  else if (isInsideDonggungHall(player.position.x, player.position.z)) $('place').textContent = 'Donggung Royal Study';
+  else if (isOnGyeonghoeruUpperDeck(player.position.x, player.position.z) || (Math.abs(player.position.x - PALACE_LAYOUT.gyeonghoeru.pondCx) < PALACE_LAYOUT.gyeonghoeru.pondHalfX + 3.0 && Math.abs(player.position.z - PALACE_LAYOUT.gyeonghoeru.pondCz) < PALACE_LAYOUT.gyeonghoeru.pondHalfZ + 3.0)) $('place').textContent = 'Gyeonghoeru Water Pavilion';
+  else if (player.position.x >= PALACE_LAYOUT.donggung.minX && player.position.x <= PALACE_LAYOUT.donggung.maxX && player.position.z >= PALACE_LAYOUT.donggung.minZ && player.position.z <= PALACE_LAYOUT.donggung.maxZ) $('place').textContent = 'Donggung & Amisan Terraces';
+  else if (isOnYeongjegyo(player.position.x, player.position.z, 1.5, 2.5)) $('place').textContent = 'Yeongjegyo Royal Bridge';
+  else if (player.position.z >= PALACE_LAYOUT.fortress.wallZ - 6.0) $('place').textContent = 'Gwanghwamun Fortress Gate';
+  else if (player.position.z > PALACE_LAYOUT.geunjeongmun.z + 2.0 && player.position.z < PALACE_LAYOUT.fortress.wallZ - 6.0) $('place').textContent = 'Heungnyemun Forecourt';
+  else if (isInHaenggakCorridor(player.position.x, player.position.z)) $('place').textContent = 'Haenggak Royal Corridor';
+  else if (isInPalaceCourtyard(player.position.x, player.position.z)) $('place').textContent = 'Jojeong Royal Courtyard';
+  else if (isInsideTeaHouse(player.position.x, player.position.z)) $('place').textContent = 'Tea House Interior';
+  else if (Math.hypot(player.position.x - HERO_SITES.jeongja.x, player.position.z - HERO_SITES.jeongja.z) < 2.2) $('place').textContent = 'Jeongja Pavilion';
   else if (nearest < 0 && !nearLivingAction) {
     const spot = SPOTS.find(({ location: l, interactionRadius: r }) => Math.hypot(l.x - player.position.x, l.z - player.position.z) < r);
-    $('place').textContent = spot ? spot.name.toUpperCase() : 'THE MEMORY GARDEN';
+    $('place').textContent = spot ? spot.name : 'The Memory Garden';
   }
   if (inAir) {
     // no prompt text while airborne
   } else if (boatOverridePrompt) $('interact').textContent = boatOverridePrompt;
-  else if (gamePrompt) $('interact').textContent = `${gamePrompt}${mobile ? '' : ' · E'}`;
+  else if (gamePrompt) $('interact').textContent = `${gamePrompt}`;
   if (!boatOverridePrompt && nearLivingAction === 'envelope') {
-    $('interact').textContent = `${dailyEnvelope.collected ? 'Reread' : 'Open'} today’s letter${mobile ? '' : ' · E'}`;
-    $('place').textContent = 'DAILY SECRET ENVELOPE';
+    $('interact').textContent = `${dailyEnvelope.collected ? 'Reread' : 'Open'} today’s letter`;
+    $('place').textContent = 'Daily Secret Envelope';
   } else if (nearLivingAction === 'visitor') {
-    $('interact').textContent = `Say hi to ${dailyVisitor.visitor.name}${mobile ? '' : ' · E'}`;
-    $('place').textContent = dailyVisitor.visitor.name.toUpperCase();
+    $('interact').textContent = `Say hi to ${dailyVisitor.visitor.name}`;
+    $('place').textContent = dailyVisitor.visitor.name;
   } else if (nearLivingAction === 'spirit') {
-    $('interact').textContent = `${spiritFollowing ? 'Let the little spirit rest' : 'Call the little spirit'}${mobile ? '' : ' · E'}`;
-    $('place').textContent = 'LITTLE GARDEN SPIRIT';
+    $('interact').textContent = `${spiritFollowing ? 'Let the little spirit rest' : 'Call the little spirit'}`;
+    $('place').textContent = 'Little Garden Spirit';
   } else if (nearLivingAction === 'seat' && nearSeat) {
-    $('interact').textContent = `${nearSeat.label}${mobile ? '' : ' · E'}`;
+    $('interact').textContent = `${nearSeat.label}`;
     $('place').textContent = nearSeat.place;
   } else if (nearest >= 0) {
     const node = allInteractiveNodes[nearest];
-    $('interact').textContent = `${!MEMORIES_READABLE && node.type === 'memory' ? 'Play the choir organ' : node.interactLabel}${mobile ? '' : ' · E'}`;
-    $('place').textContent = nodeLabel(node).toUpperCase();
+    $('interact').textContent = `${!MEMORIES_READABLE && node.type === 'memory' ? 'Play the choir organ' : node.interactLabel}`;
+    $('place').textContent = nodeLabel(node);
   } else if (nearLivingAction === 'royalDrum') {
-    $('interact').textContent = `Strike the Royal Sinmungo Drum${mobile ? '' : ' · E'}`;
-    $('place').textContent = 'ROYAL SINMUNGO DRUM PAVILION';
+    $('interact').textContent = `Strike the Royal Sinmungo Drum`;
+    $('place').textContent = 'Royal Sinmungo Drum Pavilion';
   } else if (nearLivingAction === 'koi') {
-    $('interact').textContent = `Feed the pond koi${mobile ? '' : ' · E'}`;
+    $('interact').textContent = `Feed the pond koi`;
   }
 
   // Guiding firefly hovering over the next unvisited memory + gentle ground ring pulse
@@ -4345,23 +4332,18 @@ function frame(now) {
   let guideRingIdx = -1;
   let gx = 0;
   let gz = -41;
-  let questTargetNode = null;
-  let questTargetLabel = '04 · The Blossom Grove';
   if (nextMemIdx >= 0) {
     const targetNode = publicMemories[nextMemIdx];
     gx = targetNode.location.x;
     gz = targetNode.location.z;
     guideRingIdx = ORIGINAL_DISCOVERIES.length + nextMemIdx;
-    questTargetNode = targetNode;
-    questTargetLabel = `${String(nextMemIdx + 1).padStart(2, '0')} · ${targetNode.title}`;
   } else {
     const nextDiscovery = MEMORIES_READABLE ? -1 : ORIGINAL_DISCOVERIES.findIndex((d) => !foundDiscoveries.has(d.id));
     guideRingIdx = nextDiscovery >= 0 ? nextDiscovery : ORIGINAL_DISCOVERIES.findIndex((d) => d.id === 'discovery-04');
-    questTargetNode = allInteractiveNodes[guideRingIdx];
+    const nextNode = allInteractiveNodes[guideRingIdx];
     if (nextDiscovery >= 0) {
-      gx = questTargetNode.location.x;
-      gz = questTargetNode.location.z;
-      questTargetLabel = `${questTargetNode.chapterNumber} · ${questTargetNode.name}`;
+      gx = nextNode.location.x;
+      gz = nextNode.location.z;
     }
   }
   const orbBobX = reduced ? 0 : Math.sin(t * 1.4) * 0.34;
@@ -4391,7 +4373,6 @@ function frame(now) {
   if (minimapTimer <= 0) {
     minimapTimer = 0.05;
     drawMinimap(t, guideRingIdx);
-    updateQuestTracker(questTargetNode, questTargetLabel);
   }
 
   // Update character rig & vehicles (Swan Boat / Hot Air Balloon) BEFORE the camera so boat/balloon tracking has ZERO 1-frame stutter!

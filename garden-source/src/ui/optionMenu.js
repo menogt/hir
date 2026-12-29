@@ -2,6 +2,8 @@
 // OPTION MENU — a small list under an icon-bar button: every choice is shown by name, the current
 // one is marked. Click or press its number to pick; Esc, a click elsewhere or another panel closes it.
 // ============================================================================
+import { icon } from './cloth.js';
+
 let openMenu = null;
 
 export function closeOptionMenus() {
@@ -9,10 +11,10 @@ export function closeOptionMenus() {
 }
 
 /**
- * @param {{ button: HTMLElement, title: string, options: { id: string, icon: string, label: string, hint: string }[],
+ * @param {{ button: HTMLElement, anchor?: HTMLElement, title: string, options: { id: string, icon: string, label: string, hint: string }[],
  *   getValue: () => string, onPick: (id: string) => void, onOpen?: () => void }} spec
  */
-export function createOptionMenu({ button, title, options, getValue, onPick, onOpen }) {
+export function createOptionMenu({ button, anchor = button, title, options, getValue, onPick, onOpen }) {
   const root = document.createElement('div');
   root.className = 'option-menu';
   root.hidden = true;
@@ -26,7 +28,7 @@ export function createOptionMenu({ button, title, options, getValue, onPick, onO
     b.type = 'button';
     b.dataset.option = o.id;
     b.setAttribute('role', 'radio');
-    b.innerHTML = `<span class="om-icon">${o.icon}</span><span class="om-text"><b>${o.label}</b><small>${o.hint}</small></span><kbd>${i + 1}</kbd>`;
+    b.innerHTML = `<span class="om-icon">${icon(o.icon)}</span><span class="om-text"><b>${o.label}</b><small>${o.hint}</small></span><kbd>${i + 1}</kbd>`;
     b.onclick = () => pick(o.id);
     root.append(b);
     return b;
@@ -48,7 +50,7 @@ export function createOptionMenu({ button, title, options, getValue, onPick, onO
       onOpen?.();
       menu.refresh();
       root.hidden = false;
-      const r = button.getBoundingClientRect();
+      const r = anchor.getBoundingClientRect();
       const left = Math.min(r.left + r.width / 2 - root.offsetWidth / 2, innerWidth - root.offsetWidth - 10);
       root.style.left = `${Math.max(10, left)}px`;
       root.style.top = `${r.bottom + 10}px`;
@@ -77,6 +79,36 @@ export function createOptionMenu({ button, title, options, getValue, onPick, onO
   }
   button.addEventListener('click', menu.toggle);
   return menu;
+}
+
+/** The pouch: buttons that are needed less often. It closes like the menus, and whenever one of its buttons opens one. */
+export function createPouch({ button, root, onOpen }) {
+  button.setAttribute('aria-expanded', 'false');
+  button.setAttribute('aria-controls', root.id);
+  const pouch = {
+    open() {
+      closeOptionMenus();
+      onOpen?.();
+      root.hidden = false;
+      button.setAttribute('aria-expanded', 'true');
+      openMenu = pouch;
+    },
+    close() {
+      if (root.contains(document.activeElement)) button.focus();
+      root.hidden = true;
+      button.setAttribute('aria-expanded', 'false');
+      if (openMenu === pouch) openMenu = null;
+    },
+    contains: (el) => root.contains(el) || button.contains(el),
+    pickNumber: () => false
+  };
+  button.addEventListener('click', () => (root.hidden ? pouch.open() : pouch.close()));
+  // Sound is only switched, so the pouch stays open to show it; everything else happens in the garden
+  root.addEventListener('click', (e) => {
+    const pressed = e.target.closest('button');
+    if (pressed && pressed.id !== 'sound') pouch.close();
+  });
+  return pouch;
 }
 
 // Both run before the game's own handlers, so a click that closes the menu does not also attack or walk

@@ -826,7 +826,7 @@ export function getCozySeats() {
     faceX: cf.x,
     faceZ: cf.z,
     label: 'Sit on the log by the campfire',
-    place: 'MOON ISLAND CAMPFIRE'
+    place: 'Moon Island Campfire'
   });
 
   const ym = STATION_LAYOUT['yut-mat'];
@@ -839,7 +839,7 @@ export function getCozySeats() {
     faceX: ym.x,
     faceZ: ym.z,
     label: 'Sit down for a game of yutnori',
-    place: 'YUTNORI MAT'
+    place: 'Yutnori Mat'
   });
 
   return [
@@ -854,7 +854,7 @@ export function getCozySeats() {
       faceX: thNFace.x,
       faceZ: thNFace.z,
       label: 'Sit at the Tea Table',
-      place: 'TEA HOUSE INTERIOR'
+      place: 'Tea House Interior'
     },
     {
       id: 'teahouse-south',
@@ -863,7 +863,7 @@ export function getCozySeats() {
       faceX: thSFace.x,
       faceZ: thSFace.z,
       label: 'Sit at the Tea Table',
-      place: 'TEA HOUSE INTERIOR'
+      place: 'Tea House Interior'
     },
     {
       id: 'jeongja-north',
@@ -873,7 +873,7 @@ export function getCozySeats() {
       faceX: jjNFace.x,
       faceZ: jjNFace.z,
       label: 'Sit in the Jeongja Pavilion',
-      place: 'JEONGJA PAVILION'
+      place: 'Jeongja Pavilion'
     },
     {
       id: 'jeongja-south',
@@ -883,7 +883,7 @@ export function getCozySeats() {
       faceX: jjSFace.x,
       faceZ: jjSFace.z,
       label: 'Sit in the Jeongja Pavilion',
-      place: 'JEONGJA PAVILION'
+      place: 'Jeongja Pavilion'
     },
     {
       id: 'throne-left',
@@ -895,7 +895,7 @@ export function getCozySeats() {
       faceX: PALACE_LAYOUT.throneHall.x - 1.02,
       faceZ: PALACE_LAYOUT.throneHall.z + 5.5,
       label: 'Sit on the Royal Throne',
-      place: 'GEUNJEONGJEON THRONE HALL'
+      place: 'Geunjeongjeon Throne Hall'
     },
     {
       id: 'throne-right',
@@ -907,7 +907,7 @@ export function getCozySeats() {
       faceX: PALACE_LAYOUT.throneHall.x + 1.02,
       faceZ: PALACE_LAYOUT.throneHall.z + 5.5,
       label: 'Sit on the Royal Throne',
-      place: 'GEUNJEONGJEON THRONE HALL'
+      place: 'Geunjeongjeon Throne Hall'
     },
     {
       id: 'gyeonghoeru-north',
@@ -917,7 +917,7 @@ export function getCozySeats() {
       faceX: PALACE_LAYOUT.gyeonghoeru.hallCx + 12.0,
       faceZ: PALACE_LAYOUT.gyeonghoeru.hallCz - 2.2,
       label: 'Sit on Gyeonghoeru Upper Balcony',
-      place: 'GYEONGHOERU WATER PAVILION'
+      place: 'Gyeonghoeru Water Pavilion'
     },
     {
       id: 'gyeonghoeru-south',
@@ -927,7 +927,7 @@ export function getCozySeats() {
       faceX: PALACE_LAYOUT.gyeonghoeru.hallCx + 12.0,
       faceZ: PALACE_LAYOUT.gyeonghoeru.hallCz + 1.4,
       label: 'Sit on Gyeonghoeru Upper Balcony',
-      place: 'GYEONGHOERU WATER PAVILION'
+      place: 'Gyeonghoeru Water Pavilion'
     },
     {
       id: 'donggung-west',
@@ -937,7 +937,7 @@ export function getCozySeats() {
       faceX: PALACE_LAYOUT.donggung.hallX - 1.15,
       faceZ: PALACE_LAYOUT.donggung.hallZ + 4.0,
       label: 'Sit in Crown Prince Study',
-      place: 'DONGGUNG ROYAL RESIDENCE'
+      place: 'Donggung Royal Residence'
     },
     {
       id: 'donggung-east',
@@ -947,7 +947,7 @@ export function getCozySeats() {
       faceX: PALACE_LAYOUT.donggung.hallX + 1.15,
       faceZ: PALACE_LAYOUT.donggung.hallZ + 4.0,
       label: 'Sit in Crown Prince Study',
-      place: 'DONGGUNG ROYAL RESIDENCE'
+      place: 'Donggung Royal Residence'
     }
   ];
 }

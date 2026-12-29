@@ -1,7 +1,8 @@
 // ============================================================================
 // GAME HUD — stamina ring, skill buttons, Bloom Level, Party pill, quest line,
-// and the Adventure Log (B): Party · Hangout · Quest · Daily · Umbrella
+// and the Together panel (B): Room · Games · Tasks · Daily · Umbrella
 // ============================================================================
+import { setIcon } from '../ui/cloth.js';
 import { QUEST_STEPS, xpForLevel } from './progress.js';
 import { UMBRELLA_COLORS } from './abilities.js';
 import { KITS } from './combat.js';
@@ -105,8 +106,8 @@ body:not(.playing) #gameHud { visibility: hidden; }
 `;
 
 const ICONS = {
-  girl: { basic: '❀', skill: '🌸', burst: '🌺' },
-  boy: { basic: '✦', skill: '🏮', burst: '🌠' }
+  girl: { basic: 'petal', skill: 'gust', burst: 'storm' },
+  boy: { basic: 'spark', skill: 'wish', burst: 'starfall' }
 };
 
 function esc(s) {
@@ -122,19 +123,19 @@ export function createHud(h) {
   root.id = 'gameHud';
   root.innerHTML = `
     <div class="gh-party-dock">
-      <span class="gh-pill" id="ghCoop" title="Party & Hangout (B)">Solo · <b>B</b> Party</span>
+      <button type="button" class="gh-pill" id="ghCoop" title="Your room (B)"></button>
     </div>
-    <div class="gh-quest" id="ghQuest" title="Open Adventure Log (B)"></div>
+    <div class="gh-quest" id="ghQuest" title="All tasks (B)"></div>
     <div class="gh-level">
-      <div class="gh-lv-row"><span class="gh-lv" id="ghLv">LV 1</span></div>
+      <div class="gh-lv-row"><span class="gh-lv" id="ghLv">Level 1</span></div>
       <div class="gh-xp" title="Bloom XP"><i id="ghXp"></i></div>
     </div>
     <div class="gh-stamina" id="ghStamina"><svg viewBox="0 0 36 36"><circle class="bg" cx="18" cy="18" r="14"/><circle class="fg" id="ghStaminaFg" cx="18" cy="18" r="14" stroke-dasharray="88 88"/></svg></div>
     <div class="gh-skills" id="ghSkills">
-      <button class="gh-skill small" data-act="jump" title="Jump / glide (Space)">⤒<span class="key">Space</span></button>
-      <button class="gh-skill small" data-act="basic" title="Basic skill (click / X)"><span class="ic"></span><span class="cd"></span><span class="key">X</span></button>
-      <button class="gh-skill" data-act="skill" title="Skill (Q)"><span class="ic"></span><span class="cd"></span><span class="cdn"></span><span class="key">Q</span></button>
-      <button class="gh-skill big" data-act="burst" title="Burst (R)"><span class="ic"></span><span class="cd"></span><span class="cdn"></span><span class="key">R</span></button>
+      <button class="gh-skill small" data-act="jump" title="Jump / glide (Space)"><span class="ic-slot" data-icon="jump"></span><span class="key">Space</span></button>
+      <button class="gh-skill small" data-act="basic" title="Basic skill (click / X)"><span class="ic-slot"></span><span class="cd"></span><span class="key">X</span></button>
+      <button class="gh-skill" data-act="skill" title="Skill (Q)"><span class="ic-slot"></span><span class="cd"></span><span class="cdn"></span><span class="key">Q</span></button>
+      <button class="gh-skill big" data-act="burst" title="Burst (R)"><span class="ic-slot"></span><span class="cd"></span><span class="cdn"></span><span class="key">R</span></button>
     </div>
     <div class="gh-frost" id="ghFrost"></div>`;
   document.body.appendChild(root);
@@ -142,22 +143,22 @@ export function createHud(h) {
   const adv = document.createElement('aside');
   adv.id = 'adventure';
   adv.hidden = true;
-  adv.setAttribute('aria-label', 'Adventure Log');
+  adv.setAttribute('aria-label', 'Together');
   adv.innerHTML = `
     <div class="adv-head">
       <button class="adv-close" id="advClose" aria-label="Close">×</button>
-      <p class="eyebrow" style="margin:0;font-family:Cinzel,serif;letter-spacing:.16em;font-size:10.5px;color:#f5d292">✦ REALM JOURNAL</p>
-      <h2 id="advTitle">Blossom Realm</h2>
+      <h2 id="advTitle">Together</h2>
     </div>
     <div class="adv-tabs">
-      <button class="adv-tab active" data-tab="together">Party</button>
-      <button class="adv-tab" data-tab="hangout">Hangout</button>
-      <button class="adv-tab" data-tab="quest">Quest</button>
+      <button class="adv-tab active" data-tab="together">Room</button>
+      <button class="adv-tab" data-tab="hangout">Games</button>
+      <button class="adv-tab" data-tab="quest">Tasks</button>
       <button class="adv-tab" data-tab="daily">Daily</button>
       <button class="adv-tab" data-tab="umbrella">Umbrella</button>
     </div>
     <div id="advBody"></div>`;
   document.body.appendChild(adv);
+  setIcon(root.querySelector('[data-icon]'), 'jump');
 
   const $ = (id) => document.getElementById(id);
   let tab = 'together';
@@ -206,32 +207,22 @@ export function createHud(h) {
       const curName = d.progress.playerName || '';
       const chatRows = (d.chatHistory || [])
         .slice(-6)
-        .map((m) => `<div><b style="color:${m.self ? '#f5d292' : '#8be9fd'}">${esc(m.from)}:</b> ${esc(m.text)}</div>`)
+        .map((m) => `<div><b style="color:${m.self ? '#b93a6e' : '#37745f'}">${esc(m.from)}:</b> ${esc(m.text)}</div>`)
         .join('');
 
       body.innerHTML = `
-        <div class="adv-sec" style="margin-top:2px">Your Name &amp; Character</div>
-        <div style="display:flex;gap:7px;margin-bottom:10px">
-          <input id="advName" class="name-in" maxlength="20" placeholder="Enter your display name…" value="${esc(curName)}" />
-          <button class="adv-btn" id="advSaveName">Save</button>
-        </div>
-        <div class="adv-roles">
-          ${Object.entries(ROLES)
-            .map(([id, r]) => `<button class="adv-role ${role === id ? 'sel' : ''}" data-role="${id}" aria-pressed="${role === id}"><b>${esc(r.title)}</b>${esc(r.skills)}</button>`)
-            .join('')}
-        </div>
-        <div class="adv-sec">Online Co-op Room</div>
+        <div class="adv-sec" style="margin-top:2px">Room for two</div>
         ${
           r.code
-            ? `<p class="adv-sub">${r.shared ? 'Shared room with its own save — progress here is separate from your normal garden and kept for next time. Anyone with this code can join:' : 'Share this room code or invite link:'}</p>
+            ? `<div class="room-patch"><p class="adv-sub">${r.shared ? 'Shared room with its own save — progress here is separate from your normal garden and kept for next time. Anyone with this code can join:' : 'Share this room code or invite link:'}</p>
                <div class="adv-code">${r.code}</div>
                <div style="display:flex;gap:8px;justify-content:center;margin-bottom:10px">
                  <button class="adv-btn" id="advCopy">Copy invite link</button>
                  <button class="adv-btn ghost" id="advLeave">${r.shared ? 'Leave (back to my garden)' : 'Leave room'}</button>
                </div>
                <p class="adv-sub" style="text-align:center">${
-                 r.partner ? `✦ Connected with <b>${esc(r.partnerName || 'Traveler')}</b>` : 'Waiting for your friend to join…'
-               }${r.mode === 'local' ? '<br><small>(Local room: connects tabs in this browser)</small>' : ''}</p>`
+                 r.partner ? `Connected with <b>${esc(r.partnerName || 'Traveler')}</b>` : 'Waiting for your friend to join…'
+               }${r.mode === 'local' ? '<br><small>(Local room: connects tabs in this browser)</small>' : ''}</p></div>`
             : `<div style="display:flex;gap:8px;margin-bottom:10px">
                  <button class="adv-btn" id="advCreate" style="flex:1">Create a room</button>
                </div>
@@ -239,7 +230,17 @@ export function createHud(h) {
                <div style="display:flex;gap:8px"><input id="advCode" class="code-in" maxlength="5" placeholder="CODE" value="${esc(r.prefill || '')}"/><button class="adv-btn" id="advJoin">Join</button></div>`
         }
         <div class="adv-err" id="advErr">${esc(r.error || '')}</div>
-        ${chatRows ? `<div class="adv-sec">Recent Chat (press Enter in garden)</div><div class="adv-chatlog">${chatRows}</div>` : ''}`;
+        <div class="adv-sec">Your name and character</div>
+        <div style="display:flex;gap:7px;margin-bottom:10px">
+          <input id="advName" class="name-in" maxlength="20" placeholder="Enter your display name…" value="${esc(curName)}" />
+          <button class="adv-btn" id="advSaveName">Save</button>
+        </div>
+        <div class="adv-roles">
+          ${Object.entries(ROLES)
+            .map(([id, r]) => `<button class="adv-role ${role === id ? 'sel' : ''}" data-role="${id}" aria-pressed="${role === id}"><b>${esc(r.title.replace(/\s*\p{Extended_Pictographic}.*$/u, ''))}</b>${esc(r.skills)}</button>`)
+            .join('')}
+        </div>
+        ${chatRows ? `<div class="adv-sec">Last messages</div><div class="adv-chatlog">${chatRows}</div>` : ''}`;
 
       const saveNameNow = () => {
         const val = $('advName')?.value || '';
@@ -283,38 +284,42 @@ export function createHud(h) {
     } else if (tab === 'hangout') {
       const spiritFollowing = !!d.spiritFollowing;
       body.innerHTML = `
-        <p class="adv-sub">Synced activities, mini-games &amp; conversation decks for hanging out together.</p>
-        <div class="adv-sec">🍵 Tea &amp; Talk Card Decks (Synced)</div>
+        <div class="adv-sec">Cards to talk over tea</div>
         <div class="adv-grid2">
           ${Object.entries(TEA_DECKS)
-            .map(([k, dk]) => `<button class="adv-btn ghost" data-deck="${k}" style="text-align:left">${dk.label}</button>`)
+            .map(([k, dk]) => `<button class="adv-btn ghost" data-deck="${k}" style="text-align:left">${dk.label.replace(/^[^\p{L}]+/u, '')}</button>`)
             .join('')}
         </div>
-        ${d.festival ? `<div class="adv-sec">🎄 Winter Festival</div>
-        <div class="adv-row"><div><b>🎄 Decorate the Christmas Tree</b><small>${d.festival.star ? 'Star placed — Merry Christmas ✦' : `Ornaments ${d.festival.found}/${d.festival.total} found · ${d.festival.hung}/${d.festival.total} hung${d.festival.carrying ? ` · carrying ${d.festival.carrying}` : ''}`}</small></div><button class="adv-btn" id="xmTreeBtn">Go to Tree</button></div>
-        ${d.snowman ? `<div class="adv-row"><div><b>⛄ Build a Snowman</b><small>${d.snowman.done ? 'Built — dress him up together (E beside him)' : `${d.snowman.parts}/3 snowballs stacked · roll them from the snow drifts`}</small></div><button class="adv-btn ghost" id="xmSnowBtn">Go</button></div>` : ''}
-        <div class="adv-row"><div><b>🎁 Gift Exchange</b><small>${d.festival.giftForMe ? 'A gift is waiting for you under the tree!' : d.festival.myGift === 'waiting' ? 'Your gift is waiting under the tree' : d.festival.myGift === 'opened' ? 'Your gift was unwrapped ✦' : 'Wrap a message for your friend'}</small></div><button class="adv-btn ${d.festival.giftForMe ? '' : 'ghost'}" id="xmGiftBtn">${d.festival.giftForMe ? 'Unwrap' : d.festival.myGift === 'waiting' ? 'Rewrap' : 'Wrap'}</button></div>` : ''}
-        <div class="adv-sec">🌿 Garden Activities</div>
+        ${d.festival ? `<div class="adv-sec">Winter festival</div>
+        <div class="quilt">
+        <div class="adv-row wide dye-jade"><div><b>Decorate the tree</b><small>${d.festival.star ? 'The star is up. Merry Christmas' : `Ornaments ${d.festival.found}/${d.festival.total} found, ${d.festival.hung}/${d.festival.total} hung${d.festival.carrying ? `, carrying ${d.festival.carrying}` : ''}`}</small></div><button class="adv-btn" id="xmTreeBtn">Go to Tree</button></div>
+        ${d.snowman ? `<div class="adv-row little"><div><b>Build a snowman</b><small>${d.snowman.done ? 'Built. Dress it up together' : `${d.snowman.parts}/3 snowballs stacked. Roll them from the snow drifts`}</small></div><button class="adv-btn ghost" id="xmSnowBtn">Go</button></div>` : ''}
+        <div class="adv-row big dye-azalea"><div><b>A gift</b><small>${d.festival.giftForMe ? 'A gift is waiting for you under the tree!' : d.festival.myGift === 'waiting' ? 'Your gift is waiting under the tree' : d.festival.myGift === 'opened' ? 'Your gift was unwrapped' : 'Wrap a message for your friend'}</small></div><button class="adv-btn ${d.festival.giftForMe ? '' : 'ghost'}" id="xmGiftBtn">${d.festival.giftForMe ? 'Unwrap' : d.festival.myGift === 'waiting' ? 'Rewrap' : 'Wrap'}</button></div></div>` : ''}
+        <div class="adv-sec">In the garden</div>
+        <div class="quilt">
         ${[
-          ['🌱', 'plot', 'Your Garden Plot', [['go', 'Go']]],
-          ['🎣', 'fishing', 'Fishing', [['go', 'Go'], ['book', 'Book']]],
-          ['🥣', 'cooking', 'The Little Kitchen', [['go', 'Go']]],
-          ['🎲', 'yut', 'Yutnori', [['go', 'Go']]],
-          ['📷', 'photo', 'Photo Mode', [['photo', 'Open'], ['album', 'Album']]]
+          ['big dye-jade', 'plot', 'Your garden plot', [['go', 'Go']]],
+          ['little', 'fishing', 'Fishing', [['go', 'Go'], ['book', 'Book']]],
+          ['little dye-persimmon', 'cooking', 'The little kitchen', [['go', 'Go']]],
+          ['big dye-gardenia', 'yut', 'Yutnori', [['go', 'Go']]],
+          ['wide dye-azalea', 'photo', 'Photo stand', [['photo', 'Open'], ['album', 'Album']]]
         ]
-          .map(([icon, id, name, acts]) => `<div class="adv-row"><div><b>${icon} ${name}</b><small>${esc(d.activities?.[id])}</small></div><div style="display:flex;gap:6px">${acts.map(([a, label], i) => `<button class="adv-btn ${i ? 'ghost' : ''}" data-activity="${a}:${id}">${label}</button>`).join('')}</div></div>`)
+          .map(([look, id, name, acts]) => `<div class="adv-row ${look}"><div><b>${name}</b><small>${esc(d.activities?.[id])}</small></div><div class="adv-acts">${acts.map(([a, label], i) => `<button class="adv-btn ${i ? 'ghost' : ''}" data-activity="${a}:${id}">${label}</button>`).join('')}</div></div>`)
           .join('')}
-        <div class="adv-sec">🎮 Realm Mini-Games &amp; Activities</div>
-        <div class="adv-row"><div><b>🦢 Moonlight Swan Lake (2-Seater)</b><small>${d.inSwanBoat ? 'Currently cruising Moonlight Lake' : ({ pier: 'Boat is docked at the Pier', island: 'Boat is moored at Moon Island', lake: 'Boat is drifting out on the lake', coming: 'Boat is gliding to its dock…' }[d.boatWhere] || 'Pedal past lotus lanterns to Moon Island') + (d.boatBusy ? ' · your friend is aboard' : '')}</small></div><div style="display:flex;gap:6px">${d.inSwanBoat ? '' : '<button class="adv-btn ghost" id="mgCallBoatBtn" title="Ring for the empty boat to come to the nearest dock">🔔 Call</button>'}<button class="adv-btn ghost" id="mgResetBoatBtn" title="Boat stuck? Put it back at the pier">↺ Reset</button><button class="adv-btn" id="mgSwanBtn">${d.inSwanBoat ? 'Dock at Pier' : 'Visit Pier'}</button></div></div>
-        <div class="adv-row"><div><b>🔥 Moon Island Campfire</b><small>${d.campfire || 'Sail to the island, light the fire &amp; roast marshmallows'}</small></div><button class="adv-btn" id="mgCampBtn">${d.inSwanBoat ? 'Sail There' : 'Go via Boat'}</button></div>
-        <div class="adv-row"><div><b>🎈 Hot Air Balloon (2-Seater)</b><small>${d.inBalloon ? 'Currently soaring above Blossom Valley' : 'Lift off together high above the cherry blossom valley'}</small></div><button class="adv-btn" id="mgBalloonBtn">${d.inBalloon ? 'Land at Pad' : 'Visit Pad'}</button></div>
-        <div class="adv-row"><div><b>🙈 Hide &amp; Seek</b><small>${d.hideSeek?.active ? (d.hideSeek.role === 'seeker' ? 'You are seeking…' : 'You are hiding…') : d.room?.partner ? `Blend in as a bush, rock, lantern…${d.hideSeek?.score.me || d.hideSeek?.score.friend ? ` · You ${d.hideSeek.score.me} : ${d.hideSeek.score.friend}` : ''}` : 'Needs your friend in the room'}</small>${d.hideSeek?.active || !d.room?.partner ? '' : `<span style="display:flex;flex-wrap:wrap;gap:5px;margin-top:6px" role="group" aria-label="Where to play">${(d.hideSeek?.areas || []).map((a) => `<button class="adv-btn ${a.id === d.hideSeek.area ? '' : 'ghost'}" data-hs-area="${a.id}" aria-pressed="${a.id === d.hideSeek.area}" style="padding:5px 9px;font-size:12px">${a.label}</button>`).join('')}</span>`}</div><div style="display:flex;gap:6px">${d.hideSeek?.active ? '<button class="adv-btn ghost" id="hsStopBtn">Stop</button>' : '<button class="adv-btn" id="hsSeekBtn">I seek</button><button class="adv-btn ghost" id="hsHideBtn">I hide</button>'}</div></div>
-        <div class="adv-row"><div><b>🍵 Tea Ceremony</b><small>Sit at the tea-house table and press E · whisk, pour &amp; sip in rhythm</small></div><button class="adv-btn ghost" id="teaGoBtn">Go</button></div>
-        <div class="adv-row"><div><b>✦ Draw Constellations</b><small>${d.constellations ? `${d.constellations} in your night sky · ` : ''}Stargazing blanket north of the lake</small></div><button class="adv-btn ghost" id="starGoBtn">Go</button></div>
-        <div class="adv-row"><div><b>🌠 Starfall Catch (60s)</b><small>Catch 18 low &amp; sky stars across the garden</small></div><button class="adv-btn" id="mgStarBtn">Start</button></div>
-        <div class="adv-row"><div><b>🏁 Sky-Ring Parkour Race</b><small>10-gate sprint &amp; glide course to the Shrine</small></div><button class="adv-btn" id="mgRaceBtn">Race</button></div>
-        <div class="adv-row"><div><b>⚔ Guardian Trial (3 Waves)</b><small>Co-op arena + Giant Frost Sovereign Boss</small></div><button class="adv-btn" id="mgTrialBtn">Summon</button></div>
-        <div class="adv-sec">👻 Shy Spirit &amp; Quick Emotes</div>
+        </div>
+        <div class="adv-sec">Around the lake and palace</div>
+        <div class="quilt">
+        <div class="adv-row wide dye-indigo"><div><b>Swan boat</b><small>${d.inSwanBoat ? 'Currently cruising Moonlight Lake' : ({ pier: 'Boat is docked at the Pier', island: 'Boat is moored at Moon Island', lake: 'Boat is drifting out on the lake', coming: 'Boat is gliding to its dock…' }[d.boatWhere] || 'Two seats, across the lake to Moon Island') + (d.boatBusy ? '. Your friend is aboard' : '')}</small></div><div class="adv-acts">${d.inSwanBoat ? '' : '<button class="adv-btn ghost" id="mgCallBoatBtn" title="Ring for the empty boat to come to the nearest dock">Call</button>'}<button class="adv-btn ghost" id="mgResetBoatBtn" title="Boat stuck? Put it back at the pier">Reset</button><button class="adv-btn" id="mgSwanBtn">${d.inSwanBoat ? 'Dock at Pier' : 'Visit Pier'}</button></div></div>
+        <div class="adv-row big dye-persimmon"><div><b>Island campfire</b><small>${d.campfire || 'Light the fire and roast marshmallows'}</small></div><button class="adv-btn" id="mgCampBtn">${d.inSwanBoat ? 'Sail There' : 'Go via Boat'}</button></div>
+        <div class="adv-row little dye-gardenia"><div><b>Hot air balloon</b><small>${d.inBalloon ? 'Currently soaring above Blossom Valley' : 'Two seats, high above the cherry trees'}</small></div><button class="adv-btn" id="mgBalloonBtn">${d.inBalloon ? 'Land at Pad' : 'Visit Pad'}</button></div>
+        <div class="adv-row wide dye-azalea"><div><b>Hide and seek</b><small>${d.hideSeek?.active ? (d.hideSeek.role === 'seeker' ? 'You are seeking…' : 'You are hiding…') : d.room?.partner ? `Blend in as a bush, rock, lantern…${d.hideSeek?.score.me || d.hideSeek?.score.friend ? ` You ${d.hideSeek.score.me} : ${d.hideSeek.score.friend}` : ''}` : 'Needs your friend in the room'}</small>${d.hideSeek?.active || !d.room?.partner ? '' : `<span style="display:flex;flex-wrap:wrap;gap:5px;margin-top:6px" role="group" aria-label="Where to play">${(d.hideSeek?.areas || []).map((a) => `<button class="adv-btn ${a.id === d.hideSeek.area ? '' : 'ghost'}" data-hs-area="${a.id}" aria-pressed="${a.id === d.hideSeek.area}" style="padding:5px 9px;font-size:12px">${a.label}</button>`).join('')}</span>`}</div><div class="adv-acts">${d.hideSeek?.active ? '<button class="adv-btn ghost" id="hsStopBtn">Stop</button>' : '<button class="adv-btn" id="hsSeekBtn">I seek</button><button class="adv-btn ghost" id="hsHideBtn">I hide</button>'}</div></div>
+        <div class="adv-row little"><div><b>Tea ceremony</b><small>Whisk, pour and sip in rhythm</small></div><button class="adv-btn ghost" id="teaGoBtn">Go</button></div>
+        <div class="adv-row big dye-indigo"><div><b>Draw constellations</b><small>${d.constellations ? `${d.constellations} in your night sky. ` : ''}Stargazing blanket north of the lake</small></div><button class="adv-btn ghost" id="starGoBtn">Go</button></div>
+        <div class="adv-row big dye-jade"><div><b>Catch the stars</b><small>60 seconds, 18 stars, low and high</small></div><button class="adv-btn" id="mgStarBtn">Start</button></div>
+        <div class="adv-row little"><div><b>Sky ring race</b><small>Ten gates, running and gliding</small></div><button class="adv-btn" id="mgRaceBtn">Race</button></div>
+        <div class="adv-row wide dye-persimmon"><div><b>Guardian trial</b><small>Three waves of frost sprites, then their giant</small></div><button class="adv-btn" id="mgTrialBtn">Start</button></div>
+        </div>
+        <div class="adv-sec">Little spirit and gestures</div>
         <div class="adv-row">
           <div><b>Little Garden Spirit</b><small>${spiritFollowing ? 'Currently floating beside you' : 'Resting quietly at its home lantern'}</small></div>
           <button class="adv-btn ${spiritFollowing ? '' : 'ghost'}" id="advSpiritBtn">${spiritFollowing ? 'Let Rest' : 'Call Spirit'}</button>
@@ -403,29 +408,29 @@ export function createHud(h) {
     } else if (tab === 'quest') {
       const st = d.progress.quest;
       body.innerHTML =
-        `<p class="adv-sub">Explore solo or team up in a room to clear co-op realm steps (marked ✦).</p>` +
+        `<p class="adv-sub">Alone or together. Steps marked “for two” need a friend in your room.</p>` +
         QUEST_STEPS.map((s, i) => {
           const done = st.done || i < st.step;
           const cur = !st.done && i === st.step;
           const have = Math.min(s.goal || 1, (d.progress.achieved || {})[s.id] || 0);
-          const prog = !done && s.goal ? ` · ${have}/${s.goal}` : '';
-          return `<div class="adv-row ${done ? 'done' : ''} ${cur ? 'cur' : ''}"><div><b>${i + 1}. ${s.title}</b>${prog}${cur ? `<small>${s.hint}</small>` : ''}</div><span>${done ? '✓' : s.coop ? '✦' : ''}</span></div>`;
+          const prog = !done && s.goal ? ` ${have} of ${s.goal}` : '';
+          return `<div class="adv-row ${done ? 'done' : ''} ${cur ? 'cur' : ''}"><div><b>${s.title}</b>${prog}${cur ? `<small>${s.hint}</small>` : ''}</div><span>${done ? 'Done' : s.coop ? 'For two' : ''}</span></div>`;
         }).join('') +
-        `<p class="adv-sub" style="margin-top:12px">Collected: ${d.counts.crystals[0]}/${d.counts.crystals[1]} sky crystals · ${d.counts.letters[0]}/${d.counts.letters[1]} lost notes · ${d.counts.motes[1] - d.counts.motes[0]}/${d.counts.motes[1]} motes today</p>`;
+        `<p class="adv-sub" style="margin-top:12px">Collected: ${d.counts.crystals[0]}/${d.counts.crystals[1]} sky crystals, ${d.counts.letters[0]}/${d.counts.letters[1]} lost notes, ${d.counts.motes[1] - d.counts.motes[0]}/${d.counts.motes[1]} motes today</p>`;
     } else if (tab === 'daily') {
       const dl = d.progress.dailies;
       body.innerHTML =
         `<p class="adv-sub">Three daily garden challenges. Finish all three for +80 bonus XP.</p>` +
         dl.tasks.map((t) => `<div class="adv-row ${t.done ? 'done' : ''}"><div><b>${t.text}</b></div><span>${t.progress}/${t.goal}</span></div>`).join('') +
-        `<div class="adv-row ${dl.bonus ? 'done' : ''}"><div><b>Daily bonus</b><small>+80 Bloom XP</small></div><span>${dl.bonus ? '✓' : '…'}</span></div>`;
+        `<div class="adv-row ${dl.bonus ? 'done' : ''}"><div><b>Daily bonus</b><small>+80 XP</small></div><span>${dl.bonus ? 'Done' : ''}</span></div>`;
     } else if (tab === 'umbrella') {
       body.innerHTML =
-        `<p class="adv-sub">Gliding umbrellas unlock as your Bloom Level grows.</p>` +
+        `<p class="adv-sub">Gliding umbrellas unlock as your level grows.</p>` +
         UMBRELLA_COLORS.map((u) => {
           const locked = d.progress.level < u.level;
           const sel = d.progress.umbrella === u.id;
-          return `<div class="adv-row ${sel ? 'cur' : ''}"><div><span class="adv-sw" style="background:${u.canopy}"></span><b style="display:inline">${u.name}</b>${locked ? `<small>Unlocks at Bloom Lv ${u.level}</small>` : ''}</div>${
-            locked ? '<span>🔒</span>' : `<button class="adv-btn ${sel ? '' : 'ghost'}" data-umb="${u.id}">${sel ? 'Using' : 'Use'}</button>`
+          return `<div class="adv-row ${sel ? 'cur' : ''}"><div><span class="adv-sw" style="background:${u.canopy}"></span><b style="display:inline">${u.name}</b>${locked ? `<small>Unlocks at level ${u.level}</small>` : ''}</div>${
+            locked ? '<span>Locked</span>' : `<button class="adv-btn ${sel ? '' : 'ghost'}" data-umb="${u.id}">${sel ? 'Using' : 'Use'}</button>`
           }</div>`;
         }).join('');
       body.querySelectorAll('[data-umb]').forEach((b) => (b.onclick = () => h.onUmbrella?.(b.dataset.umb)));
@@ -459,25 +464,21 @@ export function createHud(h) {
       lastData = data;
       role = data.role;
       const p = data.progress;
-      const myName = p.playerName ? ` · ${esc(p.playerName)}` : '';
-      $('ghLv').innerHTML = `LV ${p.level}${myName}`;
+      const myName = p.playerName ? `, ${esc(p.playerName)}` : '';
+      $('ghLv').innerHTML = `Level ${p.level}${myName}`;
       $('ghXp').style.width = `${Math.min(100, (p.xp / xpForLevel(p.level)) * 100)}%`;
       const q = data.quest;
-      $('ghQuest').innerHTML = `<small>✦ REALM QUEST</small>${q.title}<em>${q.progress || ''}</em>${q.hint ? `<span class="gh-hint">${q.hint}</span>` : ''}`;
+      $('ghQuest').innerHTML = `<b>${q.title}</b>${q.progress ? `<em>${q.progress}</em>` : ''}${q.hint ? `<span class="gh-hint">${q.hint}</span>` : ''}`;
       const r = data.room;
       const pill = $('ghCoop');
       pill.classList.toggle('on', !!r.partner);
-      const touch = matchMedia('(pointer: coarse)').matches;
-      pill.innerHTML = r.code
-        ? `Room <b>${r.code}</b> · ${r.partner ? `✦ ${esc(r.partnerName || '2 Online')}` : 'waiting…'}`
-        : touch
-          ? 'Party · <b>tap</b>'
-          : 'Party &amp; Games · <b>B</b>';
+      pill.classList.toggle('in-room', !!r.code); // without a room the Together patch is enough
+      pill.innerHTML = r.code ? `Room <b>${esc(r.code)}</b> ${r.partner ? `with ${esc(r.partnerName || 'your friend')}` : 'waiting for your friend'}` : '';
       const { kit } = roleInfo(role);
       const icons = ICONS[kit];
-      root.querySelector('[data-act="basic"] .ic').textContent = icons.basic;
-      root.querySelector('[data-act="skill"] .ic').textContent = icons.skill;
-      root.querySelector('[data-act="burst"] .ic').textContent = icons.burst;
+      setIcon(root.querySelector('[data-act="basic"] .ic-slot'), icons.basic);
+      setIcon(root.querySelector('[data-act="skill"] .ic-slot'), icons.skill);
+      setIcon(root.querySelector('[data-act="burst"] .ic-slot'), icons.burst);
       root.querySelector('[data-act="skill"]').title = `${KITS[kit].skill.name} (Q)`;
       root.querySelector('[data-act="burst"]').title = `${KITS[kit].burst.name} (R)`;
       root.querySelector('[data-act="basic"]').title = `${KITS[kit].basic.name} (click / X)`;

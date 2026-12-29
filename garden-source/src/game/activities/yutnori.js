@@ -290,8 +290,8 @@ export function createYutnori({ scene, lib, fx, net, player, getWalkable, getPar
       if (withFriend) net.sendEvent('yutStart', { count });
     };
     panel.setButtons([
-      { label: '2 · quick', code: 'Digit1', main: true, run: () => go(2) },
-      { label: '4 · full game', code: 'Digit2', run: () => go(4) },
+      { label: '2, quick', code: 'Digit1', main: true, run: () => go(2) },
+      { label: '4, full game', code: 'Digit2', run: () => go(4) },
       { label: 'Not now', code: 'Escape', run: () => stop(false) }
     ]);
   }
@@ -378,7 +378,7 @@ export function createYutnori({ scene, lib, fx, net, player, getWalkable, getPar
   function over() {
     const won = S.winner === me;
     said = won ? 'You won! Well played.' : `${other()} won this time.`;
-    banner?.(won ? '✦ YOU WON ✦' : 'GOOD GAME', won ? `All your pieces are home before ${duo ? `${getPartnerName()}'s` : 'the little spirit'}` : `${other()} was a little faster`);
+    banner?.(won ? 'You won' : 'Good game', won ? `All your pieces are home before ${duo ? `${getPartnerName()}'s` : 'the little spirit'}` : `${other()} was a little faster`);
     chime?.(won ? [523.25, 659.25, 783.99, 1046.5] : [523.25, 493.88, 440]);
     fx.burst(cx, y0 + 0.9, cz, { count: 60, colors: ['#ffd27a', '#ffb3d6', '#9cc0ec'], speed: 2, up: 3, life: 1.4, size: 0.15 });
     progress.addXp(won ? 35 : 20, 'Yutnori');
@@ -394,8 +394,8 @@ export function createYutnori({ scene, lib, fx, net, player, getWalkable, getPar
     const can = S.phase === 'move' && mine ? choices(S.pieces, me, S.pending[pick]) : [];
     drawBoard(g2, 400, { pieces: S.pieces, labels: true, marks: can.map((k) => nodeOf(step(S.pieces[me][k], S.pending[pick]))).filter((n) => n >= 0) });
     const home = (side) => S.pieces[side].filter((p) => p.out).length;
-    panel.title(`Yutnori · you ${home(me)}, ${duo ? getPartnerName() : 'spirit'} ${home(1 - me)} of ${S.pieces[0].length} home`);
-    panel.text(`${said}${S.phase === 'over' ? '' : toss ? '' : mine ? S.phase === 'throw' ? ' · Your throw!' : ' · Choose a piece' : ` · ${other()}'s turn`}`);
+    panel.title(`Yutnori: you ${home(me)}, ${duo ? getPartnerName() : 'spirit'} ${home(1 - me)} of ${S.pieces[0].length} home`);
+    panel.text(`${said}${S.phase === 'over' ? '' : toss ? '' : mine ? S.phase === 'throw' ? ' Your throw!' : ' Choose a piece' : ` ${other()}'s turn`}`);
     const leave = { label: 'Stand up', code: 'Escape', run: () => stop() };
     if (S.phase === 'over') {
       panel.setButtons([{ label: 'Play again', code: 'KeyE', main: true, run: () => {
@@ -547,7 +547,7 @@ export function createYutnori({ scene, lib, fx, net, player, getWalkable, getPar
     },
     modal: false,
     posing: false,
-    status: () => 'Korean board game for two · sit on the mat by the east path (or play the little spirit)',
+    status: () => 'Korean board game, with a friend or the little spirit',
     debug: { get S() { return S; }, get toss() { return toss; }, set(next) { S = { ...S, ...next }; refresh(); } }
   };
 

@@ -250,7 +250,7 @@ export function createCooking({ scene, lib, fx, net, player, getWalkable, getPar
       releasePointer?.();
       panel.show(r.name);
     }
-    panel.title(`${r.name}${S.duo ? ` · with ${getPartnerName()}` : ''}`);
+    panel.title(`${r.name}${S.duo ? ` with ${getPartnerName()}` : ''}`);
     const leave = { label: 'Leave', code: 'Escape', run: () => stop() };
     if (S.phase === 'gather') {
       const hidden = !S.duo && S.tau > LOOK_SECONDS;

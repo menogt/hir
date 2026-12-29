@@ -199,7 +199,7 @@ export function createFishing({ scene, lib, fx, net, player, getPartner, getPart
     panel.hide();
     net.sendEvent('fish', { s: 'show', id: fish.id, cm });
     const note = isNew ? 'New in your fish book!' : record ? 'Your biggest one yet!' : `${book.value[fish.id].n} caught so far`;
-    banner?.(`${fish.name} · ${cm} cm`, note);
+    banner?.(`${fish.name}, ${cm} cm`, note);
     chime?.(isNew || record ? [523.25, 659.25, 783.99, 1046.5] : [523.25, 659.25, 783.99]);
     splash(me.to);
     progress.addXp(fish.xp + (isNew ? 15 : 0), 'Fishing');
@@ -211,7 +211,7 @@ export function createFishing({ scene, lib, fx, net, player, getPartner, getPart
     if (Math.abs(myCatchAt - theirCatchAt) > 12) return;
     myCatchAt = theirCatchAt = -99;
     setTimeout(() => {
-      banner?.('✦ DOUBLE CATCH ✦', `You and ${getPartnerName()} landed one together`);
+      banner?.('Double catch', `You and ${getPartnerName()} landed one together`);
       progress.addXp(25, 'Double catch');
     }, 2300);
   }
@@ -231,7 +231,7 @@ export function createFishing({ scene, lib, fx, net, player, getPartner, getPart
   function openBook() {
     releasePointer?.();
     const have = FISH.filter((f) => book.value[f.id]).length;
-    bookPanel.show(`Fish book · ${have} of ${FISH.length}`);
+    bookPanel.show(`Fish book, ${have} of ${FISH.length}`);
     bookPanel.text(have === FISH.length ? 'Every fish in the lake knows your name by now.' : 'Different fish come out at different times of day. Fishing beside a friend brings luck.');
     const grid = document.createElement('div');
     grid.className = 'act-grid';
@@ -418,7 +418,7 @@ export function createFishing({ scene, lib, fx, net, player, getPartner, getPart
     get posing() {
       return me.state !== 'idle';
     },
-    status: () => `Fish book ${FISH.filter((f) => book.value[f.id]).length}/${FISH.length} · cast from the deck south of the pier`,
+    status: () => `${FISH.filter((f) => book.value[f.id]).length} of ${FISH.length} caught. Cast from the deck south of the pier`,
     debug: { get state() { return { s: me.state, line, tension, calm, fish: fish?.id }; }, skip: () => (wait = 0) }
   };
 }

@@ -120,7 +120,7 @@ export function createHideSeek({ scene, lib, net, fx, player, getPartner, getPar
     } else {
       const call = button(`🔔 Call out (C) · ${calls}`, callOut);
       call.disabled = !calls || clock() < callReadyAt;
-      bar.append(call, button('🔎 Check here (E)', interact));
+      bar.append(call, button('Check here (E)', interact));
     }
   }
 
@@ -243,7 +243,7 @@ export function createHideSeek({ scene, lib, net, fx, player, getPartner, getPar
       blind.querySelector('span').textContent = `${getPartnerName()} is hiding somewhere in ${a.where}…`;
       document.exitPointerLock?.();
     } else {
-      banner?.('🙈 HIDE!', `${getPartnerName()} is counting to ${a.count}. Find a spot in ${a.where}, then press E to blend in`);
+      banner?.('Hide!', `${getPartnerName()} is counting to ${a.count}. Find a spot in ${a.where}, then press E to blend in`);
     }
     chime?.([523.25, 659.25, 783.99]);
     renderBar();
@@ -260,11 +260,11 @@ export function createHideSeek({ scene, lib, net, fx, player, getPartner, getPar
     const iWon = found === wasSeeker;
     score[iWon ? 'me' : 'friend']++;
     if (found) {
-      banner?.(wasSeeker ? '🎉 FOUND YOU!' : '🙈 FOUND!', wasSeeker ? `You found ${getPartnerName()} in ${fmt(seconds)}` : `${getPartnerName()} found you after ${fmt(seconds)}`);
+      banner?.(wasSeeker ? 'Found!' : 'You were found', wasSeeker ? `You found ${getPartnerName()} in ${fmt(seconds)}` : `${getPartnerName()} found you after ${fmt(seconds)}`);
       if (p) fx.ring((p.position.x + player.position.x) / 2, player.position.y + 0.3, (p.position.z + player.position.z) / 2, 1.6, { colors: ['#ffd27a', '#ffb3d6', '#8be9fd'], count: 70 });
       progress.addXp(wasSeeker ? 25 : 10 + Math.min(25, Math.round((seconds / total) * 25)), 'Hide & Seek');
     } else {
-      banner?.(wasSeeker ? '⌛ TIME IS UP' : '🏆 NEVER FOUND!', wasSeeker ? `${getPartnerName()} stayed hidden` : 'You stayed hidden the whole time');
+      banner?.(wasSeeker ? 'Time is up' : 'Never found!', wasSeeker ? `${getPartnerName()} stayed hidden` : 'You stayed hidden the whole time');
       progress.addXp(wasSeeker ? 8 : 30, 'Hide & Seek');
     }
     chime?.(found ? [659.25, 783.99, 1046.5] : [523.25, 440, 392]);
@@ -422,7 +422,7 @@ export function createHideSeek({ scene, lib, net, fx, player, getPartner, getPar
         blind.hidden = true;
         clearFootprints();
         chime?.([783.99, 1046.5]);
-        if (role === 'seeker') banner?.('👀 READY OR NOT…', `Find ${getPartnerName()}. Walk up to tag them, or press E to check something suspicious`);
+        if (role === 'seeker') banner?.('Ready or not…', `Find ${getPartnerName()}. Walk up to tag them, or press E to check something suspicious`);
         else toast?.('👀 They are coming! Stand still as a garden object, moving gives you away', 3800);
         renderBar();
       }

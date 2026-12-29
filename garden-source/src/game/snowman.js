@@ -312,7 +312,7 @@ export function createSnowman({ scene, fx, net, player, getPartner, getPartnerNa
   function finishIfDone(local) {
     if (celebrated || st.parts < 3) return;
     celebrated = true;
-    banner?.('⛄ SNOWMAN BUILT ⛄', 'Now dress him up together — press E beside him');
+    banner?.('The snowman is built', 'Now dress it up together');
     chime?.([523.25, 659.25, 783.99, 1046.5]);
     fx.ring(site.x, siteY + 0.3, site.z, 1.8, { colors: ['#ffffff', '#cfe9ff', '#ffd27a'], count: 90 });
     if (local) progress.addXp(40, 'Snowman');

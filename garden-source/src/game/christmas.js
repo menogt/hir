@@ -450,7 +450,7 @@ export function createChristmas({ scene, camera, lib, fx, net, player, getPartne
   let celebrateT = 0;
   function celebrate(local) {
     celebrateT = 6;
-    banner?.('✦ MERRY CHRISTMAS ✦', 'The festival star shines over the garden');
+    banner?.('Merry Christmas', 'The festival star shines over the garden');
     jingle();
     if (local) progress.addXp(60, 'Festival Star');
     fx.ring(tx, ty + 0.3, tz, 3.2, { colors: ['#ffd27a', '#ff6b6b', '#9cff9c', '#7fd4ff'], count: 150, size: 0.3, up: 3 });

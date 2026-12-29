@@ -38,12 +38,12 @@ export function createGame(ctx) {
       refreshHud();
     },
     onLevelUp: (level, unlocks) => {
-      ctx.banner('BLOOM LEVEL UP', `Level ${level}${unlocks.length ? ` · ${unlocks[0].name} umbrella` : ''}`);
+      ctx.banner('Level up', `Level ${level}${unlocks.length ? ` and the ${unlocks[0].name} umbrella` : ''}`);
       ctx.chime([523.25, 659.25, 783.99, 1046.5]);
       fx.ring(player.position.x, player.position.y + 0.2, player.position.z, 1.6, { colors: ['#f5d292', '#8be9fd', '#c99eff'], count: 80 });
     },
     onDailyDone: (task) => ctx.toast(`✦ Daily challenge complete: ${task.text}`, 3200),
-    onAllDailies: () => ctx.banner('ALL DAILIES CLEARED', '+80 Bonus XP earned!'),
+    onAllDailies: () => ctx.banner('All daily tasks done', '+80 XP'),
     onQuestStep: (step, done) => {
       ctx.chime([440, 554.37, 659.25, 880]);
       if (done) finaleCelebration();
@@ -150,7 +150,7 @@ export function createGame(ctx) {
   function celebrateReaction(x, y, z) {
     fx.burst(x, y, z, { count: 90, colors: ['#8be9fd', '#ffd27a', '#fff6c8', '#ffb3d6'], speed: 5, up: 3, life: 1.4, size: 0.32 });
     fx.ring(x, y - 0.3, z, 2.4, { colors: ['#ffd27a', '#8be9fd'], count: 70 });
-    ctx.banner('✦ STARLIGHT COMBO ✦', 'Petal magic & royal lantern light surge!');
+    ctx.banner('Starlight combo', 'Petal magic & royal lantern light surge!');
     ctx.chime([523.25, 783.99, 1046.5]);
     progress.addXp(20, 'Starlight Combo');
     progress.track('reaction');
@@ -174,12 +174,12 @@ export function createGame(ctx) {
         progress.markCrystal(id);
         progress.addXp(30, 'Sky Crystal');
         progress.questEvent('crystal');
-        ctx.banner('SKY CRYSTAL', local ? 'Caught mid-air ✦' : `${remote?.name || 'Party member'} caught one ✦`);
+        ctx.banner('Sky crystal', local ? 'Caught in mid-air' : `${remote?.name || 'Party member'} caught one`);
         ctx.chime([987.77, 1318.5]);
       } else if (kind === 'letter') {
         progress.markLetter(id);
         progress.addXp(40, 'Lost Note');
-        ctx.banner('GARDEN NOTE', LETTER_NOTES[id % LETTER_NOTES.length]);
+        ctx.banner('Garden note', LETTER_NOTES[id % LETTER_NOTES.length]);
         ctx.chime([523.25, 659.25, 783.99]);
       }
       if (local) net.sendEvent('collect', { kind, id });
@@ -204,11 +204,11 @@ export function createGame(ctx) {
       if (kind === 'stones') {
         progress.questEvent('stones');
         progress.addXp(60, 'Twin Stones');
-        ctx.banner('TWIN STONES AWAKEN', 'A starlight chest rises between them!');
+        ctx.banner('Twin stones awaken', 'A starlight chest rises between them!');
       } else {
         progress.questEvent('lanterns');
         progress.addXp(35, 'Paired Lanterns');
-        ctx.banner('PAIRED LANTERNS', info.all ? 'Every lantern pair shines across the garden ✦' : 'Another lantern pair glows!');
+        ctx.banner('Paired lanterns', info.all ? 'Every lantern pair shines across the garden' : 'Another lantern pair glows!');
       }
       ctx.chime([392, 523.25, 659.25, 783.99]);
       if (local && kind === 'lanternPair') net.sendEvent('solved', { kind, info });
@@ -392,7 +392,7 @@ export function createGame(ctx) {
         colors: ['#ffd670', '#ff9ec9'],
         count: 42
       });
-      ctx.toast('🪷 Lotus Lantern lit · +10 Bloom', 2600);
+      ctx.toast('Lotus lantern lit, +10', 2600);
     },
     toast: ctx.toast,
     chime: ctx.chime
@@ -845,12 +845,12 @@ export function createGame(ctx) {
       }, i * 260);
     }
     fx.ring(s.x, ctx.getGround(s.x, s.z) + 0.3, s.z, 4, { colors: ['#ffd27a', '#8be9fd', '#fff6c8'], count: 140, size: 0.34, up: 3.2 });
-    ctx.banner('✦ SKY LANTERN FESTIVAL ✦', 'Ten golden lanterns rise over the Blossom Grove');
+    ctx.banner('Sky lantern festival', 'Ten golden lanterns rise over the Blossom Grove');
     setTimeout(() => (finaleDone = false), 15000);
   }
 
   function finaleCelebration() {
-    ctx.banner('BLOSSOM REALM', 'Realm Quest complete ✦ Aurora Silk umbrella unlocked!');
+    ctx.banner('All tasks done', 'You earned the Aurora Silk umbrella');
     const aurora = UMBRELLA_COLORS.find((u) => u.id === 'aurora');
     if (aurora) {
       progress.setUmbrella('aurora');

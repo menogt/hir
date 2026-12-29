@@ -821,7 +821,7 @@ export function createSwanBoat({ scene, lib, net, onLanternLit, toast, chime }) 
         : 'Passenger seat · [W] pedal together · [A/D] lean to steer · [F] sail to the nearest mooring & step out';
     }
     if (canLocalBoard(px, pz)) {
-      return 'Press [E] to board 2-Seater Swan Boat';
+      return 'Board the swan boat';
     }
     return '';
   }
