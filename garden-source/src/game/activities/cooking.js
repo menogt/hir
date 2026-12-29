@@ -12,7 +12,7 @@ import * as T from 'three';
 import { STATION_LAYOUT } from '../../../layout.js';
 import { createRng, worldIsRuined } from '../../art/materials.js';
 import { propFacing } from '../../art/props/index.js';
-import { TAU, ball, createKit, rod, turned } from '../../art/props/kit.js';
+import { TAU, ball, createKit, rod } from '../../art/props/kit.js';
 import { KITCHEN } from '../../art/props/activityPlaces.js';
 import { cupcake, strawberry } from '../../art/props/furniture.js';
 import { createPanel, meter } from './panel.js';

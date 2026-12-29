@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { TAU, V, ball, board, cushion, outline, rbox, rod, turned } from './kit.js';
+import { TAU, ball, board, cushion, outline, rbox, rod, turned } from './kit.js';
 import { rug, silkCushion } from './teaRoom.js';
 
 /**

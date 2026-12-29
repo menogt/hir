@@ -5,6 +5,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createPainterlyGradePass } from './src/art/painterlyGrade.js';
+import './src/art/compactShaders.js';
+import { createArrival } from './src/art/arrival.js';
 import { warmPrograms } from './src/art/warmPrograms.js';
 import { GOLDEN_SUN, createGoldenSky, installSunHaze, updateSunHaze } from './src/art/goldenHour.js';
 import { ORIGINAL_DISCOVERIES, MEMORY_TRAIL } from './memories.js';
@@ -98,7 +100,7 @@ import { buildRoyalMaidenAvatar, ROYAL_MAIDEN_OUTFITS } from './src/art/royals/r
 import { buildCelestialMaidenAvatar, CELESTIAL_MAIDEN_OUTFITS } from './src/art/royals/celestialMaiden.js';
 import { buildHwarangAvatar, HWARANG_OUTFITS } from './src/art/royals/hwarang.js';
 import { buildCrownPrinceAvatar, CROWN_PRINCE_OUTFITS } from './src/art/royals/crownPrince.js';
-import { buildAvatarShaderProbe } from './src/art/hanbokGirlAvatar.js';
+import { buildAvatarShaderProbe, loadFirstCharacter } from './src/art/hanbokGirlAvatar.js';
 import { setIcon, showLanterns } from './src/ui/cloth.js';
 import './src/ui/cloth-cards.css';
 import { createOptionMenu, createPouch } from './src/ui/optionMenu.js';
@@ -119,6 +121,8 @@ function setEntryProgress(pct, label) {
   if (txt && label) txt.textContent = label;
 }
 setEntryProgress(24, 'Sculpting terrain & twilight sky…');
+// Building the garden keeps the browser busy for seconds, in which a model cannot be unpacked: do that first
+await loadFirstCharacter(1500);
 
 // ============================================================================
 // RENDERER, SCENE, SKY DOME & TWILIGHT LIGHTING
@@ -136,6 +140,8 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.35 : 1.75));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.PCFSoftShadowMap;
+// Asking for errors makes the page wait for every single shader; only useful while developing
+renderer.debug.checkShaderErrors = import.meta.env.DEV;
 renderer.shadowMap.autoUpdate = false;
 renderer.toneMapping = T.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
@@ -936,6 +942,8 @@ composer.addPass(outputPass);
 composer.addPass(gradePass);
 
 let shadersWarm = false; // set once the entry screen has built the shaders for the first preset
+// Opens the garden with what the first view shows; the rest follows while the player is already walking
+const arrival = createArrival({ renderer, scene, camera, getTarget: () => (usePostFX ? composer.readBuffer : null) });
 // 'very_high' is switched off for now. To bring it back, add it here and to the Graphics menu below
 const QUALITY_LEVELS = ['low', 'medium', 'high'];
 const QUALITY_NAMES = { low: 'Low', medium: 'Medium', high: 'High', very_high: 'Very High' };
@@ -956,7 +964,7 @@ function dropShadowsWhenReady() {
   wantShadows = false;
   if (shadowFreeReady || !shadersWarm) return setShadows(false);
   // Once started it runs to the end, also when another preset is chosen meanwhile, so no work is done twice
-  shadowFreeJob ??= warmPrograms({
+  shadowFreeJob ??= arrival.done.then(() => warmPrograms({
     renderer,
     scene,
     camera,
@@ -968,7 +976,7 @@ function dropShadowsWhenReady() {
       setShadows(true);
       showSurfaces(cineShown);
     }
-  })
+  }))
     .catch(() => {}) // whatever is missing is built on first use, as before
     .then(() => {
       shadowFreeReady = true;
@@ -1019,7 +1027,7 @@ function setVeryHigh(on) {
   if (!on) return switchSurfaces(false);
   if (cineReady || !shadersWarm) return switchSurfaces(true);
   let shadowsBefore = true;
-  cineJob ??= warmPrograms({
+  cineJob ??= arrival.done.then(() => warmPrograms({
     renderer,
     scene,
     camera,
@@ -1032,7 +1040,7 @@ function setVeryHigh(on) {
       setShadows(shadowsBefore);
       showSurfaces(cineShown);
     }
-  })
+  }))
     .catch(() => {})
     .then(() => {
       cineReady = true;
@@ -1317,6 +1325,7 @@ let ghostShyTimer = 0;
 let organPulseTimer = 0;
 let stepTimer = 0;
 let firstFrameRendered = false;
+let screenPrograms = 'missing'; // the shaders of everything visible at the start: missing | building | ready
 
 let statusToastTimer = null;
 /** Messages come with little pictures at the ends, which do not go with the embroidered look */
@@ -3530,10 +3539,8 @@ const guideTargetVec = new T.Vector3();
 
 const camTarget = new T.Vector3();
 const look = new T.Vector3();
-// Eye-level composed opening frame from foreground stepping stones across the arched stone bridge toward tea house & snow-capped mountain
-camera.position.set(-5.55, 2.58, 18.6);
-look.set(0.35, 1.32, -4.5);
-camera.lookAt(look);
+// Start right behind the player: the loading screen prepares what the first picture shows
+snapCameraToPlayer();
 
 // Top-down orthographic debug camera (?debugLayout=1 or window.setTopDownDebug(true))
 const debugParams = new URLSearchParams(location.search);
@@ -3893,7 +3900,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.max(0.001, Math.min((now - last) / 1000, 0.05));
   last = now;
-  if (document.hidden) return;
+  if (document.hidden || screenPrograms === 'building') return;
   const t = now / 1000;
   renderer.info.reset();
 
@@ -4941,6 +4948,11 @@ function frame(now) {
     });
   }
 
+  if (screenPrograms === 'missing') {
+    buildScreenPrograms(); // everything is in its place now, but nothing has been drawn yet
+    return;
+  }
+  arrival.update();
   if (topDownDebug) {
     const savedFog = scene.fog;
     scene.fog = null;
@@ -4954,8 +4966,9 @@ function frame(now) {
 
   if (!firstFrameRendered) {
     firstFrameRendered = true;
-    // first frame has compiled everything on screen; now warm up the hidden extras without blocking page load
-    setTimeout(prewarmShaders, 0);
+    markGardenReady();
+    // Everything on screen is there; the hidden extras follow while the player looks around
+    arrival.done.then(prewarmShaders);
   }
 }
 
@@ -5084,16 +5097,54 @@ function markGardenReady() {
   $('entryLoader')?.classList.add('ready');
   enterGardenNow();
 }
-async function prewarmShaders() {
-  const revealed = [];
-  // Never touch lights: the number of active lights is baked into every program,
-  // so revealing a hidden light would compile a whole set of variants the game never uses.
-  scene.traverse((o) => {
-    if (!o.visible && !o.isLight) {
-      revealed.push(o);
-      o.visible = true;
+/** The bloom and colour passes: small shaders, but the first picture would build them one after the other */
+function passPrograms() {
+  if (!usePostFX) return [];
+  const empty = new T.Scene();
+  const quad = new T.PlaneGeometry(2, 2);
+  const prevTarget = renderer.getRenderTarget();
+  const inBuffer = [bloomPass.materialHighPassFilter, ...bloomPass.separableBlurMaterials, bloomPass.compositeMaterial, bloomPass.blendMaterial];
+  const programs = [];
+  // The output pass sets these two when it first draws; three.js shares programs between equal materials
+  const output = outputPass.material.clone();
+  output.defines = { SRGB_TRANSFER: '', ACES_FILMIC_TONE_MAPPING: '' };
+  inBuffer.push(output);
+  try {
+    for (const [materials, target] of [[inBuffer, composer.readBuffer], [[gradePass.material], null]]) {
+      renderer.setRenderTarget(target);
+      for (const m of materials) {
+        renderer.compile(new T.Mesh(quad, m), camera, empty);
+        programs.push(renderer.properties.get(m).currentProgram);
+      }
     }
-  });
+  } catch {
+    // built at the first draw instead
+  } finally {
+    renderer.setRenderTarget(prevTarget);
+    quad.dispose();
+  }
+  return programs.filter(Boolean);
+}
+/** Drawing right away would build the shaders one after the other, each time stopping the page: that took most of the loading time */
+async function buildScreenPrograms() {
+  screenPrograms = 'building';
+  const open = () => (screenPrograms = 'ready');
+  const tooLong = setTimeout(open, 90000); // whatever happens, the garden opens
+  try {
+    await arrival.first((share) => setEntryProgress(68 + Math.round(30 * share), 'Warming up lanterns & sky…'), {
+      also: passPrograms(),
+      character: currentAvatar.ready
+    });
+  } catch (err) {
+    console.warn('Shaders are built while playing:', err);
+    arrival.skip();
+  }
+  clearTimeout(tooLong);
+  open();
+  shadersWarm = true;
+}
+/** What the garden does not hold yet, prepared once everything else has arrived */
+function prewarmShaders() {
   // A sample wish lantern, so its paper, rim and glow-sprite programs exist before the first "L"
   const probe = new T.Group();
   probe.add(new T.Mesh(skyLanternBodyGeo, lib.materials.skyLanternMat));
@@ -5110,43 +5161,17 @@ async function prewarmShaders() {
       })
     )
   );
-  probe.position.set(player.position.x, -50, player.position.z);
-  scene.add(probe);
-  let pending = null;
-  const prevTarget = renderer.getRenderTarget();
-  try {
-    // Programs bake in tone mapping & output colour space, which differ when drawing into the
-    // composer's buffer (linear, no tone mapping) — compile against the same target the game uses.
-    if (usePostFX) renderer.setRenderTarget(composer.readBuffer);
-    // compile() runs synchronously inside compileAsync, so the scene can be restored right away;
-    // the promise then resolves once the GPU has finished linking (KHR_parallel_shader_compile).
-    pending = renderer.compileAsync(scene, camera);
-  } catch {
-    pending = null;
-  } finally {
-    renderer.setRenderTarget(prevTarget);
-    revealed.forEach((o) => (o.visible = false));
-    scene.remove(probe);
-  }
-  setEntryProgress(88, 'Warming up lanterns & sky…');
-  try {
-    if (pending) await pending;
-  } catch {
-    // compile failures surface on first render as before
-  }
-  shadersWarm = true;
-  markGardenReady();
-  setTimeout(prewarmCharacters, 4000);
+  compileLater(probe);
+  setTimeout(() => compileLater(new T.Group().add(buildAvatarShaderProbe(), buildHat())), 4000); // characters nobody plays yet
 }
-/** The characters nobody plays yet: compiled in the background once the garden is open, so entering is not delayed. */
-function prewarmCharacters() {
-  const probe = new T.Group().add(buildAvatarShaderProbe(), buildHat());
+/** In the background, for the buffer the game draws into; whatever fails is built at its first use */
+function compileLater(objects) {
   const prevTarget = renderer.getRenderTarget();
   try {
     if (usePostFX) renderer.setRenderTarget(composer.readBuffer);
-    renderer.compileAsync(probe, camera, scene).catch(() => {});
+    renderer.compileAsync(objects, camera, scene).catch(() => {});
   } catch {
-    // they compile on first use instead
+    // built at its first use
   } finally {
     renderer.setRenderTarget(prevTarget);
   }

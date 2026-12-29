@@ -34,6 +34,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - New trees, bushes, flowers, furniture, lake pavilion, stone bridge, waterfall, tiled palace roofs and throne room, all modelled for this garden.
 - Faces have fuller cheeks, a tapered jaw and larger eyes.
 - The camera's wall check looks only at the walls nearby and takes a small part of the time it used to.
+- The garden opens much sooner on a first visit: the first view is prepared before the rest, which follows while you walk.
+- Fonts are served from the garden itself instead of an outside service, and styles and code nothing used any more are gone.
 - The Very High graphics choice is switched off for now.
 - **Garden graphics upgrade**: new sakura and Korean pines, azalea bushes, bevelled mossy granite, swaying grass and wildflowers, and path edges that fade into the lawn.
 - Tea house, pavilion and palace roofs have real tile sizes and upswept corners; beams are painted in muted dancheong colours and stonework is laid at one scale.

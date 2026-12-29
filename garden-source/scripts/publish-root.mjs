@@ -11,7 +11,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const dist = resolve(here, '..', 'dist');
 const repoRoot = resolve(here, '..', '..');
 const rootAssets = join(repoRoot, 'assets');
-const HASHED_BUNDLE = /^(index\.esm|index|three-vendor)-[\w-]+\.(js|css)$/;
+const HASHED_BUNDLE = /^((index\.esm|index|three-vendor)-[\w-]+\.(js|css)|(GowunDodum|Jua)-[\w-]+\.woff2)$/;
 
 if (!existsSync(join(dist, 'index.html'))) {
   console.error('dist/index.html not found: run `npm run build` first.');
@@ -31,7 +31,7 @@ let copied = 1;
 const distAssets = join(dist, 'assets');
 for (const name of readdirSync(distAssets)) {
   const from = join(distAssets, name);
-  if (!statSync(from).isFile()) continue; // models/ and textures/ already live at the root
+  if (!statSync(from).isFile()) continue; // fonts/, models/ and textures/ already live at the root
   copyFileSync(from, join(rootAssets, name));
   copied += 1;
 }

@@ -373,7 +373,7 @@ body.capturing-postcard #rpgChatBox { visibility: hidden !important; }
   box-shadow: 0 12px 28px rgba(0,0,0,0.34); backdrop-filter: blur(12px); pointer-events: auto;
 }
 #minigameHud[hidden] { display: none !important; }
-#minigameHud .mg-title { font-family: 'Cinzel', serif; font-size: 10.5px; letter-spacing: .15em; color: #f5d292; display: block; margin-bottom: 3px; }
+#minigameHud .mg-title { font-family: serif; font-size: 10.5px; letter-spacing: .15em; color: #f5d292; display: block; margin-bottom: 3px; }
 #minigameHud .mg-bar { height: 7px; border-radius: 9px; background: rgba(255,255,255,0.14); overflow: hidden; margin-top: 6px; }
 #minigameHud .mg-bar i { display: block; height: 100%; background: linear-gradient(90deg, #ff7f9e, #f5d292); transition: width .18s; }
 

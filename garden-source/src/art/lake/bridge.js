@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { TAU, V, ball, board, outline, rbox, rod, turned } from '../props/kit.js';
+import { TAU, V, board, outline, rbox, rod, turned } from '../props/kit.js';
 import { hangingLantern } from './lantern.js';
 
 const STONES = ['#cbc3c6', '#bcb5bf', '#d6ccc5', '#b3aebb', '#c9c0b8'];

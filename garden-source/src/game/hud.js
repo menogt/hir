@@ -14,7 +14,7 @@ const CSS = `
 body:not(.playing) #gameHud { visibility: hidden; }
 .gh-level { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; }
 .gh-lv-row { display: flex; align-items: baseline; gap: 8px; }
-.gh-lv { font-family: 'Cinzel', serif; font-size: 11px; font-weight: 600; letter-spacing: .12em; color: #fff6e0;
+.gh-lv { font-family: serif; font-size: 11px; font-weight: 600; letter-spacing: .12em; color: #fff6e0;
   text-shadow: 0 1px 6px rgba(8, 12, 22, 0.92); }
 .gh-xp { width: 210px; height: 5px; border-radius: 99px; background: rgba(16, 20, 30, 0.56); border: 1px solid rgba(255, 255, 255, 0.22); overflow: hidden; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.32); }
 .gh-xp i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #98e8c8, #f5d292); transition: width .4s; }
@@ -26,7 +26,7 @@ body:not(.playing) #gameHud { visibility: hidden; }
 .gh-pill b { color: #f5d292; font-weight: 600; }
 .gh-quest { position: absolute; top: 132px; left: 18px; width: 224px; padding: 8px 12px; border-radius: 4px 10px 10px 4px; pointer-events: auto; cursor: pointer;
   background: linear-gradient(90deg, rgba(20, 24, 36, 0.58), rgba(20, 24, 36, 0.14)); border: none; border-left: 2.5px solid #f5d292; color: #fff8ee; font-size: 12px; line-height: 1.35; backdrop-filter: blur(6px); text-shadow: 0 1px 5px rgba(8,12,22,0.82); }
-.gh-quest small { display: block; font-family: 'Cinzel', serif; letter-spacing: .14em; font-size: 9.5px; color: #f5d292; margin-bottom: 2px; }
+.gh-quest small { display: block; font-family: serif; letter-spacing: .14em; font-size: 9.5px; color: #f5d292; margin-bottom: 2px; }
 .gh-quest em { color: #9eeaff; font-style: normal; margin-left: 4px; }
 .gh-quest .gh-hint { display: block; opacity: .78; font-size: 10.5px; margin-top: 2px; }
 .gh-stamina { position: absolute; width: 34px; height: 34px; transform: translate(-50%, -50%); transition: opacity .3s; opacity: 0; }
@@ -71,7 +71,7 @@ body:not(.playing) #gameHud { visibility: hidden; }
 #adventure .adv-row.cur { border-color: rgba(245, 210, 146, .55); background: rgba(245, 210, 146, .08); }
 #adventure .adv-row small { display: block; opacity: .72; font-size: 11.5px; margin-top: 2px; }
 #adventure .adv-sub { opacity: .78; font-size: 12.5px; margin: 0 0 8px; line-height: 1.45; }
-#adventure .adv-sec { font-family: 'Cinzel', serif; font-size: 10.5px; letter-spacing: .14em; color: #f5d292; margin: 12px 0 6px; text-transform: uppercase; }
+#adventure .adv-sec { font-family: serif; font-size: 10.5px; letter-spacing: .14em; color: #f5d292; margin: 12px 0 6px; text-transform: uppercase; }
 #adventure .adv-btn { padding: 8px 13px; border-radius: 10px; border: 1px solid #f5d292; background: rgba(245, 210, 146, .13); color: #f5d292;
   font: 600 12.5px 'DM Sans', sans-serif; cursor: pointer; }
 #adventure .adv-btn.ghost { border-color: rgba(214, 178, 255, .32); color: #e3ccff; background: transparent; }

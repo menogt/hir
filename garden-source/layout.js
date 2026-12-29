@@ -502,16 +502,6 @@ export function pathCorridorSignedDistance(x, z) {
   return minSigned;
 }
 
-export function distanceToPathCenterline(x, z) {
-  let minSq = Infinity;
-  for (let i = 0; i < ALL_PATH_SEGMENTS.length; i++) {
-    const s = ALL_PATH_SEGMENTS[i];
-    const dSq = pointToSegmentDistSq(x, z, s.ax, s.az, s.bx, s.bz);
-    if (dSq < minSq) minSq = dSq;
-  }
-  return Math.sqrt(minSq);
-}
-
 // ============================================================================
 // ELONGATED REFLECTING POND CENTERED AT (0, 0) WITH NARROW CENTRAL WAIST
 // ============================================================================
@@ -539,10 +529,6 @@ export function pondSignedDistance(x, z) {
   const ang = Math.atan2(z, x);
   const ripple = Math.sin(ang * 4 + 0.6) * 0.14 + Math.cos(ang * 5 - 0.4) * 0.1;
   return base + ripple;
-}
-
-export function isInPondWater(x, z, margin = 0.0) {
-  return pondSignedDistance(x, z) < margin;
 }
 
 /**

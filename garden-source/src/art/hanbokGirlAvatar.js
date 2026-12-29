@@ -19,6 +19,12 @@ function loadCachedGltf(url) {
   return gltfCache.get(url);
 }
 
+/** Fetches the model everyone starts with, but holds the page up for at most `patience` ms */
+export function loadFirstCharacter(patience) {
+  const model = loadCachedGltf(GIRL_MODEL_URL).catch(() => {}); // asked for again when the character is built
+  return Promise.race([model, new Promise((done) => setTimeout(done, patience))]);
+}
+
 // Pre-allocated scratch vector for world hand position queries (zero per-frame GC!)
 const _handWorldTmp = new T.Vector3();
 
@@ -534,7 +540,7 @@ export function createRiggedCharacterAvatar(scene, {
   }
 
   const modelReady = buildModel ? Promise.resolve().then(buildModel) : loadCachedGltf(modelUrl).then((gltf) => SkeletonUtils.clone(gltf.scene));
-  modelReady
+  const ready = modelReady
     .then((clone) => {
       riggedRoot = clone;
 
@@ -1344,6 +1350,7 @@ export function createRiggedCharacterAvatar(scene, {
   }
 
   return {
+    ready, // the model is in place (or could not be loaded)
     player,
     get body() {
       return skinnedMesh || avatarHolder;

@@ -18,7 +18,6 @@ import {
   waterSignedDistance,
   pathCorridorSignedDistance,
   getGroundHeight,
-  getWalkableHeight,
   getRopeFenceRuns,
   registerPlacement,
   isOnBridge
@@ -30,16 +29,8 @@ export function getTerrainHeight(x, z) {
   return getGroundHeight(x, z);
 }
 
-export function getWalkableElevation(x, z) {
-  return getWalkableHeight(x, z);
-}
-
 export function pondDistance(x, z) {
   return pondSignedDistance(x, z);
-}
-
-export function pathX() {
-  return 0;
 }
 
 /**

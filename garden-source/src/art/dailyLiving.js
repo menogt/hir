@@ -2,8 +2,6 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { getWalkableHeight, HERO_SITES, buildingLocalToWorld } from '../../layout.js';
 
-export const GARDEN_CONTENT_VERSION = '2026-12-living-v1';
-
 const STAMPS_KEY = 'hir_garden_daily_stamps_v1';
 const MOODS_KEY = 'hir_garden_mood_jar_v1';
 const SEEN_NEW_KEY = 'hir_garden_seen_new_v1';

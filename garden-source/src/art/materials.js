@@ -274,7 +274,10 @@ export function createMaterialLibrary(renderer) {
             vec2 i = floor(p);
             vec2 f = fract(p);
             f = f * f * (3.0 - 2.0 * f);
-            return mix(mix(softHash(i), softHash(i + vec2(1.0, 0.0)), f.x), mix(softHash(i + vec2(0.0, 1.0)), softHash(i + vec2(1.0, 1.0)), f.x), f.y);
+            // softHash of the four corners in one step: x + 1 adds 41.3, y + 1 adds 289.1
+            vec4 h = fract(sin(dot(i, vec2(41.3, 289.1)) + vec4(0.0, 41.3, 289.1, 330.4)) * 43758.5453);
+            h.xy = mix(h.xz, h.yw, f.x);
+            return mix(h.x, h.y, f.y);
           }\n`
           : '') +
         voronoiHelper +
