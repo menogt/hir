@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#1b142c">
+  <meta name="theme-color" content="#cfe0cf">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='24' font-size='24'>✿</text></svg>">
   <title>A Little Place — The Memory Garden</title>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-  <script type="module" crossorigin src="./assets/index-nAIj4U69.js"></script>
+  <script type="module" crossorigin src="./assets/index-9tmaFHA_.js"></script>
   <link rel="modulepreload" crossorigin href="./assets/three-vendor-C9muw0TP.js">
-  <link rel="stylesheet" crossorigin href="./assets/index-yQX9NxUF.css">
+  <link rel="stylesheet" crossorigin href="./assets/index-CNQjYq1e.css">
 </head>
 <body>
   <div id="world" aria-label="Interactive 3D Memory Garden"></div>
@@ -24,26 +24,13 @@
         <span class="minimap-tag">M</span>
       </button>
 
-      <div id="questTracker" class="quest-tracker" aria-live="polite">
-        <div class="quest-head">
-          <span class="quest-eyebrow">✦ TRAIL OBJECTIVE</span>
-          <button id="questToggle" type="button" class="quest-toggle" aria-label="Collapse objective tracker">−</button>
-        </div>
-        <div id="questBody" class="quest-body">
-          <strong id="questTitle">01 · That Headband</strong>
-          <span id="questMeta">12m ↑</span>
-        </div>
-      </div>
     </div>
 
     <div id="rpgCrest" class="rpg-crest">
-      <div class="crest-sigil" aria-hidden="true">✿</div>
       <div class="crest-info">
-        <span class="brand">MEMORY GARDEN <span class="brand-sub">· BLOSSOM REALM</span></span>
-        <span id="place">THE LANTERN GATE</span>
+        <span id="place">The Lantern Gate</span>
         <div class="trail-bar-row">
-          <div class="trail-bar" aria-hidden="true"><i id="trailFill"></i></div>
-          <small id="count">0 / 4 discoveries</small>
+          <span id="count"></span>
         </div>
       </div>
     </div>
@@ -51,20 +38,18 @@
 
   <!-- MMORPG Discovery Unlock Banner -->
   <div id="rpgBanner" class="rpg-banner" aria-live="polite" hidden>
-    <span class="banner-ornament">✦</span>
     <div class="banner-text">
-      <span id="rpgBannerSub" class="banner-sub">MEMORY DISCOVERED</span>
+      <span id="rpgBannerSub" class="banner-sub"></span>
       <strong id="rpgBannerTitle"></strong>
     </div>
-    <span class="banner-ornament">✦</span>
   </div>
 
   <!-- Minimal Fast Loading Overlay (auto-enters 3D garden immediately when ready) -->
   <section id="entry">
     <div class="entry-card" style="padding: 26px 32px; max-width: 380px;">
-      <p id="entryEyebrow" class="eyebrow">✦ BLOSSOM REALM · MEMORY GARDEN ✦</p>
+      <p id="entryEyebrow" class="eyebrow">A little place</p>
       <div id="entryLoader" class="entry-loader" aria-live="polite" style="margin-top: 10px;">
-        <span id="entryLoaderText">Preparing garden &amp; lanterns…</span>
+        <span id="entryLoaderText">Opening the garden…</span>
         <div class="loader-track"><i id="entryLoaderBar"></i></div>
       </div>
       <button class="primary" id="begin" type="button" hidden>Enter</button>
@@ -75,59 +60,58 @@
   <aside id="map" hidden aria-label="Garden Map and Fast Travel">
     <div class="panel-head">
       <div>
-        <p class="eyebrow">✦ WAYPOINTS &amp; FAST TRAVEL</p>
         <h2>Your little garden</h2>
       </div>
       <button id="closeMap" type="button" class="icon-btn" aria-label="Close map">×</button>
     </div>
     <div class="drawer-scroll">
-      <p class="panel-sub">Walk along the lantern path to discover each landmark, or step directly to any waypoint below.</p>
+      <p class="panel-sub">Follow the lantern path to find each place, or tap one to go there now.</p>
 
       <div class="map-section">
-        <h3>Joseon Royal Palace &amp; Secret Garden</h3>
+        <h3>Palace and secret garden</h3>
         <div class="map-list">
           <button id="mapPalaceGateBtn" type="button" class="map-item visited">
-            <span>🏛️ Gwanghwamun Fortress Gate</span>
-            <span class="status-dot">Go →</span>
+            <span>Gwanghwamun Fortress Gate</span>
+            <span class="status-dot">Go</span>
           </button>
           <button id="mapYeongjegyoBtn" type="button" class="map-item visited">
-            <span>🌉 Yeongjegyo Royal Canal Bridge</span>
-            <span class="status-dot">Go →</span>
+            <span>Yeongjegyo Royal Canal Bridge</span>
+            <span class="status-dot">Go</span>
           </button>
           <button id="mapThroneHallBtn" type="button" class="map-item visited">
-            <span>👑 Geunjeongjeon Throne Hall</span>
-            <span class="status-dot">Go →</span>
+            <span>Geunjeongjeon Throne Hall</span>
+            <span class="status-dot">Go</span>
           </button>
           <button id="mapGyeonghoeruBtn" type="button" class="map-item visited">
-            <span>🪷 Gyeonghoeru Water Pavilion (2F)</span>
-            <span class="status-dot">Go →</span>
+            <span>Gyeonghoeru Water Pavilion (2F)</span>
+            <span class="status-dot">Go</span>
           </button>
           <button id="mapDonggungBtn" type="button" class="map-item visited">
-            <span>🏮 Donggung Residence &amp; Amisan</span>
-            <span class="status-dot">Go →</span>
+            <span>Donggung Residence &amp; Amisan</span>
+            <span class="status-dot">Go</span>
           </button>
           <button id="mapSecretGardenBtn" type="button" class="map-item visited">
-            <span>🌸 Huwon Secret Garden Entrance</span>
-            <span class="status-dot">Go →</span>
+            <span>Huwon Secret Garden Entrance</span>
+            <span class="status-dot">Go</span>
           </button>
         </div>
       </div>
 
       <div class="map-section">
-        <h3>Original Garden Discoveries</h3>
+        <h3>Places to find</h3>
         <div id="mapDiscoveries" class="map-list"></div>
       </div>
 
       <div class="map-section">
-        <h3>Lake &amp; Hangouts</h3>
+        <h3>Lake and balloon</h3>
         <div class="map-list">
           <button id="mapSwanPierBtn" type="button" class="map-item visited">
-            <span>🦢 Moonlight Swan Lake Pier</span>
-            <span class="status-dot">Go →</span>
+            <span>Moonlight Swan Lake Pier</span>
+            <span class="status-dot">Go</span>
           </button>
           <button id="mapBalloonBtn" type="button" class="map-item visited">
-            <span>🎈 Hot Air Balloon Meadow</span>
-            <span class="status-dot">Go →</span>
+            <span>Hot Air Balloon Meadow</span>
+            <span class="status-dot">Go</span>
           </button>
         </div>
       </div>
@@ -146,43 +130,43 @@
   <aside id="todayDrawer" hidden aria-label="Today in the Garden">
     <div class="panel-head">
       <div>
-        <p class="eyebrow" id="todayDateEyebrow">✦ TODAY IN THE GARDEN</p>
-        <h2>Daily Keepsakes</h2>
+        <p class="eyebrow" id="todayDateEyebrow">Today</p>
+        <h2>Today in the garden</h2>
       </div>
       <button id="closeToday" type="button" class="icon-btn" aria-label="Close Today panel">×</button>
     </div>
 
     <div class="today-tabs" role="tablist" aria-label="Daily garden sections">
-      <button type="button" class="today-tab active" data-tab="daily" role="tab" aria-selected="true">✉ Letter</button>
-      <button type="button" class="today-tab" data-tab="mood" role="tab" aria-selected="false">🌙 Mood Jar</button>
-      <button type="button" class="today-tab" data-tab="style" role="tab" aria-selected="false">🎀 Style</button>
+      <button type="button" class="today-tab active" data-tab="daily" role="tab" aria-selected="true">Letter</button>
+      <button type="button" class="today-tab" data-tab="mood" role="tab" aria-selected="false">Mood jar</button>
+      <button type="button" class="today-tab" data-tab="style" role="tab" aria-selected="false">Clothes</button>
     </div>
 
     <div class="drawer-scroll">
       <!-- Tab 1: Daily Hidden Envelope, Visitor & Botanical Stamp Book -->
       <div id="todayTabDaily" class="today-pane">
         <div id="dailyLetterCard" class="daily-card">
-          <p class="daily-card-kicker" id="dailyLetterStatus">✦ TODAY’S HIDDEN ENVELOPE</p>
+          <p class="daily-card-kicker" id="dailyLetterStatus">Hidden somewhere in the garden</p>
           <h3 id="dailyLetterTitle">A little note is tucked in the garden</h3>
           <p id="dailyLetterBody" class="daily-card-body"></p>
           <div class="daily-card-actions">
-            <button id="walkToLetterBtn" type="button" class="small-btn">Walk to today’s letter →</button>
+            <button id="walkToLetterBtn" type="button" class="small-btn">Walk to today’s letter</button>
           </div>
         </div>
 
         <div class="daily-card visitor-card">
-          <p class="daily-card-kicker">✦ TODAY’S GARDEN VISITOR</p>
+          <p class="daily-card-kicker">Visiting today</p>
           <h3 id="dailyVisitorName"></h3>
           <p id="dailyVisitorNote" class="daily-card-body"></p>
           <div class="daily-card-actions">
-            <button id="walkToVisitorBtn" type="button" class="small-btn">Visit today’s guest →</button>
-            <button id="feedKoiQuickBtn" type="button" class="small-btn">Feed bridge koi 🐟</button>
+            <button id="walkToVisitorBtn" type="button" class="small-btn">Visit today’s guest</button>
+            <button id="feedKoiQuickBtn" type="button" class="small-btn">Feed the koi</button>
           </div>
         </div>
 
         <div class="stamp-section">
           <div class="stamp-head">
-            <h3>Keepsake Stamp Book</h3>
+            <h3>Stamp book</h3>
             <span id="stampCountBadge" class="stamp-count">0 stamps</span>
           </div>
           <div id="stampGrid" class="stamp-grid"></div>
@@ -195,7 +179,7 @@
         <div id="moodGrid" class="mood-grid"></div>
         <div class="mood-note-wrap">
           <input id="moodNoteInput" type="text" maxlength="160" placeholder="Optional quiet line for yourself today…" />
-          <button id="saveMoodBtn" type="button" class="small-btn">Save to Mood Jar</button>
+          <button id="saveMoodBtn" type="button" class="small-btn">Save</button>
         </div>
         <p id="moodResponseBox" class="mood-response" hidden></p>
         <div id="moodHistoryList" class="mood-history"></div>
@@ -204,9 +188,9 @@
       <!-- Tab 3: Cozy Wardrobe Switcher -->
       <div id="todayTabStyle" class="today-pane" hidden>
         <p class="panel-sub">Change your outfit or ribbon anytime while strolling through the garden.</p>
-        <h3 class="style-subhead">Coat &amp; Outfit</h3>
+        <h3 class="style-subhead">Clothes</h3>
         <div id="outfitGrid" class="wardrobe-grid"></div>
-        <h3 class="style-subhead">Headband &amp; Ribbon</h3>
+        <h3 class="style-subhead">Ribbon</h3>
         <div id="headbandGrid" class="wardrobe-grid"></div>
       </div>
     </div>
@@ -216,7 +200,6 @@
   <aside id="journal" hidden aria-label="Compact Memory Journal">
     <div class="panel-head">
       <div>
-        <p class="eyebrow">✦ MEMORY CODEX</p>
         <h2>Discovered Moments</h2>
       </div>
       <button id="closeJournal" type="button" class="icon-btn" aria-label="Close journal">×</button>
@@ -314,9 +297,9 @@
       <div class="organ-kb-head">
         <span class="focus-label">Play the choir organ (click keys or press A–K):</span>
         <div class="organ-songs" id="organSongBar">
-          <button type="button" class="small-btn organ-song-btn" data-song="twinkle">✦ Twinkle</button>
-          <button type="button" class="small-btn organ-song-btn" data-song="lullaby">☾ Lullaby</button>
-          <button type="button" class="small-btn organ-song-btn" data-song="breeze">✿ Breeze</button>
+          <button type="button" class="small-btn organ-song-btn" data-song="twinkle">Twinkle</button>
+          <button type="button" class="small-btn organ-song-btn" data-song="lullaby">Lullaby</button>
+          <button type="button" class="small-btn organ-song-btn" data-song="breeze">Breeze</button>
         </div>
       </div>
       <p id="organSongStatus" class="organ-song-status" hidden></p>
@@ -333,7 +316,7 @@
     </div>
 
     <div class="message-footer">
-      <button id="closeMessage" type="button">keep exploring →</button>
+      <button id="closeMessage" type="button">Keep exploring</button>
     </div>
   </section>
 
@@ -345,47 +328,50 @@
 
   <button id="interact" type="button" hidden></button>
 
-  <!-- Top-Right Frameless Open-World Icon Bar (Genshin-inspired) -->
-  <nav id="hotbar" class="rpg-hotbar" aria-label="Garden Actions">
-    <button id="partyBarBtn" type="button" class="hot-slot icon-slot" title="Party, Hangout Games & Profile (B)">
-      <span class="slot-icon">✦</span><kbd>B</kbd><span class="slot-label">Party</span>
+  <!-- Top right: four patches of cloth and the lucky pouch with everything that is needed less often -->
+  <nav id="hotbar" class="rpg-hotbar" aria-label="Garden menu">
+    <button id="partyBarBtn" type="button" class="hot-slot" aria-label="Together: rooms, games and your character" title="Rooms, games and your character (B)">
+      <span class="slot-icon" data-icon="together"></span><kbd>B</kbd><span class="slot-label">Together</span>
     </button>
-    <button id="todayButton" type="button" class="hot-slot icon-slot" aria-expanded="false" title="Today's Letter, Mood Jar & Wardrobe (G)">
-      <span class="slot-icon">✉</span><kbd>G</kbd><span class="slot-label">Today</span><span id="todayDot" class="new-dot" aria-hidden="true"></span>
+    <button id="mapButton" type="button" class="hot-slot" aria-expanded="false" title="Map (M)">
+      <span class="slot-icon" data-icon="map"></span><kbd>M</kbd><span class="slot-label">Map</span>
     </button>
-    <button id="mapButton" type="button" class="hot-slot icon-slot" aria-expanded="false" title="Open Garden Map & Waypoints (M)">
-      <span class="slot-icon">🗺</span><kbd>M</kbd><span class="slot-label">Map</span>
+    <button id="todayButton" type="button" class="hot-slot" aria-expanded="false" title="Letter of the day, mood jar and clothes (G)">
+      <span class="slot-icon" data-icon="letter"></span><kbd>G</kbd><span class="slot-label">Letter</span><span id="todayDot" class="new-dot" aria-hidden="true"></span>
     </button>
-    <button id="journalButton" type="button" class="hot-slot icon-slot" aria-expanded="false" title="Open Memory Codex (J)">
-      <span class="slot-icon">📖</span><kbd>J</kbd><span class="slot-label">Codex</span><em id="journalCount" class="slot-badge"></em>
+    <button id="journalButton" type="button" class="hot-slot" aria-expanded="false" title="Codex (J)">
+      <span class="slot-icon" data-icon="book"></span><kbd>J</kbd><span class="slot-label">Codex</span><em id="journalCount" class="slot-badge"></em>
     </button>
-    <button id="lanternButton" type="button" class="hot-slot icon-slot" title="Release a Sky Wish Lantern (L)">
-      <span class="slot-icon">🏮</span><kbd>L</kbd><span class="slot-label">Wish</span>
-    </button>
-    <button id="moodButton" type="button" class="hot-slot icon-slot" title="Weather & Sky (V)">
-      <span class="slot-icon">☀</span><kbd>V</kbd><span class="slot-label">Twilight</span>
-    </button>
-    <button id="tourButton" type="button" class="hot-slot icon-slot" aria-pressed="false" title="Guided Walk (T)">
-      <span class="slot-icon">🧭</span><kbd>T</kbd><span class="slot-label">Tour</span>
-    </button>
-    <button id="mouseLockBtn" type="button" class="hot-slot icon-slot" aria-pressed="false" title="Toggle Free-Look Mouse Lock (P)">
-      <span class="slot-icon">🎯</span><kbd>P</kbd><span class="slot-label">Lock</span>
-    </button>
-    <button id="snapshotBtn" type="button" class="hot-slot icon-slot" aria-label="Save garden postcard" title="Save Postcard Snapshot">
-      <span class="slot-icon">📷</span><span class="slot-label">Card</span>
-    </button>
-    <button id="sound" type="button" class="hot-slot icon-slot" aria-pressed="true" title="Toggle Soundscape & Music">
-      <span class="slot-icon">♪</span><span class="slot-label">On</span>
-    </button>
-    <button id="qualityButton" type="button" class="hot-slot icon-slot" title="Graphics">
-      <span class="slot-icon">⚙</span><span class="slot-label">High</span>
-    </button>
-    <button id="home" type="button" class="hot-slot icon-slot" aria-label="Return to entrance" title="Return to Entrance Gate">
-      <span class="slot-icon">⌂</span>
+    <button id="pouchButton" type="button" class="hot-slot" aria-label="Pouch: weather, sound, settings and more" title="Weather, sound, settings and more">
+      <span class="slot-icon" data-icon="pouch"></span>
     </button>
   </nav>
-
-  <p id="hint">WASD walk · Shift sprint · Space jump/glide · Q R X skills · E interact · B adventure · G today · L lantern</p>
+  <div id="pouch" role="group" aria-label="Pouch" hidden>
+    <button id="lanternButton" type="button" title="Let a wish lantern rise (L)">
+      <span class="slot-icon" data-icon="wish"></span><span class="slot-name">Wish lantern</span><kbd>L</kbd>
+    </button>
+    <button id="moodButton" type="button" title="Weather and sky (V)">
+      <span class="slot-icon" data-icon="twilight"></span><span class="slot-name">Weather</span><span class="slot-label">Twilight</span><kbd>V</kbd>
+    </button>
+    <button id="tourButton" type="button" aria-pressed="false" title="Guided walk (T)">
+      <span class="slot-icon" data-icon="walk"></span><span class="slot-name">Guided walk</span><span class="slot-label">Start</span><kbd>T</kbd>
+    </button>
+    <button id="mouseLockBtn" type="button" aria-pressed="false" title="Look around without holding the button (P)">
+      <span class="slot-icon" data-icon="look"></span><span class="slot-name">Free look</span><kbd>P</kbd>
+    </button>
+    <button id="snapshotBtn" type="button" title="Save a picture of the garden">
+      <span class="slot-icon" data-icon="camera"></span><span class="slot-name">Save a picture</span>
+    </button>
+    <button id="sound" type="button" aria-pressed="true" title="Sound and music">
+      <span class="slot-icon" data-icon="sound"></span><span class="slot-name">Sound</span><span class="slot-label">On</span>
+    </button>
+    <button id="qualityButton" type="button" title="Settings">
+      <span class="slot-icon" data-icon="settings"></span><span class="slot-name">Settings</span><span class="slot-label">High</span>
+    </button>
+    <button id="home" type="button" title="Back to the entrance">
+      <span class="slot-icon" data-icon="gate"></span><span class="slot-name">Back to the gate</span>
+    </button>
+  </div>
 
   <div id="joystick" aria-label="Movement thumbstick"><i></i></div>
 
@@ -398,6 +384,6 @@
   </dialog>
 
   <div id="lockReticle" hidden aria-hidden="true"></div>
-  <p id="status" role="status"></p>
+  <p id="status" role="status"></p>
 </body>
 </html>

@@ -141,7 +141,7 @@
   .crest-info { gap: calc(11 * var(--u)); }
   .rpg-crest .brand, .trail-bar { display: none; }
   .rpg-crest #place { font: calc(12px + 26 * var(--u)) / 1.05 var(--display); color: var(--thread); text-shadow: 0 2px 0 rgba(59, 30, 56, .72), 0 0 14px rgba(59, 30, 56, .6), 0 0 3px rgba(59, 30, 56, .5); }
-  .rpg-crest, .rpg-crest #place { max-width: max(240px, calc(100vw - 170px - 440 * var(--u))); text-wrap: balance; }
+  .rpg-crest, .rpg-crest #place { max-width: max(200px, calc(100vw - 330px - 320 * var(--u))); text-wrap: balance; }
   .trail-bar-row { margin: 0; }
   .rpg-crest #count { display: flex; gap: calc(9 * var(--u)); pointer-events: auto; }
   .lan svg { display: block; width: calc(36 * var(--u)); height: calc(47 * var(--u)); overflow: visible; }
