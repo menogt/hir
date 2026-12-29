@@ -43,6 +43,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The balloon can be landed and left on any open ground, waits there, and either player can hop in when it is close to the ground. Press `E` at the empty pad to call it back. When the pilot steps out, the passenger takes over.
 
 ### Fixed
+- **Rooms stay together on a weak connection**: after a short drop both players keep seeing and hearing each other. Before, the one who dropped stopped receiving messages, and the other saw a nameless newcomer.
+- Hide & Seek: a player who changed disguise during a drop no longer stays invisible.
+- No more short black squares in the picture, most often seen in Winter.
 - Choosing Low graphics no longer freezes the game for several seconds: the shadow-free shaders are now built in the background.
 - The Swan Boat no longer freezes for good when it turns beside a shore: the hull now slides back into open water.
 - An empty boat called from far away no longer gets caught behind an island.

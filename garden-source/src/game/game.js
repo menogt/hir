@@ -220,27 +220,40 @@ export function createGame(ctx) {
   let myShrineWishAt = -99;
   let partnerShrineWishAt = -99;
 
+  let backTimer = null;
+  const namesById = new Map(); // somebody who comes back has their name at once
   const net = createNet({
     onStatus: () => refreshHud(),
     onPeerJoin: ({ id, role: pr }) => {
       if (partnerId && partnerId !== id && remote) return;
       partnerId = id;
       remote?.dispose();
-      remote = createRemotePlayer(scene, camera, ctx.avatarFactories, pr || 'girl', { reduced: ctx.reduced });
+      remote = createRemotePlayer(scene, camera, ctx.avatarFactories, pr || 'girl', { reduced: ctx.reduced, name: namesById.get(id) });
       room.partner = true;
       room.partnerName = remote.name;
-      sendHello();
+      net.sendEvent('hsCancel', {}); // a round they still think is running
+      shareWithPartner();
       ctx.toast('✦ Your friend stepped into the garden!', 3600);
       ctx.chime([523.25, 659.25, 783.99, 1046.5]);
       progress.questEvent('meet');
-      if (moonIsland.fire.lit) moonIsland.shareFire();
-      christmas?.onPeerJoin();
-      snowman?.onPeerJoin();
-      constellations.onPeerJoin();
-      activities.onPeerJoin();
-      voice?.onPeerJoin();
       refreshHud();
     },
+    onPeerBack: () => {
+      shareWithPartner();
+      hangout.syncChat();
+    },
+    onBack: () => {
+      if (!partnerId) return;
+      sendHello();
+      // first hear what happened meanwhile, then tell
+      clearTimeout(backTimer);
+      backTimer = setTimeout(() => {
+        if (!partnerId) return;
+        shareWithPartner();
+        hangout.syncChat();
+      }, 1500);
+    },
+    onLink: (up) => ctx.toast(up ? 'You are back in the room' : 'Your internet dropped. Trying to come back…', up ? 2600 : 6000),
     onPeerLeave: (id) => {
       if (id !== partnerId) return;
       voice?.onPeerLeave();
@@ -685,6 +698,18 @@ export function createGame(ctx) {
     return res;
   }
 
+  /** Everything the partner needs to know: when they come in, and after a connection was down */
+  function shareWithPartner() {
+    sendHello();
+    if (moonIsland.fire.lit) moonIsland.shareFire();
+    christmas?.onPeerJoin();
+    snowman?.onPeerJoin();
+    constellations.onPeerJoin();
+    activities.onPeerJoin();
+    voice?.onPeerJoin();
+    hideSeek.share();
+  }
+
   function sendHello() {
     net.sendEvent('hello', {
       role,
@@ -695,6 +720,13 @@ export function createGame(ctx) {
       boatSeat: swanBoat.getLocalSeat(),
       balloonSeat: hotBalloon.getLocalSeat()
     });
+  }
+
+  /** the name is known (or changed): show it everywhere */
+  function namePartner(name) {
+    remote.setName(name);
+    room.partnerName = remote.name;
+    if (partnerId) namesById.set(partnerId, name);
   }
 
   function handleEvent(type, p, from) {
@@ -710,8 +742,7 @@ export function createGame(ctx) {
     if (voice.handleNetEvent(type, p, from)) return;
     if (hangout.handleNetEvent(type, p)) {
       if (p?.name && remote) {
-        remote.setName(p.name);
-        room.partnerName = remote.name;
+        namePartner(p.name);
         refreshHud();
       }
       return;
@@ -724,10 +755,7 @@ export function createGame(ctx) {
           remote.dispose();
           remote = createRemotePlayer(scene, camera, ctx.avatarFactories, p.role, { reduced: ctx.reduced, name: prevName });
         }
-        if (remote && typeof p.name === 'string') {
-          remote.setName(p.name);
-          room.partnerName = remote.name;
-        }
+        if (remote && typeof p.name === 'string') namePartner(p.name);
         remote?.setWardrobe(p.wardrobe);
         remote?.setUmbrella(p.umbrella);
         if (typeof p.boatSeat === 'number') swanBoat.setPartnerSeat(p.boatSeat);
@@ -736,8 +764,7 @@ export function createGame(ctx) {
         break;
       case 'name':
         if (remote) {
-          remote.setName(p.name || '');
-          room.partnerName = remote.name;
+          namePartner(p.name || '');
           refreshHud();
         }
         break;

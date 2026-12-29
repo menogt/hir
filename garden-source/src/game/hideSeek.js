@@ -138,12 +138,18 @@ export function createHideSeek({ scene, lib, net, fx, player, getPartner, getPar
     if (mine) player.visible = !form;
     else getPartner()?.setHidden?.(!!form);
   }
+  /** Tells the seeker what this player looks like now, also after a dropped connection */
+  function share() {
+    if (phase === 'idle' || role !== 'hider') return;
+    const { x, y, z } = player.position;
+    net.sendEvent('hsForm', { id: form || '', x: +x.toFixed(2), y: +y.toFixed(2), z: +z.toFixed(2), yaw: +player.rotation.y.toFixed(2) });
+  }
   function setForm(id) {
     const { x, y, z } = player.position;
     applyForm(id, x, y, z, player.rotation.y);
     formAt = clock();
     puff(x, y, z);
-    net.sendEvent('hsForm', { id: id || '', x: +x.toFixed(2), y: +y.toFixed(2), z: +z.toFixed(2), yaw: +player.rotation.y.toFixed(2) });
+    share();
     chime?.(id ? [659.25, 987.77] : [587.33]);
     renderBar();
   }
@@ -439,6 +445,7 @@ export function createHideSeek({ scene, lib, net, fx, player, getPartner, getPar
     cancel,
     interact,
     handleNetEvent,
+    share,
     update,
     onKeyDown(e) {
       if (phase === 'idle' || e.ctrlKey || e.metaKey || e.altKey) return false;

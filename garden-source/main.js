@@ -916,6 +916,15 @@ const bloomPass = new UnrealBloomPass(
   0.42,
   0.88
 );
+// A pixel whose colour cannot be calculated (not a number) would spread through the blur as a black square.
+// mix() with a condition chooses one side; with a number it would calculate with the broken one
+{
+  const m = bloomPass.materialHighPassFilter;
+  m.fragmentShader = m.fragmentShader.replace(
+    'float v = luminance',
+    'texel.rgb = mix( vec3( 0.0 ), min( texel.rgb, vec3( 1000.0 ) ), greaterThan( texel.rgb, vec3( 0.0 ) ) );\n\t\t\tfloat v = luminance'
+  );
+}
 const outputPass = new OutputPass();
 // Painterly colour grade runs after tone mapping on every quality level (one cheap full-screen pass)
 const gradePass = createPainterlyGradePass();

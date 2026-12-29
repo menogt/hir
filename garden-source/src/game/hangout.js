@@ -1491,6 +1491,8 @@ export function createHangout(ctx) {
     sendSticker,
     setRoom,
     applySharedChat,
+    /** after a dropped connection: messages the other side may have missed */
+    syncChat: () => chatHistory.length && syncRoomChatToNet(),
     triggerEmote,
     drawTeaCard,
     startStarfall,

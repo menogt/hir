@@ -13,6 +13,9 @@
 import { FIREBASE_CONFIG } from './firebaseConfig.js';
 import { SHARED_ROOMS } from '../profile.js';
 
+const AWAY_MS = 12000; // a partner whose connection drops for less than this has not left
+const STILL_MS = 5000; // a player who does not move repeats the position this often
+
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O/1/I/L confusion
 
 export function makeRoomCode() {
@@ -141,7 +144,9 @@ function makeLocalId() {
 }
 
 /**
- * @param {object} handlers { onPeerJoin(peer), onPeerLeave(id), onPeerState(id, s), onEvent(type, p, from), onWorld(world), onStatus(text) }
+ * @param {object} handlers { onPeerJoin(peer), onPeerLeave(id), onPeerState(id, s), onEvent(type, p, from), onWorld(world), onStatus(text),
+ *   onPeerBack(id): the partner had a short drop and is here again; onBack(): the same for this player;
+ *   onLink(up): this player's own connection has been down for a while, or is up again }
  */
 export function createNet(handlers) {
   let transport = null;
@@ -160,8 +165,45 @@ export function createNet(handlers) {
     onWorld: () => {},
     onShared: () => {},
     onStatus: () => {},
+    onPeerBack: () => {},
+    onBack: () => {},
+    onLink: () => {},
     ...handlers
   };
+
+  // ------------------------------------------------------------------ who is here
+  const away = new Map(); // id -> timer: connection lost, may come back
+  const saidBye = new Set();
+  function peerHere(id, role) {
+    if (away.has(id)) {
+      clearTimeout(away.get(id));
+      away.delete(id);
+      h.onPeerBack(id);
+    } else if (!peers.has(id)) {
+      for (const other of [...away.keys()]) peerGone(other); // somebody new has the place
+
+      peers.set(id, { role, lastSeen: performance.now() });
+      h.onPeerJoin({ id, role });
+    }
+  }
+  function peerGone(id) {
+    clearTimeout(away.get(id));
+    away.delete(id);
+    saidBye.delete(id);
+    if (peers.delete(id)) h.onPeerLeave(id);
+  }
+  /** The server no longer has them: gone at once after a goodbye, otherwise wait for them to come back */
+  function peerAway(id) {
+    if (!peers.has(id) || away.has(id)) return;
+    if (saidBye.has(id)) return peerGone(id);
+    away.set(id, setTimeout(() => peerGone(id), AWAY_MS));
+    const s = peers.get(id).s;
+    if (s) h.onPeerState(id, [s[0], s[1], s[2], s[3], 0, s[5]]); // stand still, not walk on the spot
+  }
+  function stateIn(id, s) {
+    if (peers.has(id)) peers.get(id).s = s;
+    h.onPeerState(id, s);
+  }
 
   // ------------------------------------------------------------------ local (BroadcastChannel)
   function localTransport(code, me) {
@@ -249,86 +291,145 @@ export function createNet(handlers) {
 
     const playersRef = db.child(roomRef, 'players');
     const meRef = db.child(playersRef, uid);
+    const eventsRef = db.child(roomRef, 'events');
+    const sharedRef = db.child(roomRef, 'shared');
+    const quiet = () => {};
     const playersSnap = await db.get(playersRef);
+    // all times are the server's: two computers rarely agree on theirs
+    let serverOffset = 0;
+    db.onValue(db.ref(database, '.info/serverTimeOffset'), (snap) => (serverOffset = Number(snap.val()) || 0), { onlyOnce: true });
+    const serverNow = () => Date.now() + serverOffset;
     const others = playersSnap.exists() ? Object.keys(playersSnap.val()).filter((k) => k !== uid) : [];
     if (!create || shared) {
       // two visitors max (stale slots from a crashed tab don't count)
-      const fresh = others.filter((k) => Date.now() - (playersSnap.val()[k].t || 0) < 15000);
+      const fresh = others.filter((k) => serverNow() - (playersSnap.val()[k].t || 0) < 15000);
       if (fresh.length >= 2) throw new Error('This garden already has two visitors');
     }
     let lastState = [0, 0, 0, 0, 0, 0];
+    let sentState = [];
+    let sentAt = -Infinity;
+    let unanswered = 0;
     let closed = false;
-    let everConnected = false;
-    await db.onDisconnect(meRef).remove();
-    await db.set(meRef, { role: me.role, t: Date.now(), s: lastState });
+    let attempt = 0;
+    let restoring = false;
+    let online = true;
+    let unsubs = [];
+    let lastEventAt = 0;
+    const seenEvents = new Set();
+    const presence = () => ({ role: me.role, s: lastState, t: db.serverTimestamp() });
+    async function enter() {
+      // not awaited: when the connection drops again, its answer never comes
+      db.onDisconnect(meRef).remove().catch(quiet);
+      await db.set(meRef, presence());
+    }
 
-    const joinedAt = Date.now();
-    const unsubs = [];
-    // Re-arm onDisconnect and restore players/{uid} (with role) after any brief network drop (A6 #10)
-    unsubs.push(
-      db.onValue(db.ref(database, '.info/connected'), (snap) => {
-        if (closed || snap.val() !== true) return;
-        db.onDisconnect(meRef).remove().catch(() => {});
-        if (everConnected) {
-          db.update(meRef, { role: me.role, s: lastState, t: Date.now() }).catch(() => {});
+    function listen() {
+      unsubs.forEach((off) => off());
+      // The server ends these for good when it thinks this player is gone, so they are opened again after every drop
+      const since = attempt;
+      const cut = () => setTimeout(() => since === attempt && restore(), 2000); // all of them end together: one return is enough
+      const onShared = (snap) => {
+        const v = snap.val();
+        if (v && (v.from !== uid || snap.key === 'chatLog')) h.onShared(snap.key, v.v, v.from);
+      };
+      unsubs = [
+        db.onValue(
+          playersRef,
+          (snap) => {
+            const all = snap.val() || {};
+            for (const id of [...peers.keys()]) if (!all[id]) peerAway(id);
+            for (const [id, v] of Object.entries(all)) {
+              if (id === uid || !v) continue;
+              peerHere(id, v.role);
+              const peer = peers.get(id);
+              if (v.s && peer && v.t !== peer.t) {
+                peer.t = v.t;
+                stateIn(id, v.s);
+              }
+            }
+            // an old connection of this player timed out just now and took the seat with it
+            if (!all[uid]) restore();
+          },
+          cut
+        ),
+        db.onChildAdded(
+          db.query(eventsRef, db.orderByChild('t'), db.startAt(lastEventAt || serverNow() - 2000)),
+          (snap) => {
+            const e = snap.val();
+            if (!e || e.from === uid || seenEvents.has(snap.key)) return;
+            seenEvents.add(snap.key);
+            if (seenEvents.size > 300) seenEvents.delete(seenEvents.values().next().value);
+            lastEventAt = Math.max(lastEventAt, Math.min(Number(e.t) || 0, serverNow()));
+            if (e.type === 'bye') saidBye.add(e.from);
+            else h.onEvent(e.type, e.p, e.from);
+          },
+          cut
+        ),
+        db.onChildAdded(sharedRef, onShared, cut),
+        db.onChildChanged(sharedRef, onShared, quiet),
+        db.onValue(db.child(roomRef, 'world'), (snap) => snap.exists() && h.onWorld(snap.val()), quiet)
+      ];
+    }
+
+    /** After a dropped connection: take the seat again and hear the others again */
+    async function restore(newConnection = false) {
+      if (closed || !online || (restoring && newConnection !== true)) return;
+      const mine = ++attempt; // an attempt whose connection dropped may never end: the next one replaces it
+      restoring = true;
+      let again = false;
+      try {
+        await enter();
+        if (closed || mine !== attempt) return;
+        sentAt = -Infinity;
+        unanswered = 0;
+        listen();
+        h.onBack();
+      } catch {
+        // the room itself was tidied away meanwhile
+        if (mine === attempt) await db.set(db.child(roomRef, 'meta'), { host, createdAt: db.serverTimestamp() }).catch(quiet);
+        again = true;
+      } finally {
+        if (mine === attempt) {
+          restoring = false;
+          if (again && !closed) setTimeout(restore, 3000);
         }
-        everConnected = true;
-      })
-    );
-    unsubs.push(
-      db.onChildAdded(playersRef, (snap) => {
-        if (snap.key === uid) return;
-        const v = snap.val() || {};
-        peers.set(snap.key, { role: v.role });
-        h.onPeerJoin({ id: snap.key, role: v.role });
-        if (v.s) h.onPeerState(snap.key, v.s);
-      })
-    );
-    unsubs.push(
-      db.onChildChanged(playersRef, (snap) => {
-        if (snap.key === uid) return;
-        const v = snap.val() || {};
-        if (v.s) h.onPeerState(snap.key, v.s);
-      })
-    );
-    unsubs.push(
-      db.onChildRemoved(playersRef, (snap) => {
-        if (snap.key === uid) return;
-        peers.delete(snap.key);
-        h.onPeerLeave(snap.key);
-      })
-    );
-    const eventsRef = db.child(roomRef, 'events');
-    const recentEvents = db.query(eventsRef, db.orderByChild('t'), db.startAt(joinedAt - 2000));
-    unsubs.push(
-      db.onChildAdded(recentEvents, (snap) => {
-        const e = snap.val();
-        if (!e || e.from === uid) return;
-        h.onEvent(e.type, e.p, e.from);
-      })
-    );
-    const sharedRef = db.child(roomRef, 'shared');
-    const onShared = (snap) => {
-      const v = snap.val();
-      if (v && (v.from !== uid || snap.key === 'chatLog')) h.onShared(snap.key, v.v, v.from);
-    };
-    unsubs.push(db.onChildAdded(sharedRef, onShared));
-    unsubs.push(db.onChildChanged(sharedRef, onShared));
-    unsubs.push(
-      db.onValue(db.child(roomRef, 'world'), (snap) => {
-        if (snap.exists()) h.onWorld(snap.val());
-      })
-    );
+      }
+    }
+
+    await enter();
+    listen();
+    let first = true;
+    let downTimer = null;
+    let toldDown = false;
+    const offConnected = db.onValue(db.ref(database, '.info/connected'), (snap) => {
+      online = snap.val() === true;
+      if (first) {
+        first = false;
+        if (online) return;
+      }
+      clearTimeout(downTimer);
+      if (online) {
+        if (toldDown) h.onLink(true);
+        toldDown = false;
+        restore(true);
+      } else {
+        downTimer = setTimeout(() => {
+          toldDown = true;
+          h.onLink(false);
+        }, 3000);
+      }
+    });
 
     // host keeps the event log short
     let pruneTimer = null;
     if (host === uid || shared) {
       pruneTimer = setInterval(async () => {
-        const old = await db.get(db.query(eventsRef, db.orderByChild('t'), db.endAt(Date.now() - 60000)));
-        if (old.exists()) {
+        if (!online) return;
+        const old = await db.get(db.query(eventsRef, db.orderByChild('t'), db.endAt(serverNow() - 60000))).catch(() => null);
+        if (old?.exists()) {
           const upd = {};
           Object.keys(old.val()).forEach((k) => (upd[k] = null));
-          db.update(eventsRef, upd);
+          db.update(eventsRef, upd).catch(quiet);
         }
       }, 30000);
     }
@@ -346,24 +447,37 @@ export function createNet(handlers) {
       getIdToken: () => auth.currentUser?.getIdToken() || Promise.resolve(null),
       sendState: (s) => {
         lastState = s;
-        return db.update(meRef, { role: me.role, s, t: Date.now() });
+        const now = performance.now();
+        const same = s.every((v, i) => v === sentState[i]);
+        // on a slow connection positions would queue up in front of the chat: wait for some answers first
+        if (!online || restoring || unanswered > 7 || (same && now - sentAt < STILL_MS)) return;
+        sentState = s;
+        sentAt = now;
+        unanswered++;
+        const sentIn = attempt;
+        const answered = () => sentIn === attempt && unanswered > 0 && unanswered--;
+        db.update(meRef, presence()).then(answered, answered);
       },
-      sendEvent: (type, p) => db.push(eventsRef, { from: uid, type, p: p ?? null, t: Date.now() }),
+      sendEvent: (type, p) => db.set(db.push(eventsRef), { from: uid, type, p: p ?? null, t: db.serverTimestamp() }).catch(quiet),
       sendTransient: (type, p, ttl = 20000) => {
         const ref = db.push(eventsRef);
         transient.add(ref);
-        db.set(ref, { from: uid, type, p: p ?? null, t: Date.now() }).catch(() => transient.delete(ref));
+        db.set(ref, { from: uid, type, p: p ?? null, t: db.serverTimestamp() }).catch(() => transient.delete(ref));
         setTimeout(() => dropTransient(ref), ttl);
       },
-      sendWorld: (w) => db.set(db.child(roomRef, 'world'), w),
-      sendShared: (key, v) => db.set(db.child(sharedRef, key), { from: uid, v }),
+      sendWorld: (w) => db.set(db.child(roomRef, 'world'), w).catch(quiet),
+      sendShared: (key, v) => db.set(db.child(sharedRef, key), { from: uid, v }).catch(quiet),
       close: async () => {
         closed = true;
         // Remove pending transient signaling events BEFORE removing players/{uid}, while rules still permit it
         await Promise.all([...transient].map(dropTransient));
+        offConnected();
         unsubs.forEach((u) => u());
         clearInterval(pruneTimer);
+        clearTimeout(downTimer);
+        await db.set(db.push(eventsRef), { from: uid, type: 'bye', t: db.serverTimestamp() }).catch(quiet);
         await db.remove(meRef).catch(() => {});
+        db.onDisconnect(meRef).cancel().catch(quiet);
         if (host === uid && !shared) {
           // last one out tidies the room
           const left = await db.get(playersRef).catch(() => null);
@@ -422,9 +536,8 @@ export function createNet(handlers) {
       if (!transport) return;
       const t = transport;
       transport = null;
-      for (const id of peers.keys()) h.onPeerLeave(id);
-      peers.clear();
-      await t.close();
+      for (const id of [...peers.keys()]) peerGone(id);
+      await Promise.race([t.close(), new Promise((done) => setTimeout(done, 4000))]); // offline: do not wait
       roomCode = null;
       h.onStatus('Playing solo');
     },
